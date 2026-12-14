@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Runtime.CompilerServices;
 
 namespace DeepMine
 {
@@ -50,9 +51,8 @@ namespace DeepMine
         public readonly int H;
         private readonly Dictionary<long, NavChunk> chunks = new Dictionary<long, NavChunk>();
         private readonly List<NavChunk> pending = new List<NavChunk>();
-        private readonly ulong[] winOpen;
         private readonly ulong[] winBlocked;
-        private readonly ulong[] runW;
+        private readonly ulong[] blockedWidth;
         private NavChunk last;
         private long lastKey = long.MinValue;
         private readonly NavChunk[] slotChunk = new NavChunk[4];
@@ -110,6 +110,28 @@ namespace DeepMine
         private const int NoLanding = int.MinValue;
 
         private readonly Dictionary<int, FallRun> fallRuns = new Dictionary<int, FallRun>();
+        // A shaft is probed repeatedly by consecutive local searches. Keep a
+        // direct lookup for hot columns, with fallRuns authoritative on conflicts.
+        private struct Column
+        {
+            public int X;
+            public bool Valid;
+            public FallRun Run;
+        }
+        private readonly Column[] columns = new Column[1024];
+
+        private void ClearRuns()
+        {
+            fallRuns.Clear();
+            Array.Clear(columns, 0, columns.Length);
+        }
+
+        private void StoreRun(int x, FallRun run)
+        {
+            fallRuns[x] = run;
+            columns[x & (columns.Length - 1)] = new Column { X = x, Valid = true, Run = run };
+        }
+
         private readonly List<int> fallRunScratch = new List<int>();
         public long OpenCellChanges;
 
@@ -123,9 +145,8 @@ namespace DeepMine
             W = agentWidthNav;
             H = agentHeightNav;
             int rows = S + H + 2;
-            winOpen = new ulong[rows];
             winBlocked = new ulong[rows];
-            runW = new ulong[rows];
+            blockedWidth = new ulong[rows];
             winHold = new ulong[rows];
             winFrame = new ulong[rows];
             terrain.CellsChanged += OnCellsChanged;
@@ -294,31 +315,8 @@ namespace DeepMine
             {
                 kv.Value.DerivedValid = false;
             }
-            fallRuns.Clear();
+            ClearRuns();
             Version++;
-        }
-
-        private ulong HoldWindow(int ny, int nxStart, int count)
-        {
-            ulong result = 0;
-            int filled = 0;
-            int nx = nxStart;
-            int cy = ny >> Shift;
-            int r = ny & Mask;
-            while (filled < count)
-            {
-                int bit = nx & Mask;
-                int take = Math.Min(S - bit, count - filled);
-                uint[] rows;
-                if (holds.TryGetValue(DMath.PackXY(nx >> Shift, cy), out rows))
-                {
-                    ulong seg = ((ulong)rows[r] >> bit) & ((1UL << take) - 1UL);
-                    result |= seg << filled;
-                }
-                filled += take;
-                nx += take;
-            }
-            return result;
         }
 
         public void Clear()
@@ -327,7 +325,7 @@ namespace DeepMine
             frameCells = 0;
             pending.Clear();
             absentRects.Clear();
-            fallRuns.Clear();
+            ClearRuns();
             sweepKeys.Clear();
             sweepPos = 0;
             sweeping = false;
@@ -363,7 +361,7 @@ namespace DeepMine
         {
             if (fallRuns.Count > FallRunCap)
             {
-                fallRuns.Clear();
+                ClearRuns();
             }
             int target = ChunkSoftCap - ChunkSoftCap / 8;
             if (!sweeping)
@@ -748,39 +746,12 @@ namespace DeepMine
 
         // ------------------------------------------------------------------ derived layers
 
-        private uint OpenRow(int cx, int cy, int r)
+        // The window starts one cell left of a chunk and ends W cells past its right edge.
+        // W is 1..24, so exactly three chunks contribute and the window fits in a ulong.
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        private static ulong WindowRow(uint left, uint center, uint right, ulong mask)
         {
-            return GetChunk(cx, cy).Open[r];
-        }
-
-        private ulong OpenWindow(int ny, int nxStart, int count)
-        {
-            ulong result = 0;
-            int filled = 0;
-            int nx = nxStart;
-            int cy = ny >> Shift;
-            int r = ny & Mask;
-            while (filled < count)
-            {
-                int bit = nx & Mask;
-                int take = Math.Min(S - bit, count - filled);
-                uint row = OpenRow(nx >> Shift, cy, r);
-                ulong seg = ((ulong)row >> bit) & ((1UL << take) - 1UL);
-                result |= seg << filled;
-                filled += take;
-                nx += take;
-            }
-            return result;
-        }
-
-        private static ulong RunAll(ulong v, int n)
-        {
-            ulong acc = v;
-            for (int s = 1; s < n; s++)
-            {
-                acc &= v >> s;
-            }
-            return acc;
+            return ((left >> (S - 1)) | ((ulong)center << 1) | ((ulong)right << (S + 1))) & mask;
         }
 
         private static ulong RunAny(ulong v, int n)
@@ -805,45 +776,56 @@ namespace DeepMine
         {
             int x0 = c.Cx * S;
             int y0 = c.Cy * S;
-            int count = S + W + 1;
-            ulong mask = count >= 64 ? ulong.MaxValue : ((1UL << count) - 1UL);
+            ulong mask = (1UL << (S + W + 1)) - 1UL;
             int rows = S + H + 1;
             bool stored = holds.Count > 0;
             bool frame = OpenIsFrame && y0 - 1 < 0;
             bool anyHold = stored || frame;
-            for (int k = 0; k < rows; k++)
+            int leftX = (x0 - 1) >> Shift;
+            int rightX = (x0 + S) >> Shift;
+            uint[] leftHold = null, centerHold = null, rightHold = null;
+            for (int k = 0; k < rows;)
             {
                 int ny = y0 - 1 + k;
-                ulong o = OpenWindow(ny, x0 - 1, count);
-                winOpen[k] = o;
-                winBlocked[k] = ~o & mask;
-                runW[k] = RunAll(o, W);
-                ulong h = stored ? HoldWindow(ny, x0 - 1, count) : 0UL;
-                ulong all = 0UL;
-                if (frame && ny < 0)
+                int cy = ny >> Shift;
+                uint[] left = GetChunk(leftX, cy).Open;
+                uint[] center = GetChunk(c.Cx, cy).Open;
+                uint[] right = GetChunk(rightX, cy).Open;
+                if (stored)
                 {
-                    all = ulong.MaxValue;
+                    holds.TryGetValue(DMath.PackXY(leftX, cy), out leftHold);
+                    holds.TryGetValue(DMath.PackXY(c.Cx, cy), out centerHold);
+                    holds.TryGetValue(DMath.PackXY(rightX, cy), out rightHold);
                 }
-                winHold[k] = h & o;
-                winFrame[k] = all & o;
+                for (int r = ny & Mask; r < S && k < rows; r++, k++, ny++)
+                {
+                    ulong o = WindowRow(left[r], center[r], right[r], mask);
+                    winBlocked[k] = ~o & mask;
+                    blockedWidth[k] = RunAny(winBlocked[k], W);
+                    ulong h = stored ? WindowRow(leftHold == null ? 0u : leftHold[r],
+                        centerHold == null ? 0u : centerHold[r], rightHold == null ? 0u : rightHold[r], mask) : 0UL;
+                    winHold[k] = h & o;
+                    winFrame[k] = frame && ny < 0 ? o : 0UL;
+                }
             }
             for (int i = 0; i < S; i++)
             {
-                ulong fitAcc = ulong.MaxValue;
+                ulong blocked = 0;
                 ulong colOr = 0;
                 for (int k = 0; k < H; k++)
                 {
-                    fitAcc &= runW[i + 1 + k];
+                    blocked |= blockedWidth[i + 1 + k];
                     colOr |= winBlocked[i + 1 + k];
                 }
-                c.Fit[i] = (uint)((fitAcc >> 1) & 0xFFFFFFFFUL);
-                ulong below = RunAny(winBlocked[i], W + 2);
-                ulong above = RunAny(winBlocked[i + 1 + H], W + 2);
+                c.Fit[i] = (uint)((~blocked >> 1) & 0xFFFFFFFFUL);
+                // Expand the W-cell test by one cell on either side for the support ring.
+                ulong ring = blockedWidth[i] | blockedWidth[i + 1 + H];
+                ring |= (ring >> 1) | (ring >> 2);
                 ulong sides = colOr | (colOr >> (W + 1));
                 if (!anyHold)
                 {
-                    c.Floor[i] = (uint)((RunAny(winBlocked[i], W) >> 1) & 0xFFFFFFFFUL);
-                    c.Support[i] = (uint)((below | above | sides) & 0xFFFFFFFFUL);
+                    c.Floor[i] = (uint)((blockedWidth[i] >> 1) & 0xFFFFFFFFUL);
+                    c.Support[i] = (uint)((ring | sides) & 0xFFFFFFFFUL);
                     c.Wall[i] = 0u;
                     continue;
                 }
@@ -853,8 +835,8 @@ namespace DeepMine
                 ulong held = winHold[i + 1] >> (W / 2);
                 ulong wall = winFrame[i + 1] >> (W / 2);
                 ulong stood = ((y0 + i) & HoldLineMask) == 0 ? held : 0UL;
-                c.Floor[i] = (uint)(((RunAny(winBlocked[i], W) | stood) >> 1) & 0xFFFFFFFFUL);
-                ulong grip = below | above | sides | (held >> 1);
+                c.Floor[i] = (uint)(((blockedWidth[i] | stood) >> 1) & 0xFFFFFFFFUL);
+                ulong grip = ring | sides | (held >> 1);
                 c.Support[i] = (uint)((grip | (wall >> 1)) & 0xFFFFFFFFUL);
                 c.Wall[i] = (uint)((wall >> 1) & ~grip & 0xFFFFFFFFUL);
             }
@@ -862,13 +844,22 @@ namespace DeepMine
             DerivedRebuilds++;
         }
 
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
         private NavChunk GetDerived(int nx, int ny)
         {
-            if (HasPending)
+            NavChunk c = last;
+            if (c != null && c.Cx == (nx >> Shift) && c.Cy == (ny >> Shift) && c.DerivedValid && !HasPending)
             {
-                Refresh();
+                c.LastUsed = Epoch;
+                return c;
             }
-            NavChunk c = GetChunk(nx >> Shift, ny >> Shift);
+            return ResolveDerived(nx >> Shift, ny >> Shift);
+        }
+
+        private NavChunk ResolveDerived(int cx, int cy)
+        {
+            Refresh();
+            NavChunk c = GetChunk(cx, cy);
             if (!c.DerivedValid)
             {
                 BuildDerived(c);
@@ -908,41 +899,29 @@ namespace DeepMine
             NavChunk c = GetDerived(nx, ny);
             int r = ny & Mask;
             int b = nx & Mask;
-            NavFlags f = NavFlags.None;
-            if (((c.Fit[r] >> b) & 1u) != 0)
-            {
-                f |= NavFlags.Fit;
-            }
-            if (((c.Support[r] >> b) & 1u) != 0)
-            {
-                f |= NavFlags.Support;
-            }
-            if (((c.Floor[r] >> b) & 1u) != 0)
-            {
-                f |= NavFlags.Floor;
-            }
-            if (((c.Wall[r] >> b) & 1u) != 0)
-            {
-                f |= NavFlags.Wall;
-            }
-            return f;
+            return (NavFlags)(((c.Fit[r] >> b) & 1u)
+                | (((c.Support[r] >> b) & 1u) << 1)
+                | (((c.Floor[r] >> b) & 1u) << 2)
+                | (((c.Wall[r] >> b) & 1u) << 3));
         }
 
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public bool Fits(int nx, int ny)
         {
-            return (Flags(nx, ny) & NavFlags.Fit) != 0;
+            return (GetDerived(nx, ny).Fit[ny & Mask] & (1u << (nx & Mask))) != 0;
         }
 
         public bool IsValidNode(int nx, int ny)
         {
-            NavFlags f = Flags(nx, ny);
-            return (f & NavFlags.Fit) != 0 && (f & NavFlags.Support) != 0;
+            NavChunk c = GetDerived(nx, ny);
+            int r = ny & Mask;
+            return (c.Fit[r] & c.Support[r] & (1u << (nx & Mask))) != 0;
         }
 
         /// <summary>The body fits here and stands on ground (not on a bar of the frame): solid under its feet row.</summary>
         public bool HasGround(int nx, int ny)
         {
-            if ((Flags(nx, ny) & NavFlags.Fit) == 0)
+            if (!Fits(nx, ny))
             { return false; }
             for (int i = 0; i < W; i++)
             {
@@ -954,8 +933,9 @@ namespace DeepMine
 
         public bool HasFloor(int nx, int ny)
         {
-            NavFlags f = Flags(nx, ny);
-            return (f & NavFlags.Fit) != 0 && (f & NavFlags.Floor) != 0;
+            NavChunk c = GetDerived(nx, ny);
+            int r = ny & Mask;
+            return (c.Fit[r] & c.Floor[r] & (1u << (nx & Mask))) != 0;
         }
 
         /// <summary>Where an agent starting to fall from (nx,ny) comes to rest (first supported row). False if it never lands.</summary>
@@ -967,9 +947,21 @@ namespace DeepMine
                 Refresh();
             }
             FallRun run;
-            bool cached = fallRuns.TryGetValue(nx, out run);
+            ref Column columnRun = ref columns[nx & (columns.Length - 1)];
+            bool cached = columnRun.Valid && columnRun.X == nx;
+            if (cached)
+            {
+                run = columnRun.Run;
+            }
+            else if (fallRuns.TryGetValue(nx, out run))
+            {
+                columnRun = new Column { X = nx, Valid = true, Run = run };
+                cached = true;
+            }
             int keepHi = ny - 1;
             landY = ny;
+            NavChunk scan = null;
+            uint column = 1u << (nx & Mask);
             for (int d = 1; d <= maxDrop; d++)
             {
                 int row = ny - d;
@@ -987,7 +979,7 @@ namespace DeepMine
                         if (ny - 1 > run.Hi)
                         {
                             run.Hi = ny - 1;
-                            fallRuns[nx] = run;
+                            StoreRun(nx, run);
                         }
                         return true;
                     }
@@ -997,7 +989,7 @@ namespace DeepMine
                         if (ny - 1 > run.Hi)
                         {
                             run.Hi = ny - 1;
-                            fallRuns[nx] = run;
+                            StoreRun(nx, run);
                         }
                         return false;
                     }
@@ -1007,8 +999,13 @@ namespace DeepMine
                     d = ny - run.Lo;
                     continue;
                 }
-                NavFlags f = Flags(nx, row);
-                if ((f & NavFlags.Fit) == 0)
+                // Only the column's fit and floor bits affect landing. A cache jump can skip chunks.
+                if (scan == null || scan.Cy != (row >> Shift))
+                {
+                    scan = GetDerived(nx, row);
+                }
+                int r = row & Mask;
+                if ((scan.Fit[r] & column) == 0)
                 {
                     landY = row + 1;
                     RememberFallRun(nx, row + 1, keepHi, row, landY);
@@ -1016,7 +1013,7 @@ namespace DeepMine
                     return true;
                 }
                 // A fall ends on a floor: it does not catch on the back wall or a side wall on the way down.
-                if ((f & NavFlags.Floor) != 0)
+                if ((scan.Floor[r] & column) != 0)
                 {
                     landY = row;
                     RememberFallRun(nx, row + 1, keepHi, row, landY);
@@ -1033,7 +1030,7 @@ namespace DeepMine
         {
             if (hi < lo)
             { return; }
-            fallRuns[nx] = new FallRun { Lo = lo, Hi = hi, Stop = stop, Land = land };
+            StoreRun(nx, new FallRun { Lo = lo, Hi = hi, Stop = stop, Land = land });
         }
 
         /// <summary>A landing depends only on flags of its own column between the landing and the start: drop runs touching the rect.</summary>
@@ -1065,7 +1062,9 @@ namespace DeepMine
             }
             for (int i = 0; i < fallRunScratch.Count; i++)
             {
-                fallRuns.Remove(fallRunScratch[i]);
+                int x = fallRunScratch[i];
+                fallRuns.Remove(x);
+                columns[x & (columns.Length - 1)].Valid = false;
             }
         }
 

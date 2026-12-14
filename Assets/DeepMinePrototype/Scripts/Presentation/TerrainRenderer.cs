@@ -1405,7 +1405,7 @@ namespace DeepMine
                 }
                 else if (v.RenderedVersion != ch.Version || ch.RenderDirty)
                 {
-                    FillFull(v, ch);
+                    FillFull(v, ch, true);
                 }
                 if (v.EdgeRefresh)
                 {
@@ -1782,7 +1782,8 @@ namespace DeepMine
             long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
             goTicks += t0 - g0;
             EnsureTexture(v, lod);
-            FillFull(v, ch);
+            FillFull(v, ch, false);
+            v.Tex.Apply(false, false);
             fillTicks += System.Diagnostics.Stopwatch.GetTimestamp() - t0;
             v.RenderedVersion = ch.Version;
             v.EdgeRefresh = false;
@@ -2992,23 +2993,24 @@ namespace DeepMine
         }
 
         /// <summary>
-        /// Every texel of a coarse picture (1 &lt;&lt; lod cells per texel, sampled at the block's centre): any thread. An air
+        /// A region of a coarse picture (1 &lt;&lt; lod cells per texel, sampled at the block's centre): any thread. An air
         /// texel shows the back wall from the samples; with none and a generator given (stand-ins), one read serves the
         /// whole chunk. Returns the air texels drawn.
         /// </summary>
-        private static int PaintCoarse(Color32[] px, int lod, byte[] cells, ushort[] blockAir, byte[] baseCells, int baseLod, MaterialPalette palette, long ox, long oy, WorldGenerator gen, bool standIn, out int reads)
+        private static int PaintCoarse(Color32[] px, int lod, byte[] cells, ushort[] blockAir, byte[] baseCells, int baseLod, MaterialPalette palette, long ox, long oy, WorldGenerator gen, bool standIn, out int reads, RectInt region = default)
         {
             int size = TexSize(lod);
+            if (region.width == 0) region = new RectInt(0, 0, size, size);
             int step = WorldConstants.ChunkSize / size;
             int half = step / 2;
             int guess = -1;
             int air = 0;
             bool rim = lod <= CoarseRimMaxLod;
             reads = 0;
-            for (int ty = 0; ty < size; ty++)
+            for (int ty = region.yMin; ty < region.yMax; ty++)
             {
                 int ly = ty * step + half;
-                for (int tx = 0; tx < size; tx++)
+                for (int tx = region.xMin; tx < region.xMax; tx++)
                 {
                     int lx = tx * step + half;
                     byte mat = cells == null ? (byte)0 : cells[(ly << WorldConstants.ChunkShift) | lx];
@@ -3047,9 +3049,9 @@ namespace DeepMine
                     px[ty * size + tx] = palette.Sample(mat, ox + lx, oy + ly);
                 }
             }
-            if (rim && air > 0)
+            if (rim && (air > 0 || region.width < size || region.height < size))
             {
-                CoarseRim(px, size);
+                CoarseRim(px, size, region);
             }
             return air;
         }
@@ -3061,12 +3063,12 @@ namespace DeepMine
         /// The coarse form of FineColor's bevel and contact shadow, one texel wide, at the mean strength of the fine 2-cell
         /// rim. Texels past the picture's edge count as the texel itself (no rim at chunk seams). Air texels carry alpha 254.
         /// </summary>
-        private static void CoarseRim(Color32[] px, int size)
+        private static void CoarseRim(Color32[] px, int size, RectInt region)
         {
-            for (int ty = 0; ty < size; ty++)
+            for (int ty = region.yMin; ty < region.yMax; ty++)
             {
                 int row = ty * size;
-                for (int tx = 0; tx < size; tx++)
+                for (int tx = region.xMin; tx < region.xMax; tx++)
                 {
                     int i = row + tx;
                     byte a = px[i].a;
@@ -3271,21 +3273,37 @@ namespace DeepMine
             v.Lod = lod;
         }
 
-        private void FillFull(ChunkView v, TerrainChunk ch)
+        private void FillFull(ChunkView v, TerrainChunk ch, bool update)
         {
             using (StartupProfiler.Measure(ProfScope.TerrainTexture))
             {
-                FillFullInner(v, ch);
+                FillFullInner(v, ch, update);
             }
         }
 
-        private void FillFullInner(ChunkView v, TerrainChunk ch)
+        // A 16-cell block's air count influences all of its samples. The material
+        // at an art dot's centre can tint cells on the other side of the block.
+        // Include both, plus one texel for bevels and shadows on the boundary.
+        private static RectInt CoarseDamage(TerrainChunk ch, int lod)
+        {
+            const int radius = WorldArtGrid.CellsPerDot / 2;
+            const int blockMask = WorldConstants.BlockSize - 1;
+            int size = TexSize(lod);
+            int x0 = (Math.Min(ch.DirtyMinX & ~blockMask, ch.DirtyMinX - radius) >> lod) - 1;
+            int y0 = (Math.Min(ch.DirtyMinY & ~blockMask, ch.DirtyMinY - radius) >> lod) - 1;
+            int x1 = (Math.Max(ch.DirtyMaxX | blockMask, ch.DirtyMaxX + radius) >> lod) + 2;
+            int y1 = (Math.Max(ch.DirtyMaxY | blockMask, ch.DirtyMaxY + radius) >> lod) + 2;
+            x0 = Math.Max(x0, 0);
+            y0 = Math.Max(y0, 0);
+            return new RectInt(x0, y0, Math.Min(x1, size) - x0, Math.Min(y1, size) - y0);
+        }
+
+        private void FillFullInner(ChunkView v, TerrainChunk ch, bool update)
         {
             fillApprox = false;
             if (v.Lod == 0)
             {
                 FillRect(v, ch, 0, 0, 255, 255);
-                v.Tex.Apply(false, false);
                 return;
             }
             Color32[] px = mainColors[v.Lod];
@@ -3296,12 +3314,21 @@ namespace DeepMine
                 mainColors[v.Lod] = px;
                 CountAlloc(size * size * 4 + 32);
             }
+            RectInt damage = default;
+            var pixels = v.Tex.GetPixelData<Color32>(0);
+            if (update && ch.RenderDirty && !ch.AllAir && !v.Placeholder && !v.GenPicture &&
+                v.Lod <= CoarseRimMaxLod && BaseUsable(v, v.Lod))
+            {
+                damage = CoarseDamage(ch, v.Lod);
+                // Keep the neighbouring alpha for the rim pass. Only the repainted
+                // region is shaded, so old pixels never receive a second shadow.
+                if (damage.width * damage.height < px.Length) pixels.CopyTo(px);
+            }
             int reads;
-            int air = PaintCoarse(px, v.Lod, ch.AllAir ? null : ch.Cells, ch.BlockAir, v.Base, v.BaseLod, palette, ch.Coord.OriginCellX, ch.Coord.OriginCellY, world.Generator, standInGen && v.Base == null, out reads);
+            int air = PaintCoarse(px, v.Lod, ch.AllAir ? null : ch.Cells, ch.BlockAir, v.Base, v.BaseLod, palette, ch.Coord.OriginCellX, ch.Coord.OriginCellY, world.Generator, standInGen && v.Base == null, out reads, damage);
             SyncBaseCells += reads;
             fillApprox = air > 0 && !BaseUsable(v, v.Lod);
-            v.Tex.GetPixelData<Color32>(0).CopyFrom(px);
-            v.Tex.Apply(false, false);
+            pixels.CopyFrom(px);
         }
 
         private static byte FirstSolidInBlock(byte[] cells, int cx, int cy, int step)

@@ -171,6 +171,39 @@ namespace DeepMine.Tests
         }
 
         [Test]
+        public void ReusedMovesMatchFreshRoutesWhenMiningThroughClusterBorders()
+        {
+            // A shaft straddles x=3.2 m. Its landing moves through row boundaries
+            // and the side branch opens after the vertical route is already cached.
+            TestWorlds.Bare = false;
+            GameWorld w = TestWorlds.NewWithoutCaves(607);
+            w.Paths.HierarchyMinNav = 0;
+            TestWorlds.PlaceAt(w, w.Player, -2.0, 0.0);
+            for (int i = 1; i <= 4; i++)
+            {
+                double y = -6.4 * i;
+                DebugWorldTools.Carve(w, 2.0, y, 4.6, 0.0);
+                DebugWorldTools.Carve(w, 2.0, y, 9.8, y + 2.4);
+                PathQuery warm = NodeQuery(w, w.Player, 8.6, y, true);
+                Assert.AreEqual(QueryStatus.Succeeded, warm.Status);
+                Assert.IsTrue(warm.UsedHierarchy);
+                AssertValidPath(w, warm);
+                w.Hierarchy.Clear();
+                w.Nav.Clear();
+                PathQuery fresh = NodeQuery(w, w.Player, 8.6, y, true);
+                Assert.AreEqual(warm.Status, fresh.Status);
+                Assert.AreEqual(warm.CostSeconds, fresh.CostSeconds);
+                Assert.AreEqual(warm.Steps.Count, fresh.Steps.Count);
+                for (int j = 0; j < warm.Steps.Count; j++)
+                {
+                    Assert.AreEqual(warm.Steps[j].Nx, fresh.Steps[j].Nx);
+                    Assert.AreEqual(warm.Steps[j].Ny, fresh.Steps[j].Ny);
+                    Assert.AreEqual(warm.Steps[j].Kind, fresh.Steps[j].Kind);
+                }
+            }
+        }
+
+        [Test]
         public void RemovedFloorAndDeepenedShaftUpdateLongFalls()
         {
             GameWorld w = Maze();
@@ -269,6 +302,34 @@ namespace DeepMine.Tests
             UnityEngine.Debug.Log("[DeepMine][Runaway] unreachable goal: " + q.FailReason + ", cluster builds " + builds + ", local pops " + local + ", work limit " + q.MaxNodes);
             Assert.LessOrEqual(local, q.MaxNodes + 2000, "the node limit bounds local work too");
             Assert.Less(builds, 3000, "no crawl over thousands of clusters of open ground");
+        }
+
+        [Test]
+        public void LandingColumnsKeepTheirOwnFloorsAndScanCostsOnSlotReuse()
+        {
+            GameWorld w = TestWorlds.NewWithoutCaves(608);
+            const double spacing = 1024 * WorldConstants.NavCellMeters;
+            DebugWorldTools.Carve(w, 0.0, -10.0, 3.0, 0.0);
+            DebugWorldTools.Carve(w, spacing, -20.0, spacing + 3.0, 0.0);
+            w.Nav.NodeOfFoot(1.5, -1.0, out int x, out int y);
+            int other = x + 1024;
+            Assert.IsTrue(w.Nav.FindLanding(x, y, PathEngine.MaxDropNav, out int first));
+            Assert.IsTrue(w.Nav.FindLanding(other, y, PathEngine.MaxDropNav, out int second));
+            Assert.Less(second, first);
+            long before = w.Nav.LandingRowsScanned;
+            for (int i = 0; i < 3; i++)
+            {
+                Assert.IsTrue(w.Nav.FindLanding(x, y, PathEngine.MaxDropNav, out int a));
+                Assert.IsTrue(w.Nav.FindLanding(other, y, PathEngine.MaxDropNav, out int b));
+                Assert.AreEqual(first, a);
+                Assert.AreEqual(second, b);
+            }
+            Assert.AreEqual(6, w.Nav.LandingRowsScanned - before, "one row per cache hit, even after a slot conflict");
+            DebugWorldTools.Carve(w, spacing, -24.0, spacing + 3.0, -20.0);
+            Assert.IsTrue(w.Nav.FindLanding(other, y, PathEngine.MaxDropNav, out int lower));
+            Assert.Less(lower, second);
+            Assert.IsTrue(w.Nav.FindLanding(x, y, PathEngine.MaxDropNav, out int unchanged));
+            Assert.AreEqual(first, unchanged);
         }
 
         [Test]

@@ -287,6 +287,7 @@ namespace DeepMine
                 ReleaseTrees(c);
             }
             clusters.Clear();
+            Array.Clear(groundPages, 0, groundPages.Length);
             EndClusterSweep();
             fallDependents.Clear();
             jumpDependents.Clear();
@@ -298,9 +299,59 @@ namespace DeepMine
 
         // ------------------------------------------------------------------ invalidation
 
+        // A direct-mapped window keeps memory bounded even in a very deep mine.
+        // Collisions only discard cached moves. Search trees and work units are unchanged.
+        private const int WindowShift = 3;
+        private const int WindowSide = 1 << WindowShift;
+        private readonly NavEdges.GroundPage[] groundPages = new NavEdges.GroundPage[WindowSide * WindowSide];
+
+        private static int PageIndex(int cx, int cy)
+        {
+            // Offset each band so deep vertical shafts use the whole window.
+            int column = cx + (cy >> WindowShift);
+            return (cy & (WindowSide - 1)) * WindowSide + (column & (WindowSide - 1));
+        }
+
+        private NavEdges.GroundPage GetGroundPage(Cluster c)
+        {
+            int slot = PageIndex(c.Cx, c.Cy);
+            NavEdges.GroundPage page = groundPages[slot];
+            if (page == null)
+            {
+                page = groundPages[slot] = new NavEdges.GroundPage();
+                page.Reset(c.Key);
+            }
+            else if (page.Key != c.Key)
+            {
+                page.Reset(c.Key);
+            }
+            return page;
+        }
+
+        private void InvalidateGround(int x0, int y0, int x1, int y1)
+        {
+            for (int cy = y0 >> Shift; cy <= y1 >> Shift; cy++)
+            {
+                for (int cx = x0 >> Shift; cx <= x1 >> Shift; cx++)
+                {
+                    NavEdges.GroundPage page = groundPages[PageIndex(cx, cy)];
+                    if (page == null || page.Key != DMath.PackXY(cx, cy))
+                    { continue; }
+                    int x = cx << Shift;
+                    int y = cy << Shift;
+                    page.Invalidate(Math.Max(0, x0 - x), Math.Max(0, y0 - y),
+                        Math.Min(Mask, x1 - x), Math.Min(Mask, y1 - y));
+                }
+            }
+        }
+
         private void OnDerivedChanged(int nx0, int ny0, int nx1, int ny1)
         {
-            // A move from (x,y) reads flags at x-1..x+1 and y-1..y+3, so sources up to 1 column aside / 3 rows below see the change.
+            // Wall steps can read two cells away and step-ups read three above.
+            // A remote landing never invalidates these local decisions: every
+            // fall and jump is evaluated against the live grid.
+            InvalidateGround(nx0 - 2, ny0 - 3, nx1 + 2, ny1 + 2);
+            // Keep the original search-tree invalidation and work schedule independent of page reuse.
             int cx0 = (nx0 - 1) >> Shift;
             int cx1 = (nx1 + 1) >> Shift;
             int cy0 = (ny0 - 3) >> Shift;
@@ -628,11 +679,14 @@ namespace DeepMine
             return c;
         }
 
+        private readonly int[] lastFallY = new int[CS + 2];
+
         private struct ExitScanSink : INavEdgeSink
         {
             public HierarchicalPlanner Planner;
             public Cluster C;
             public int SrcY;
+            private ulong seenColumns;
             public int SrcLi;
 
             public void OnEdge(ref NavEdge e)
@@ -654,7 +708,20 @@ namespace DeepMine
                 // the source cluster listens to every cluster the column crosses, down to the one under the landing.
                 int cx = e.Tx >> Shift;
                 uint bit = 1u << (e.Tx & Mask);
-                for (int cy = (e.Ty - 1) >> Shift; cy <= SrcY >> Shift; cy++)
+                // For a repeated landing, lower clusters have already registered
+                // the identical column and row range. The neighbouring top cluster
+                // still needs its upper bound extended as the scan moves upwards.
+                int column = e.Tx - (C.Cx << Shift) + 1;
+                ulong flag = 1UL << column;
+                int first = (e.Ty - 1) >> Shift;
+                if ((seenColumns & flag) != 0 && Planner.lastFallY[column] == e.Ty)
+                {
+                    if (cx == C.Cx) return;
+                    first = C.Cy;
+                }
+                seenColumns |= flag;
+                Planner.lastFallY[column] = e.Ty;
+                for (int cy = first; cy <= C.Cy; cy++)
                 {
                     int rowLo = Math.Max(e.Ty - 1, cy << Shift);
                     int rowHi = Math.Min(SrcY, (cy << Shift) + CS - 1);
@@ -730,6 +797,7 @@ namespace DeepMine
             {
                 c.ExitSlot[i] = -1;
             }
+            NavEdges.GroundPage moves = GetGroundPage(c);
             ExitScanSink sink = new ExitScanSink { Planner = this, C = c };
             int x0 = c.Cx << Shift;
             int y0 = c.Cy << Shift;
@@ -747,7 +815,8 @@ namespace DeepMine
                     sink.SrcLi = b | (r << Shift);
                     scanned++;
                     long looked0 = jumpRules != null ? jumpRules.Looked : 0L;
-                    NavEdges.All(nav, physics, x, y, ref sink);
+                    int open = moves.Visit(nav, physics, x, y, sink.SrcLi, ref sink, int.MinValue);
+                    if (open != 0) NavEdges.Jumps(nav, physics, x, y, ref sink, open);
                     if (jumpRules != null && jumpRules.Looked != looked0)
                     {
                         // This node looked at a jump (taken or not): what it read may change the answer later.
@@ -904,6 +973,7 @@ namespace DeepMine
             accF[srcLi] = 0f;
             tree.Parent[srcLi] = -2;
             HeapPushLocal(0f, (short)srcLi);
+            NavEdges.GroundPage moves = GetGroundPage(c);
             LocalSink sink = new LocalSink { P = this, Tree = tree, Cx = c.Cx, Cy = c.Cy, Walk = walk, Climb = climb };
             int x0 = c.Cx << Shift;
             int y0 = c.Cy << Shift;
@@ -931,7 +1001,7 @@ namespace DeepMine
                     }
                 }
                 sink.From = li;
-                NavEdges.Ground(nav, physics, x, y, ref sink, y0);
+                moves.Visit(nav, physics, x, y, li, ref sink, y0);
                 if (c.Jumps.Count > 0)
                 {
                     LocalJumps(c, li, ref sink);

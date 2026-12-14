@@ -11,6 +11,41 @@ namespace DeepMine
     /// </summary>
     public sealed class CharacterViewManager : MonoBehaviour
     {
+        /// <summary>Drawing limits shared by all visible rigs for one frame of fast-forward.</summary>
+        public readonly struct MotionFrame
+        {
+            private readonly float maxCycles;
+            private readonly double retain;
+            private readonly double maxLag;
+
+            public MotionFrame(float dt, float speed, float metresPerPixel)
+            {
+                // Preserve distance-driven steps at normal speed. At high speed the limbs
+                // can loop nearly once per display frame, making them appear to reverse.
+                maxCycles = speed > 1f ? Mathf.Clamp(dt * 9f, 0f, .2f) : float.PositiveInfinity;
+                // About half a frame of trailing at 60 Hz. Bound it in both world
+                // units and screen pixels so zooming in never amplifies the delay.
+                retain = speed > 1f && dt > 0f && dt < .067f ? Math.Exp(-60.0 * dt) : 0.0;
+                maxLag = Math.Min(.32, 12.0 * metresPerPixel);
+            }
+
+            public float GaitStep(float cycles) => Mathf.Min(cycles, maxCycles);
+
+            // Soften uneven batches of simulation steps, never predict beyond the feet.
+            // A placement changes position without contributing to distance travelled.
+            public WorldPoint WorkerRoot(WorldPoint last, WorldPoint target, double moved)
+            {
+                if (retain == 0 || moved <= 0) return target;
+                double dx = last.x - target.x, dy = last.y - target.y;
+                double d2 = dx * dx + dy * dy;
+                double reachable = moved + maxLag;
+                if (d2 > reachable * reachable) return target;
+                double k = retain;
+                if (k * k * d2 > maxLag * maxLag) k = maxLag / Math.Sqrt(d2);
+                return new WorldPoint(target.x + dx * k, target.y + dy * k);
+            }
+        }
+
         private sealed class AnimRuntime
         {
             public float Cycle;
@@ -40,6 +75,7 @@ namespace DeepMine
         private readonly List<int> removeScratch = new List<int>();
         private readonly List<Light2D> lamps = new List<Light2D>();
         private Transform root;
+        private MotionFrame motion;
         public int MaxVisible = 400;
         public int MaxHeadlamps = 24;
         public int VisibleCount;
@@ -160,10 +196,10 @@ namespace DeepMine
             rig.SetTool(null, ToolStyle.Pickaxe);
         }
 
-        public void Tick(float dt)
+        public void Tick(float dt, float speed = 1f)
         {
             RenderAllocProbe.Begin();
-            TickViews(dt);
+            TickViews(dt, speed);
             RenderAllocProbe.End(RenderAllocProbe.Characters);
         }
 
@@ -172,7 +208,7 @@ namespace DeepMine
             parts?.Dispose();
         }
 
-        private void TickViews(float dt)
+        private void TickViews(float dt, float speed)
         {
             float h = cam.orthographicSize + 2f;
             float w = h * cam.aspect + 1f;
@@ -185,6 +221,7 @@ namespace DeepMine
             int visible = 0;
             int lampUsed = 0;
             unitsPerPixel = cam.orthographicSize * 2f / Mathf.Max(1, ViewSize.Height);
+            motion = new MotionFrame(dt, speed, unitsPerPixel);
             CharacterVisualRig.BodyPixels = RenderView.Ready ? RenderView.SnapLength(world.Defs.Balance.agentHeightMeters) : 0.0;
             CharacterVisualRig.RigPixels = RenderView.Ready ? RenderView.PixelsPerMeter * world.Defs.Balance.VisualScale : 0.0;
             WatchTeleport();
@@ -300,10 +337,18 @@ namespace DeepMine
             a.Anim = state;
             double moved = distance - rt.LastDistance;
             rt.LastDistance = distance;
+            // Keep player input, stationary poses, jumps and tool contacts on their exact anchors.
+            if (!a.IsPlayer && !a.StageOut && m.Mode == MotorMode.Moving &&
+                (state == AnimState.Walk || state == AnimState.Climb || state == AnimState.Ladder))
+            {
+                WorldPoint shown = motion.WorkerRoot(new WorldPoint(rt.RootX, rt.RootY), new WorldPoint(rootX, rootY), moved);
+                rootX = shown.x;
+                rootY = shown.y;
+            }
             // On the frame one cycle (each hand once) covers 40 cm: four of its 10 cm bars.
             // Walking, two steps cover 80 cm: the legs are short, so they step often.
             float stride = state == AnimState.Ladder ? 0.4f : state == AnimState.Climb ? 0.5f : 0.8f;
-            rt.Cycle = (rt.Cycle + (float)(moved / stride)) % 1f;
+            rt.Cycle = (rt.Cycle + motion.GaitStep((float)(moved / stride))) % 1f;
             float swing = 0f;
             if (throwing)
             {

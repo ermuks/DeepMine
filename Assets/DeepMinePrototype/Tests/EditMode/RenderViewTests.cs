@@ -25,6 +25,47 @@ namespace DeepMine.Tests
         }
 
         [Test]
+        public void FastForwardLimitsGaitWithoutChangingNormalOrShortSteps()
+        {
+            const float dt = 1f / 60f;
+            var normal = new CharacterViewManager.MotionFrame(dt, 1f, .01f);
+            Assert.AreEqual(.53f, normal.GaitStep(.53f));
+            foreach (int fps in new[] { 30, 60, 120 })
+            {
+                var fast = new CharacterViewManager.MotionFrame(1f / fps, 10f, .01f);
+                Assert.AreEqual(.02f, fast.GaitStep(.02f));
+                Assert.AreEqual(Math.Min(.2f, 9f / fps), fast.GaitStep(1.1f), 1e-6f);
+            }
+        }
+
+        [Test]
+        public void WorkerMotionDampsUnevenStepsAndNeverTrailsAPlacement()
+        {
+            var fast = new CharacterViewManager.MotionFrame(1f / 60f, 10f, .02f);
+            var start = new WorldPoint(1000, -92100);
+            var large = new WorldPoint(start.x, start.y + .70);
+            var small = new WorldPoint(start.x, start.y + .80);
+            WorldPoint first = fast.WorkerRoot(start, large, .70);
+            WorldPoint next = fast.WorkerRoot(first, small, .10);
+            Assert.Less(first.y, large.y);
+            Assert.Greater(next.y, first.y);
+            Assert.LessOrEqual(next.y, small.y);
+            Assert.Less(Math.Abs((first.y - start.y) - (next.y - first.y)), .40, "raw step difference is 0.60 m");
+            Assert.LessOrEqual(first.DistanceTo(large), 12 * .02 + 1e-6);
+            var far = new CharacterViewManager.MotionFrame(1f / 60f, 10f, .04f);
+            var farStep = new WorldPoint(start.x + 1.2, start.y);
+            Assert.LessOrEqual(far.WorkerRoot(start, farStep, 1.2).DistanceTo(farStep), .320001);
+            var close = new CharacterViewManager.MotionFrame(1f / 60f, 10f, .0025f);
+            Assert.LessOrEqual(close.WorkerRoot(start, large, .70).DistanceTo(large), 12 * .0025 + 1e-6);
+            Assert.AreEqual(small, fast.WorkerRoot(first, small, 0), "stopped");
+            Assert.AreEqual(small, fast.WorkerRoot(start, small, .1), "placed, then walked");
+            var normal = new CharacterViewManager.MotionFrame(1f / 60f, 1f, .02f);
+            Assert.AreEqual(large, normal.WorkerRoot(start, large, .70));
+            var pause = new CharacterViewManager.MotionFrame(0f, 10f, .02f);
+            Assert.AreEqual(large, pause.WorkerRoot(start, large, .70));
+        }
+
+        [Test]
         public void CullCentreIsTheOldCameraCentreToTheBit()
         {
             WorldOrigin o = new WorldOrigin();

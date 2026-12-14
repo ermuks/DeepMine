@@ -1021,7 +1021,7 @@ namespace DeepMine
             }
             using (StartupProfiler.Measure(ProfScope.CharacterViewTick))
             {
-                characters.Tick(paused || menuOpen ? 0f : dt);
+                characters.Tick(paused || menuOpen ? 0f : dt, speed);
             }
             using (StartupProfiler.Measure(ProfScope.SkyTick))
             {

@@ -82,6 +82,94 @@ namespace DeepMine
             return nav.OpenIsFrame && y < 0;
         }
 
+        // One page per nearby cluster. Store only the decisions made from the local
+        // flags. A fall is recorded at the instant it must probe the column, even
+        // when no landing exists. FindLanding's cache affects search work budgets.
+        internal sealed class GroundPage
+        {
+            private const int Side = WorldConstants.NavChunkSize;
+            private const int Cells = Side * Side;
+            private struct Cell
+            {
+                public int Start;
+                public int End;
+                public int Open;
+            }
+
+            private struct Writer : INavEdgeSink
+            {
+                public GroundPage Page;
+
+                public void OnEdge(ref NavEdge edge)
+                {
+                    if (Page.used == Page.moves.Length)
+                    {
+                        System.Array.Resize(ref Page.moves, Page.used * 2);
+                    }
+                    Page.moves[Page.used++] = edge;
+                }
+            }
+
+            private readonly Cell[] cells = new Cell[Cells];
+            private NavEdge[] moves = new NavEdge[Cells];
+            private int used;
+            public long Key { get; private set; }
+
+            public void Reset(long key)
+            {
+                Key = key;
+                System.Array.Clear(cells, 0, Cells);
+                used = 1; // start 0 means the moves need to be collected
+            }
+
+            public void Invalidate(int left, int bottom, int right, int top)
+            {
+                for (int row = bottom; row <= top; row++)
+                {
+                    System.Array.Clear(cells, row * Side + left, right - left + 1);
+                }
+            }
+
+            internal int Visit<T>(NavGrid nav, PathEngine physics, int x, int y, int li, ref T sink, int minLandY)
+                where T : struct, INavEdgeSink
+            {
+                ref Cell cell = ref cells[li];
+                if (cell.Start == 0)
+                {
+                    // Edits append replacement spans. Reclaim obsolete spans before
+                    // the next node could exceed the page's bounded storage.
+                    if (used > Cells * 8 - 32) Reset(Key);
+                    int start = used;
+                    Writer writer = new Writer { Page = this };
+                    GroundCore(nav, physics, x, y, ref writer, int.MinValue, out cell.Open, true);
+                    cell.Start = start;
+                    cell.End = used;
+                }
+                for (int i = cell.Start; i < cell.End; i++)
+                {
+                    ref NavEdge move = ref moves[i];
+                    if (move.Kind == StepKind.Fall)
+                    {
+                        // Ty is the start of the scan, not a cached destination.
+                        int ly;
+                        if (Land(nav, move.Tx, move.Ty, minLandY, out ly))
+                        {
+                            NavEdge fall = move;
+                            fall.Ty = ly;
+                            fall.FixedS = physics.FallSeconds((y - ly) * Step) + 0.05f;
+                            sink.OnEdge(ref fall);
+                        }
+                    }
+                    else if (move.Ty >= minLandY)
+                    {
+                        // Both planner sinks treat these shared moves as read-only.
+                        sink.OnEdge(ref move);
+                    }
+                }
+                return cell.Open;
+            }
+        }
+
         public static void Ground<T>(NavGrid nav, PathEngine physics, int x, int y, ref T sink) where T : struct, INavEdgeSink
         {
             Ground(nav, physics, x, y, ref sink, int.MinValue);
@@ -107,6 +195,12 @@ namespace DeepMine
         {
             int open;
             GroundCore(nav, physics, x, y, ref sink, minLandY, out open);
+            Jumps(nav, physics, x, y, ref sink, open);
+        }
+
+        internal static void Jumps<T>(NavGrid nav, PathEngine physics, int x, int y, ref T sink, int open)
+            where T : struct, INavEdgeSink
+        {
             if (open == 0)
             { return; }
             JumpEdgeRules rules = nav.Jumps;
@@ -123,7 +217,7 @@ namespace DeepMine
         }
 
         /// <summary>open: bit 0 (left) / bit 1 (right) set when this floor node has no Walk move to that side - the only places a jump is looked at.</summary>
-        private static void GroundCore<T>(NavGrid nav, PathEngine physics, int x, int y, ref T sink, int minLandY, out int open) where T : struct, INavEdgeSink
+        private static void GroundCore<T>(NavGrid nav, PathEngine physics, int x, int y, ref T sink, int minLandY, out int open, bool deferFalls = false) where T : struct, INavEdgeSink
         {
             open = 0;
             NavEdge e = new NavEdge();
@@ -170,7 +264,11 @@ namespace DeepMine
                         }
                         // Dropping into the pit remains an alternative to crossing it.
                         int ly;
-                        if (Land(nav, tx, y, minLandY, out ly))
+                        if (deferFalls)
+                        {
+                            Emit(ref sink, ref e, tx, y, StepKind.Fall, Step, 0f, 0f);
+                        }
+                        else if (Land(nav, tx, y, minLandY, out ly))
                         {
                             Emit(ref sink, ref e, tx, ly, StepKind.Fall, Step, 0f, physics.FallSeconds((y - ly) * Step) + 0.05f);
                         }
@@ -246,7 +344,11 @@ namespace DeepMine
                 else
                 {
                     int ly;
-                    if (Land(nav, x, y - 1, minLandY, out ly))
+                    if (deferFalls)
+                    {
+                        Emit(ref sink, ref e, x, y - 1, StepKind.Fall, 0f, 0f, 0f);
+                    }
+                    else if (Land(nav, x, y - 1, minLandY, out ly))
                     {
                         Emit(ref sink, ref e, x, ly, StepKind.Fall, 0f, 0f, physics.FallSeconds((y - ly) * Step) + 0.05f);
                     }
