@@ -28,14 +28,16 @@ namespace DeepMine
             blinkOffset = variant * .37f;
         }
 
-        // The compact art has its own silhouette. Order it within the existing SortingGroup,
-        // leaving the authored prefab and the clip editor's planes untouched. Mirroring the
-        // whole rig preserves which arm is nearest to the viewer.
+        // The clips call the pick arm Near and the foreground support arm Far.
+        // Mirroring changes screen sides but preserves their authored depth order.
         private void SetView(View next)
         {
             if (view == next) return;
             bool ladder = next == View.Ladder;
             bool front = next == View.Front;
+            // Keep the support arm in front of the grip, even while both pass
+            // behind the head during wind-up or behind the body on the ladder.
+            int support = ladder ? 40 : front ? 730 : 550;
             for (int i = 0; i < parts.Length; i++)
             {
                 var joint = (RigJoint)i;
@@ -45,19 +47,19 @@ namespace DeepMine
                     RigJoint.FarLowerLeg => 110,
                     RigJoint.FarBoot => 120,
                     RigJoint.Backpack => ladder ? 510 : 200,
-                    RigJoint.FarUpperArm => ladder ? 10 : 210,
-                    RigJoint.FarForearm => ladder ? 20 : 220,
-                    RigJoint.FarHand => ladder ? 30 : 230,
                     RigJoint.NearUpperLeg => 300,
                     RigJoint.NearLowerLeg => 310,
                     RigJoint.NearBoot => 320,
                     RigJoint.Pelvis => 400,
                     RigJoint.Neck => 410,
                     RigJoint.Torso => 420,
-                    RigJoint.NearUpperArm => ladder ? 40 : 500,
-                    RigJoint.NearForearm => ladder ? 50 : front ? 700 : 520,
+                    RigJoint.NearUpperArm => ladder ? 10 : 500,
+                    RigJoint.NearForearm => ladder ? 20 : front ? 700 : 520,
                     RigJoint.Pickaxe => front ? 710 : 530,
-                    RigJoint.NearHand => ladder ? 60 : front ? 720 : 540,
+                    RigJoint.NearHand => ladder ? 30 : front ? 720 : 540,
+                    RigJoint.FarUpperArm => support,
+                    RigJoint.FarForearm => support + 10,
+                    RigJoint.FarHand => support + 20,
                     RigJoint.AntennaFar => 600,
                     RigJoint.AntennaNear => 610,
                     RigJoint.Head => 620,

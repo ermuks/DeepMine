@@ -100,7 +100,13 @@ namespace DeepMine.Tests
             for (int j = 0; j < (int)RigJoint.Count; j++)
                 Assert.IsTrue(orders.Add(Depth((RigJoint)j)), "duplicate sprite depth at " + (RigJoint)j);
             Assert.Less(Depth(RigJoint.FarBoot), Depth(RigJoint.NearBoot));
-            Assert.Less(Depth(RigJoint.FarHand), Depth(RigJoint.Torso));
+            // Follow the authored arm stack for both facings, including the
+            // instant when the supporting glove crosses the hand on the shaft.
+            Assert.Less(Depth(RigJoint.NearUpperArm), Depth(RigJoint.NearForearm));
+            Assert.Less(Depth(RigJoint.NearForearm), Depth(RigJoint.NearHand));
+            Assert.Less(Depth(RigJoint.NearHand), Depth(RigJoint.FarUpperArm));
+            Assert.Less(Depth(RigJoint.FarUpperArm), Depth(RigJoint.FarForearm));
+            Assert.Less(Depth(RigJoint.FarForearm), Depth(RigJoint.FarHand));
             Assert.Less(Depth(RigJoint.Neck), Depth(RigJoint.Head));
             Assert.Less(Depth(RigJoint.Head), Depth(RigJoint.Helmet));
             Assert.Less(Depth(RigJoint.AntennaFar), Depth(RigJoint.AntennaNear));
@@ -108,7 +114,7 @@ namespace DeepMine.Tests
             Assert.Less(Depth(RigJoint.Backpack), Depth(RigJoint.Head));
             if (ladder)
             {
-                Assert.Less(Depth(RigJoint.NearHand), Depth(RigJoint.Torso));
+                Assert.Less(Depth(RigJoint.FarHand), Depth(RigJoint.Torso));
                 Assert.Greater(Depth(RigJoint.Backpack), Depth(RigJoint.Torso));
                 return;
             }
@@ -116,7 +122,7 @@ namespace DeepMine.Tests
             Assert.Less(Depth(RigJoint.Torso), Depth(RigJoint.NearUpperArm));
             Assert.Less(Depth(RigJoint.NearForearm), Depth(RigJoint.Pickaxe));
             Assert.Less(Depth(RigJoint.Pickaxe), Depth(RigJoint.NearHand));
-            if (overShoulder) Assert.Less(Depth(RigJoint.NearHand), Depth(RigJoint.Head));
+            if (overShoulder) Assert.Less(Depth(RigJoint.FarHand), Depth(RigJoint.Head));
             else Assert.Greater(Depth(RigJoint.Pickaxe), Depth(RigJoint.Helmet));
         }
 
@@ -167,14 +173,17 @@ namespace DeepMine.Tests
                     }
                     Assert.Greater(smallTurns, 10, "the tool turns by fractions of a degree");
                 }
-                rig.Pose(AnimState.Ladder, 1, 0, 1.1f, 0, .55f, Vector2.zero);
-                Assert.IsFalse(visible.enabled);
-                CheckPartDepths(rig, ladder: true);
-                rig.Pose(AnimState.Walk, 1, 0, 1.2f, 0, .55f, Vector2.zero);
-                Assert.IsTrue(visible.enabled);
-                CheckPartDepths(rig);
-                rig.Pose(AnimState.Idle, -1, 0, 1.4f, 0, .55f, Vector2.zero);
-                CheckPartDepths(rig);
+                foreach (int facing in new[] { 1, -1 })
+                {
+                    rig.Pose(AnimState.Ladder, facing, 0, 1.1f, 0, .55f, Vector2.zero);
+                    Assert.IsFalse(visible.enabled);
+                    CheckPartDepths(rig, ladder: true);
+                    rig.Pose(AnimState.Walk, facing, 0, 1.2f, 0, .55f, Vector2.zero);
+                    Assert.IsTrue(visible.enabled);
+                    CheckPartDepths(rig);
+                    rig.Pose(AnimState.Idle, facing, 0, 1.4f, 0, .55f, Vector2.zero);
+                    CheckPartDepths(rig);
+                }
                 Assert.AreSame(art, visible.sprite);
                 Assert.AreEqual(version, texture.updateCount);
             }

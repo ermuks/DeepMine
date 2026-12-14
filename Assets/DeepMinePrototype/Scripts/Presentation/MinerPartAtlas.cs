@@ -91,13 +91,14 @@ namespace DeepMine
                 RigJoint.NearUpperArm or RigJoint.FarUpperArm or RigJoint.Neck => new Color32(110, 48, 45, 255),
                 _ => new Color32(44, 39, 72, 255)
             };
-            bool far = joint is RigJoint.FarBoot or RigJoint.FarHand or RigJoint.FarUpperArm or
-                RigJoint.FarForearm or RigJoint.FarUpperLeg or RigJoint.FarLowerLeg or RigJoint.AntennaFar;
+            // The pick arm (Near in the clips) sits behind the supporting arm.
+            bool shaded = joint is RigJoint.FarBoot or RigJoint.NearHand or RigJoint.NearUpperArm or
+                RigJoint.NearForearm or RigJoint.FarUpperLeg or RigJoint.FarLowerLeg or RigJoint.AntennaFar;
             for (int i = 0; i < drawing.Length; ++i)
             {
                 Color32 c = drawing[i];
                 if (c.a == 0) continue;
-                if (far) c = new Color32((byte)(c.r * .75f), (byte)(c.g * .76f), (byte)(c.b * .88f), 255);
+                if (shaded) c = new Color32((byte)(c.r * .75f), (byte)(c.g * .76f), (byte)(c.b * .88f), 255);
                 int at = (i / Dots * Cell + i % Dots) * Detail;
                 pixels[at] = pixels[at + 1] = pixels[at + Cell] = pixels[at + Cell + 1] = c;
             }
