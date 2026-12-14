@@ -93,6 +93,33 @@ namespace DeepMine.Tests
             }
         }
 
+        private static void CheckPartDepths(CharacterVisualRig rig, bool overShoulder = false, bool ladder = false)
+        {
+            var orders = new System.Collections.Generic.HashSet<int>();
+            int Depth(RigJoint joint) => rig.Joint(joint).GetComponent<SpriteRenderer>().sortingOrder;
+            for (int j = 0; j < (int)RigJoint.Count; j++)
+                Assert.IsTrue(orders.Add(Depth((RigJoint)j)), "duplicate sprite depth at " + (RigJoint)j);
+            Assert.Less(Depth(RigJoint.FarBoot), Depth(RigJoint.NearBoot));
+            Assert.Less(Depth(RigJoint.FarHand), Depth(RigJoint.Torso));
+            Assert.Less(Depth(RigJoint.Neck), Depth(RigJoint.Head));
+            Assert.Less(Depth(RigJoint.Head), Depth(RigJoint.Helmet));
+            Assert.Less(Depth(RigJoint.AntennaFar), Depth(RigJoint.AntennaNear));
+            Assert.Less(Depth(RigJoint.AntennaNear), Depth(RigJoint.Helmet));
+            Assert.Less(Depth(RigJoint.Backpack), Depth(RigJoint.Head));
+            if (ladder)
+            {
+                Assert.Less(Depth(RigJoint.NearHand), Depth(RigJoint.Torso));
+                Assert.Greater(Depth(RigJoint.Backpack), Depth(RigJoint.Torso));
+                return;
+            }
+            Assert.Less(Depth(RigJoint.Backpack), Depth(RigJoint.Torso));
+            Assert.Less(Depth(RigJoint.Torso), Depth(RigJoint.NearUpperArm));
+            Assert.Less(Depth(RigJoint.NearForearm), Depth(RigJoint.Pickaxe));
+            Assert.Less(Depth(RigJoint.Pickaxe), Depth(RigJoint.NearHand));
+            if (overShoulder) Assert.Less(Depth(RigJoint.NearHand), Depth(RigJoint.Head));
+            else Assert.Greater(Depth(RigJoint.Pickaxe), Depth(RigJoint.Helmet));
+        }
+
         [UnityTest]
         public IEnumerator SwingMovesTheSamePickSpriteThroughFractionalAngles()
         {
@@ -114,8 +141,9 @@ namespace DeepMine.Tests
                 var texture = art.texture;
                 uint version = texture.updateCount;
                 Assert.IsFalse(texture.isReadable, "CPU pose drawing must be disabled");
-                // The tip is three texels above the tail, inside the outline and clear guard.
-                Vector2 tip = (new Vector2(art.rect.width - 2.5f, 5.5f) - art.pivot) / art.pixelsPerUnit;
+                // Each colour dot spans two texels. The blade tip is three dots
+                // above the tail, inside a one-texel outline and transparent guard.
+                Vector2 tip = (new Vector2(art.rect.width - 3f, 9f) - art.pivot) / art.pixelsPerUnit;
                 Assert.Less(Vector2.Distance(tip, rig.SwingTip), .0001f);
                 foreach (int facing in new[] { 1, -1 })
                 {
@@ -128,6 +156,8 @@ namespace DeepMine.Tests
                             facing > 0 ? new Vector2(.72f, .38f) : new Vector2(.4f, 1.1f));
                         Assert.AreSame(art, visible.sprite);
                         Assert.IsTrue(visible.enabled);
+                        if (i == 216) CheckPartDepths(rig, overShoulder: true);
+                        if (i == 396 || i == 720) CheckPartDepths(rig);
                         Assert.Less(Vector3.Distance(visible.transform.position, rig.Joint(RigJoint.NearHand).position),
                             .0001f, "the grip must follow the near hand");
                         Quaternion angle = visible.transform.rotation;
@@ -139,8 +169,12 @@ namespace DeepMine.Tests
                 }
                 rig.Pose(AnimState.Ladder, 1, 0, 1.1f, 0, .55f, Vector2.zero);
                 Assert.IsFalse(visible.enabled);
+                CheckPartDepths(rig, ladder: true);
                 rig.Pose(AnimState.Walk, 1, 0, 1.2f, 0, .55f, Vector2.zero);
                 Assert.IsTrue(visible.enabled);
+                CheckPartDepths(rig);
+                rig.Pose(AnimState.Idle, -1, 0, 1.4f, 0, .55f, Vector2.zero);
+                CheckPartDepths(rig);
                 Assert.AreSame(art, visible.sprite);
                 Assert.AreEqual(version, texture.updateCount);
             }

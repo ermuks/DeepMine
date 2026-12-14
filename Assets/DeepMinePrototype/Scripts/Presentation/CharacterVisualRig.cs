@@ -130,7 +130,8 @@ namespace DeepMine
         internal void UseDots(MinerPartAtlas atlas, int variant)
         {
             if (dots != null) return;
-            dots = new MinerDotView(this, atlas, variant);
+            if (jointSprites == null) ComputeReach();
+            dots = new MinerDotView(this, atlas, variant, jointSprites);
             defaultTool = toolRenderer.sprite;
             ComputeReach();
         }
@@ -579,7 +580,7 @@ namespace DeepMine
 
         /// <summary>
         /// The figure seen from behind (on the climbing frame): head, helmet, torso, pack and far feeler show their back
-        /// pictures, the pack sits in the middle of the back over the body, the arms are drawn over the head, the tool is
+        /// pictures, the pack sits in the middle of the back over the body, the arms reach behind it, the tool is
         /// put away. A rig without back pictures darkens its head instead and moves the pack it has.
         /// </summary>
         private void SetBack(bool on)
@@ -624,7 +625,7 @@ namespace DeepMine
                         backPackDx = pack.parent.InverseTransformPoint(body.bounds.center).x - pack.parent.InverseTransformPoint(backPack.bounds.center).x;
                     }
                 }
-                for (int i = 0; i < Arms.Length; i++)
+                for (int i = 0; dots == null && i < Arms.Length; i++)
                 {
                     Transform arm = joints[(int)Arms[i]];
                     armParts[i] = arm != null ? arm.GetComponent<SpriteRenderer>() : null;
@@ -640,7 +641,7 @@ namespace DeepMine
             }
             if (backDrawn)
             {
-                for (int i = 0; i < Arms.Length; i++)
+                for (int i = 0; dots == null && i < Arms.Length; i++)
                 {
                     if (armParts[i] != null)
                     {
@@ -668,7 +669,7 @@ namespace DeepMine
                 float shade = on ? BackHeadShade : 1f;
                 backHead.color = new Color(shade, shade, shade, backHead.color.a);
             }
-            if (backPack != null)
+            if (dots == null && backPack != null)
             {
                 backPack.sortingOrder = on ? BackPackOrder : backPackOrder;
             }
@@ -952,7 +953,7 @@ namespace DeepMine
             if (PixelCapture.RestPose)
             {
                 HoldRest(facing);
-                dots?.UpdateEyes(AnimState.Idle, 0);
+                dots?.Update(AnimState.Idle, 0, false);
                 return;
             }
             if (PixelCapture.IdlePose)
@@ -1037,6 +1038,14 @@ namespace DeepMine
             {
                 ShowPose(facing);
             }
+            if (dots != null)
+            {
+                // The upward clip has no depth key. Tuck the whole grip behind the face
+                // on both wind-ups and bring the shaft and glove forward together at contact.
+                bool working = state == AnimState.Mine || state == AnimState.Build;
+                dots.Update(state, time, working && (behindWanted || swing < impactAt));
+                return;
+            }
             // Hauled back over the shoulder, the pickaxe passes behind the head instead of across the face.
             bool behind = behindWanted;
             if (toolRenderer != null && behind != toolBehind)
@@ -1049,7 +1058,6 @@ namespace DeepMine
                 toolBehind = behind;
                 toolRenderer.sortingOrder = behind ? RigSortOrder.ToolBehindHead : toolOrder;
             }
-            dots?.UpdateEyes(state, time);
         }
 
         /// <summary>

@@ -209,7 +209,7 @@ namespace DeepMine
             }
             if (slot < 0) return;
             set.Next = now + cooldown;
-            bool material = id == "earth" || id == "stone" || id == "ore";
+            bool material = id is "earth" or "sand" or "softrock" or "stone" or "ore";
             AudioClip clip;
             if (material) clip = set.DrawImpact(random);
             else
@@ -235,18 +235,24 @@ namespace DeepMine
 
         internal static string Impact(MaterialDef material)
         {
-            if (material == null || material.Key == "Soil" || material.Key == "Sand" || material.Key == "Gravel")
-                return "earth";
-            if (material.IsRock || material.Key == "Coal" || material.Key == "Obsidian") return "stone";
-            return "ore";
+            // Use the material's texture, not its sale price or the tool's upgrade level.
+            return material?.Key switch
+            {
+                null or "Soil" or "CrudeOil" => "earth",
+                "Sand" or "Gravel" => "sand",
+                "Sandstone" or "Limestone" or "Coal" or "OilShale" => "softrock",
+                "Obsidian" or "Gneiss" or "Peridotite" => "ore",
+                _ => material.IsRock ? "stone" : "ore"
+            };
         }
 
         // BestMaterial tracks the most valuable cell. The impact follows the number
-        // of cells in each sound family, with ties going to earth, then stone.
+        // of cells in each family. On ties prefer the softer contact, consistently
+        // for player and worker, regardless of the catalog order.
         public static string DominantImpact(StrikeResult result, MaterialDatabase materials)
         {
             if (result.Removed <= 0) return "blocked";
-            long earth = 0, stone = 0, ore = 0;
+            long earth = 0, sand = 0, softrock = 0, stone = 0, ore = 0;
             for (int i = 1; i < result.ByMaterial.Length; i++)
             {
                 long count = result.ByMaterial[i];
@@ -254,11 +260,15 @@ namespace DeepMine
                 switch (Impact(materials.Get((byte)i)))
                 {
                     case "earth": earth += count; break;
+                    case "sand": sand += count; break;
+                    case "softrock": softrock += count; break;
                     case "stone": stone += count; break;
                     case "ore": ore += count; break;
                 }
             }
-            if (earth >= stone && earth >= ore) return "earth";
+            if (earth >= sand && earth >= softrock && earth >= stone && earth >= ore) return "earth";
+            if (sand >= softrock && sand >= stone && sand >= ore) return "sand";
+            if (softrock >= stone && softrock >= ore) return "softrock";
             return stone >= ore ? "stone" : "ore";
         }
 
@@ -303,7 +313,7 @@ namespace DeepMine
         }
 
         internal void PlayImpact(string hit, float pan) =>
-            Play(hit, hit == "earth" ? .49f : .59f, 0, 2, pan * .45f);
+            Play(hit, hit is "earth" or "sand" ? .49f : .59f, 0, 2, pan * .45f);
 
         private bool BagLoaded(Agent agent) => agent.Backpack.FreeGrams < world.Defs.Materials.LightestMassGrams;
 

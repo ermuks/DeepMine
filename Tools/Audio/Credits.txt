@@ -1,17 +1,30 @@
 Deep Mine · Audio
 
-Recorded interface, inventory and transition sounds
+Project-supplied sound effects
 
-Wooden dice on wodden table roll by Wuzzy. CC0 1.0.
-Holzwürfel_auf_Holztisch_1, _3 and _4, stored as dice1, dice3 and dice4.
-https://opengameart.org/content/wooden-dice-on-wodden-table-roll
+UI 클릭.wav — interface clicks and toggles
+화면 전환 피치 조금 더 높게하고 더 짧게.wav — panels, departure and return
+곡괭이 흙쪽.wav — soil
+곡괭이 모래.wav — sand and loose gravel
+곡괭이 사암같은 무딘거.wav — softer stone and blocked hits
+곡괭이 소리.wav — regular rock
+곡괭이 더 단단함.wav — hard rock, ores and gems
+
+The seven recordings are stored in Tools/Audio/Recordings/Selected.
+Tools/Audio/selected.cjs trims, filters, adjusts playback rate and fades
+the cuts, then exports mono 32 kHz gameplay clips.
+
+Additional action, inventory and tool sounds
 
 100 CC0 SFX and 100 CC0 SFX #2 by rubberduck. CC0 1.0.
-The first collection supplies paper_01 through paper_04, tools_01, tools_02,
-wooded_box_open and wooden_03. Files with v2_ use the second collection's
-sfx100v2_ air_03, stones_01, switch_01, switch_02, wood_04 and wood_hit_02.
+The game uses paper_01 through paper_04, tools_02, wooded_box_open, wooden_03,
+air_03, stones_01 and wood_hit_02.
 https://opengameart.org/node/85570
 https://opengameart.org/content/100-cc0-sfx-2
+
+Stick - Whooshes (Multi-take 3) by Sadiquecat. CC0 1.0.
+Three excerpts blended with rubberduck's air_03 for the swing before impact.
+https://freesound.org/people/Sadiquecat/sounds/802470/
 
 Zippo click sound by dawith. CC0 1.0. Source file zipclick.flac.
 https://opengameart.org/content/zippo-click-sound
@@ -21,47 +34,6 @@ Coins Sounds by Jesús Lastra (jalastram). CC BY 3.0.
 1_Coins.ogg and 5_Coins.ogg, adapted for sales and stage completion.
 https://opengameart.org/content/coins-sounds
 https://creativecommons.org/licenses/by/3.0/
-
-The source recordings were converted to 32 kHz mono PCM. Portions were
-trimmed, speed-adjusted, filtered, faded and mixed in Tools/Audio/recordings.cjs.
-
-Recorded digging, rock strikes and tool swings
-
-All recordings in this section are CC0 1.0 Universal.
-https://creativecommons.org/publicdomain/zero/1.0/
-
-Digging Into Soft Soil with Small Trowell by dhallcomposer (trowel).
-https://freesound.org/people/dhallcomposer/sounds/696531/
-
-Digging with shovel.m4a by guyburns (grit).
-https://freesound.org/people/guyburns/sounds/558413/
-
-Foley_Rocks_Stones_Impacts_Mono by Nox_Sound (stone and shards).
-https://freesound.org/people/Nox_Sound/sounds/567701/
-
-Splitting rock by SoundCollectah (split).
-https://freesound.org/people/SoundCollectah/sounds/109360/
-
-dig stones by mananimal (gravel).
-https://freesound.org/people/mananimal/sounds/252028/
-
-Garden pickaxe hitting rock by Sadiquecat (pick).
-https://freesound.org/people/Sadiquecat/sounds/855629/
-
-Pick axe striking rocks #2.m4a by guyburns (vein).
-https://freesound.org/people/guyburns/sounds/558412/
-
-Stick - Whooshes (Multi-take 3) by Sadiquecat (swing).
-https://freesound.org/people/Sadiquecat/sounds/802470/
-
-stonehit2.wav by aerror (stop).
-https://freesound.org/people/aerror/sounds/350749/
-
-The 48 excerpts in Tools/Audio/Recordings/Mining/takes.csv were cut from
-the Freesound high-quality previews and converted to 32 kHz mono PCM.
-Tools/Audio/mining.cjs adjusts speed, filters, fades and layers the recordings.
-The swing also uses rubberduck's air_03 credited above. The ore effect
-combines a pick hitting rock with smaller stone impacts.
 
 Movement and environmental soundscapes
 Rendered from simulated impacts, friction, air and room reflections using Tools/Audio/foley.cjs.

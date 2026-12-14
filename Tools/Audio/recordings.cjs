@@ -47,22 +47,10 @@ module.exports=function renderRecordings({rate,filter,save,uiOnly,miningOnly}){
         save(id,a,Math.min(.46,peak*level));
     }
 
+    require('./selected.cjs')({rate,filter,save,uiOnly,miningOnly});
     if(!uiOnly)require('./mining.cjs')({rate,cut,filter,save});
     if(miningOnly)return;
 
-    // One contact from each of three different rolls of a wooden die.
-    cue('click_1',.085,cut('dice3',151,237,.78,10,148,2580),
-        cut('paper_02',201,289,.9,12,210,2560),.40);
-    cue('click_2',.085,cut('dice4',0,87,.74,6,153,2590),
-        cut('paper_02',231,336,.94,14,210,2510),.40);
-    cue('click_3',.085,cut('dice1',52,99,.76,10,156,2570),
-        cut('paper_02',216,310,.91,13,210,2550),.40);
-    cue('toggle_1',.082,cut('v2_switch_01',5,100,.79,7,160,2460));
-    cue('toggle_2',.082,cut('v2_switch_02',10,106,.79,7,160,2460));
-    cue('open',.085,cut('wooded_box_open',27,147,.97,13,150,3190),
-        cut('paper_02',198,386,.94,16,310,2840),.44);
-    cue('back',.077,cut('v2_wood_04',17,135,.83,9,150,3170),
-        cut('paper_04',118,246,.89,12,260,2750),.31);
     cue('paper_1',.066,cut('paper_03',163,319,.88,15,210,2650));
     cue('paper_2',.066,cut('paper_04',365,541,.94,16,210,2650));
     cue('reject',.081,cut('v2_wood_hit_02',7,166,.87,12,135,2550));
@@ -74,9 +62,6 @@ module.exports=function renderRecordings({rate,filter,save,uiOnly,miningOnly}){
         cut('1_Coins',132,244,.64,12,290,2320),.235);
     cue('sale_2',.079,cut('dice3',152,249,.77,10,160,2350),
         cut('5_Coins',86,230,.65,13,280,2260),.235);
-    cue('depart',.065,cut('tools_01',169,373,.80,23,180,2380));
-    cue('return',.064,cut('wooded_box_open',149,355,.86,19,105,2180),
-        cut('paper_02',213,453,.79,17,195,2350),.60);
     cue('tired',.061,cut('v2_air_03',37,256,.68,10,160,1640));
 
     // Pouch feedback follows the pick. The rustle and stone share one onset.

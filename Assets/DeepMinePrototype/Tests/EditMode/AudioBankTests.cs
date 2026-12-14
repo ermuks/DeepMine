@@ -7,11 +7,15 @@ namespace DeepMine.Tests
     public class AudioBankTests
     {
         [TestCase(99, 0, 0, 0, 0, 1, "earth")]
-        [TestCase(3, 3, 5, 0, 0, 1, "earth")]
-        [TestCase(4, 0, 3, 3, 0, 1, "stone")]
+        [TestCase(3, 3, 5, 0, 0, 1, "stone")]
+        [TestCase(4, 0, 3, 3, 0, 1, "earth")]
+        [TestCase(1, 4, 2, 3, 1, 1, "sand")]
+        [TestCase(1, 0, 2, 4, 1, 1, "softrock")]
         [TestCase(0, 0, 5, 0, 3, 3, "ore")]
-        [TestCase(1, 1, 2, 0, 1, 1, "earth")]
-        [TestCase(0, 0, 1, 1, 1, 1, "stone")]
+        [TestCase(2, 2, 2, 2, 1, 1, "earth")]
+        [TestCase(0, 2, 2, 2, 1, 1, "sand")]
+        [TestCase(0, 0, 2, 2, 1, 1, "softrock")]
+        [TestCase(0, 0, 2, 0, 1, 1, "stone")]
         [TestCase(0, 0, 0, 0, 0, 0, "blocked")]
         public void ImpactUsesCellTotalsAcrossEachSoundFamily(int soil, int sand, int stone,
             int coal, int copper, int gold, string expected)
@@ -28,6 +32,30 @@ namespace DeepMine.Tests
             if (gold > 0) result.BestMaterial = materials.IdOf("GoldOre");
 
             Assert.AreEqual(expected, MineAudio.DominantImpact(result, materials));
+        }
+
+        [TestCase("Soil", "earth")]
+        [TestCase("CrudeOil", "earth")]
+        [TestCase("Sand", "sand")]
+        [TestCase("Gravel", "sand")]
+        [TestCase("Sandstone", "softrock")]
+        [TestCase("Limestone", "softrock")]
+        [TestCase("Coal", "softrock")]
+        [TestCase("OilShale", "softrock")]
+        [TestCase("Stone", "stone")]
+        [TestCase("Granite", "stone")]
+        [TestCase("Basalt", "stone")]
+        [TestCase("Obsidian", "ore")]
+        [TestCase("Peridotite", "ore")]
+        [TestCase("Gneiss", "ore")]
+        [TestCase("IronOre", "ore")]
+        [TestCase("BlueDiamond", "ore")]
+        public void SingleMaterialSelectsItsRecording(string key, string expected)
+        {
+            MaterialDatabase materials = TestWorlds.Defs().Materials;
+            var result = new StrikeResult(materials.Count) { Removed = 1 };
+            result.ByMaterial[materials.IdOf(key)] = 1;
+            Assert.AreEqual(expected, MineAudio.DominantImpact(result, materials), key);
         }
 
         [Test]
@@ -47,10 +75,15 @@ namespace DeepMine.Tests
             foreach (string id in new[] { "surface", "cave", "rain", "roseKeys", "roseMallet", "clear", "depart", "return", "tired",
                 "full", "throw", "hire", "upgrade", "back", "reject", "open" })
                 Assert.IsTrue(names.Contains(id), id);
-            foreach (string id in new[] { "swing", "earth", "stone", "ore", "blocked", "step", "rung", "land", "collect",
+            foreach (string id in new[] { "swing", "earth", "sand", "softrock", "stone", "ore", "blocked", "step", "rung", "land", "collect",
                 "sale", "blast", "paper", "click", "toggle" })
             {
-                int takes = id == "earth" || id == "stone" || id == "ore" ? 6 : id == "swing" ? 3 : 2;
+                int takes = id switch
+                {
+                    "earth" or "sand" or "softrock" or "stone" or "ore" => 6,
+                    "swing" or "click" => 3,
+                    _ => 2
+                };
                 for (int i = 1; i <= takes; i++) Assert.IsTrue(names.Contains(id + "_" + i), id);
             }
         }

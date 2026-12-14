@@ -23,8 +23,8 @@ function wave(file){
     return {rate,channels,duration,stats};
 }
 const sources=fs.readdirSync(root).filter(n=>n.endsWith('.wav'));
-if(sources.length!==63)throw Error('Expected 63 clips');
-for(const group of ['earth','stone','ore'])
+if(sources.length!==75)throw Error('Expected 75 clips');
+for(const group of ['earth','sand','softrock','stone','ore'])
     for(let i=1;i<=6;i++)if(!sources.includes(group+'_'+i+'.wav'))throw Error('Missing '+group+' take '+i);
 const layers=['roseKeys','roseMallet'].map(id=>wave(path.join(root,id+'.wav')));
 if(layers.some(a=>a.channels!==2||a.duration!==layers[0].duration||a.duration<60))
@@ -42,7 +42,7 @@ function checkMaterials(dir){
     const rapid=events.find(e=>e.name==='rapid').t;
     const result={seconds:a.duration,rapid,...a.stats()};
     if(result.clipped||a.channels!==2)throw Error('Invalid material capture');
-    for(const id of ['earth','stone','ore']){
+    for(const id of ['earth','sand','softrock','stone','ore']){
         const hits=events.filter(e=>e.name.startsWith(id+'_'));
         const takes=new Set(hits.map(e=>e.name));
         // The preceding gameplay can leave a material midway through its first shuffle.
@@ -71,6 +71,6 @@ if(process.argv[2]){
     report.events=events.reduce((o,e)=>{o[e.name]=(o[e.name]||0)+1;return o},{});
     if(report.doubleClicks.length||report.mix.clipped||report.muted.peakDb> -75||report.title.rmsDb< -60||report.cave.rmsDb< -60||
         !['step','swing','sale','upgrade','hire','depart','return','click','toggle','open','back'].every(k=>report.events[k])||
-        !['earth','stone','ore'].some(k=>report.events[k]))process.exitCode=1;
+        !['earth','sand','softrock','stone','ore'].some(k=>report.events[k]))process.exitCode=1;
 }
 console.log(JSON.stringify(report,null,2));

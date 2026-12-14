@@ -326,7 +326,7 @@ namespace DeepMine
                 foreach (float interval in new[] { .43f, .18f })
                 {
                     audio.Note(interval > .3f ? "normal" : "rapid");
-                    foreach (string material in new[] { "earth", "stone", "ore" })
+                    foreach (string material in new[] { "earth", "sand", "softrock", "stone", "ore" })
                     {
                         yield return WaitReal(.30f);
                         for (int i=0; i<6; i++)

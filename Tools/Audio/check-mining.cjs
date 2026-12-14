@@ -76,7 +76,7 @@ function measure({data,rate,channels},start=0,end=data.length/channels/rate) {
     return {bass:bass/total,high:high/total,treble:treble/total,ring:ring/loudest,frequency};
 }
 
-const groups=['earth','stone','ore','blocked','collect','full','swing','step','rung','land',
+const groups=['earth','sand','softrock','stone','ore','blocked','collect','full','swing','step','rung','land',
     'blast','clear','sale','cave','reject','throw','tired','surface','rain',
     'click','toggle','open','back','paper','hire','upgrade','depart','return'];
 function inspect(dir,live=dir) {
@@ -141,7 +141,7 @@ if (check) {
         for(const [index,clip] of current[group].entries()) {
             // Keep a presence band for repeated impacts. Limit the very bright
             // edge separately so a muffled or silent attack cannot "win".
-            const strike=['earth','stone','ore','ore+pickup','blocked','step','swing'].includes(group);
+            const strike=['earth','sand','softrock','stone','ore','ore+pickup','blocked','step','swing'].includes(group);
             if ((strike && (db(clip.high)<-22 || clip.bass>.45)) ||
                 db(clip.high)>-10 || db(clip.treble)>-22 || db(clip.ring)>-21) {
                 console.error('Check '+group+' #'+(index+1)+': '+line([clip]));

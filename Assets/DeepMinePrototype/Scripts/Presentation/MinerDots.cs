@@ -31,7 +31,10 @@ namespace DeepMine
                 Set('#', 0x23212b); Set('s', 0x332840); Set('m', 0x443856); Set('l', 0x60506b);
                 Set('a', 0x633245); Set('b', 0x934435); Set('c', 0xc47742); Set('d', 0xffba63);
                 Set('o', 0xec842a); Set('y', 0xffc532); Set('h', 0xffe675); Set('w', 0xfff1c9);
-                Set('t', 0x42405c); Set('v', 0x7993ad); Set('i', 0xd5f6f3);
+                Set('t', 0x48526e); Set('v', 0x83abc7); Set('i', 0xd5f6f3);
+                Set('e', 0xffd28a); Set('u', 0x874231); Set('g', 0xf39d3c);
+                Set('p', 0xc85733); Set('f', 0xfffaf0);
+                Set('q', 0x573345); Set('n', 0x5e6f92);
                 Set('r', id == 0 ? 0xf35838 : 0xe98537);
                 for (int j = 0; j < 3; ++j) Set((char)('1' + j), Cloth[id, j]);
             }
@@ -56,7 +59,8 @@ namespace DeepMine
             if (img[i].a == 0) img[i] = paint['#'];
         }
 
-        // The union has one rim, including on an articulated limb or a diagonal tool.
+        // Portraits have a single rim around the whole silhouette. World pieces
+        // are outlined individually at the finer atlas resolution.
         private void Dot(int x, int y, char colour)
         {
             x += ox;
@@ -64,7 +68,10 @@ namespace DeepMine
             if (x <= 0 || x >= width - 1 || y <= 0 || y >= height - 1) return;
             int i = y * width + x;
             img[i] = paint[colour];
-            Edge(i - 1); Edge(i + 1); Edge(i - width); Edge(i + width);
+            if (width == Width)
+            {
+                Edge(i - 1); Edge(i + 1); Edge(i - width); Edge(i + width);
+            }
         }
 
         private void Row(int x, int y, string row)
@@ -88,23 +95,23 @@ namespace DeepMine
 
         private void Cap(int x, int y, bool back)
         {
-            // Cap, band and brim.
-            Row(x - 4, y + 11, "oyyyyyyo");
-            Row(x - 6, y + 10, "oyhwhhyyyyyo");
-            Row(x - 7, y + 9, "oyhhyyyyyyyyyo");
-            Row(x - 7, y + 8, "oyhyyyyyyyyyyo");
-            Row(x - 8, y + 7, "boooyyyyyyyyooob");
-            Row(x - 8, y + 6, "obbbbbbbbbbbbbbo");
-            Row(x - 9, y + 5, "oyyhhhyyyyyyyyyyyo");
-            Row(x - 8, y + 4, "bbssssssssssssbb");
-            if (back) Row(x - 2, y + 6, "chhc");
+            // Brass shell, rolled brim and leather lamp band.
+            Row(x - 4, y + 11, "ohhhhyyy");
+            Row(x - 6, y + 10, "oyhwwhhyyyyo");
+            Row(x - 7, y + 9, "oywhhyyyyyyyyo");
+            Row(x - 7, y + 8, "ghhyyyyyyyyyog");
+            Row(x - 8, y + 7, "bgoyyyyyyyyygoog");
+            Row(x - 8, y + 6, "puaauuuuuuuuaaub");
+            Row(x - 9, y + 5, "oyhhwwhhhyyyyyyogo");
+            Row(x - 8, y + 4, "uppbooooooooppbu");
+            if (back) Row(x - 2, y + 6, "bhdc");
             else
             {
-                Row(x + 1, y + 10, ".aaa");
-                Row(x + 1, y + 9, "awwwa");
-                Row(x + 1, y + 8, "awwwa");
-                Row(x + 1, y + 7, "ahwwa");
-                Row(x + 1, y + 6, ".aaa");
+                Row(x + 1, y + 10, ".nvt");
+                Row(x + 1, y + 9, "viwwt");
+                Row(x + 1, y + 8, "nwfht");
+                Row(x + 1, y + 7, "thhgt");
+                Row(x + 1, y + 6, ".ttt");
             }
         }
 
@@ -112,23 +119,23 @@ namespace DeepMine
         {
             if (back)
             {
-                Row(x - 7, y + 3, "smlllmmmmmmmms");
-                Row(x - 7, y + 2, "smllmmmmmmmmms");
-                Row(x - 6, y + 1, "smmmmmmmmmms");
+                Row(x - 7, y + 3, "smlmmssssmmmls");
+                Row(x - 7, y + 2, "smlmmmmmmlmmms");
+                Row(x - 6, y + 1, "smmmlmlmmmmm");
             }
             else
             {
-                Row(x - 7, y + 3, blink ? "smlllmmmmmmmms" : "smllmwwmmmwwms");
+                Row(x - 7, y + 3, blink ? "smllmmmmmmmmms" : "smllmwwmmmwwms");
                 Row(x - 7, y + 2, "smlmmwwmmmwwms");
-                Row(x - 6, y + 1, blink ? "smmmmmmmmmms" : "smmmwwmmmwws");
+                Row(x - 6, y + 1, blink ? "smlmmmmmmmms" : "smlmwwmmmwws");
             }
             Row(x - 5, y, "ssmmmmmmms");
         }
 
         private void Sole(Vector2Int foot, bool back)
         {
-            Row(foot.x - 2, foot.y + 1, back ? ".bbb" : ".bdc");
-            Row(foot.x - 2, foot.y, "abbb");
+            Row(foot.x - 2, foot.y + 1, back ? ".ucb" : ".bcd");
+            Row(foot.x - 2, foot.y, back ? "quuq" : "aubc");
         }
 
         private void Arm(Vector2Int shoulder, Vector2Int elbow, Vector2Int hand)
@@ -141,45 +148,39 @@ namespace DeepMine
 
         private void Glove(Vector2Int hand)
         {
-            Row(hand.x - 1, hand.y + 1, "dcb");
-            Row(hand.x - 1, hand.y, "cca");
-            Row(hand.x - 1, hand.y - 1, "baa");
+            Row(hand.x - 1, hand.y + 1, "edc");
+            Row(hand.x - 1, hand.y, "dcb");
+            Row(hand.x - 1, hand.y - 1, "cuu");
         }
 
         private void Pack(int cx, int cy, bool back)
         {
             if (!back)
             {
-                Row(cx - 8, cy, "ccaa");
-                Row(cx - 8, cy - 1, "dcaa");
-                Row(cx - 8, cy - 2, "byaa");
-                Row(cx - 8, cy - 3, "bcaa");
-                Row(cx - 8, cy - 4, "aaaa");
-                Line(new Vector2Int(cx - 6, cy), new Vector2Int(cx - 6, cy - 3), 's');
+                // Let both straps reach under the jacket, even at maximum pack sway.
+                Row(cx - 8, cy, ".dcba");
+                Row(cx - 8, cy - 1, "cducubc");
+                Row(cx - 8, cy - 2, "cbhba");
+                Row(cx - 8, cy - 3, "cbubuub");
+                Row(cx - 8, cy - 4, ".uuaa");
             }
             else
             {
-                Row(cx - 3, cy, "cddddc");
-                Row(cx - 3, cy - 1, "bccccb");
-                Row(cx - 3, cy - 2, "bahhab");
-                Row(cx - 3, cy - 3, "bccccb");
-                Row(cx - 3, cy - 4, "bbbbbb");
+                Row(cx - 3, cy, "cdeedc");
+                Row(cx - 3, cy - 1, "cddddb");
+                Row(cx - 3, cy - 2, "bahyab");
+                Row(cx - 3, cy - 3, "ccuucb");
+                Row(cx - 3, cy - 4, "ubbbbu");
             }
         }
 
         private void Bib(int cx, int cy)
         {
-            Row(cx - 3, cy - 3, "122222");
-            Row(cx - 3, cy - 2, "1h33h2");
-            Row(cx - 3, cy - 1, "13oo31");
-            Row(cx - 3, cy, "brrrrb");
-            Row(cx - 2, cy + 1, "aaaa");
-        }
-
-        // Adjacent pieces overlap here. A second outline would hide the eyes, scarf or belt.
-        private void ClearSeam(int x, int y, int count)
-        {
-            System.Array.Clear(img, (oy + y) * width + ox + x, count);
+            Row(cx - 3, cy - 3, "123322");
+            Row(cx - 3, cy - 2, "2h22h2");
+            Row(cx - 3, cy - 1, "13rr31");
+            Row(cx - 3, cy, "prrrrb");
+            Row(cx - 2, cy + 1, "uaau");
         }
 
         // Each drawing is made once, in the joint's own axes. The return value is the
@@ -190,11 +191,9 @@ namespace DeepMine
             {
                 case RigJoint.Head:
                     Face(0, 0, back, blink);
-                    ClearSeam(-3, -1, 6);
                     return new Vector2(0, -1.6f);
                 case RigJoint.Helmet:
                     Cap(0, -6, back);
-                    ClearSeam(-6, -3, 12);
                     break;
                 case RigJoint.AntennaFar:
                     int bend = back ? -1 : 1;
@@ -211,11 +210,10 @@ namespace DeepMine
                 case RigJoint.Torso:
                     Bib(0, 5);
                     Row(-3, 1, "122222");
-                    ClearSeam(-3, 0, 6);
                     break;
                 case RigJoint.Pelvis:
                     Row(-3, -1, "111111");
-                    Row(-3, 0, "aaahba");
+                    Row(-3, 0, "aubhbu");
                     break;
                 case RigJoint.Neck:
                     // Tuck the neck under the chin so a fractional turn cannot expose sky.
@@ -226,11 +224,16 @@ namespace DeepMine
                 case RigJoint.FarUpperArm:
                 case RigJoint.NearUpperArm:
                     int side = joint == RigJoint.NearUpperArm ? 1 : -1;
-                    Line(Vector2Int.zero, new Vector2Int(2 * side, -2), 'o', true);
+                    Line(Vector2Int.zero, new Vector2Int(2 * side, -2), 'p', true);
                     Row(-1, 0, "hy");
+                    Row(side - 1, -1, "go");
                     return new Vector2(0, .5f);
                 case RigJoint.NearForearm:
                 case RigJoint.FarForearm:
+                    Row(-1, 0, "32");
+                    Row(-1, -1, "21");
+                    Row(-1, -2, "ub");
+                    break;
                 case RigJoint.NearUpperLeg:
                 case RigJoint.FarUpperLeg:
                 case RigJoint.NearLowerLeg:
@@ -241,7 +244,7 @@ namespace DeepMine
                 case RigJoint.FarBoot:
                 case RigJoint.NearBoot:
                     Sole(Vector2Int.zero, back);
-                    return new Vector2(joint == RigJoint.NearBoot ? -.45f : .45f, .2f);
+                    return new Vector2(joint == RigJoint.NearBoot ? -.45f : .45f, .7f);
                 case RigJoint.FarHand:
                 case RigJoint.NearHand:
                     Glove(Vector2Int.zero);
@@ -249,14 +252,13 @@ namespace DeepMine
                 case RigJoint.Pickaxe:
                     // Grip at the hand. Align the centre of the final blade texel with
                     // the same local tip the mining solver uses for every angle.
-                    Line(new Vector2Int(-2, -2), Vector2Int.zero, 'b');
-                    Line(Vector2Int.zero, new Vector2Int(5, 5), 'd');
-                    Row(2, 7, "iiv");
-                    Row(3, 6, "tviv");
-                    Row(4, 5, "ttviv");
-                    Row(6, 4, "tvv");
-                    Row(7, 3, "tv");
-                    Row(8, 2, "vv");
+                    // The narrow diagonal shaft is painted on the finer grid in FinishPart.
+                    Row(2, 7, "iivv");
+                    Row(3, 6, "nvivi");
+                    Row(4, 5, "ttgnv");
+                    Row(5, 4, "tntv");
+                    Row(7, 3, "tnv");
+                    Row(8, 2, "tv");
                     Dot(9, 1, 'i');
                     return new Vector2(9.5f, 1.5f) - CharacterVisualRig.ToolTip * MinerPartAtlas.Ppu;
             }
