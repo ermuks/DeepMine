@@ -1,0 +1,321 @@
+using System.Collections;
+using NUnit.Framework;
+using UnityEngine;
+using UnityEngine.Profiling;
+using UnityEngine.Rendering.Universal;
+using UnityEngine.SceneManagement;
+using UnityEngine.TestTools;
+
+namespace DeepMine.Tests
+{
+    /// <summary>
+    /// The pixel grid in the running scene (DESIGN.md 14.2). These read back what the code placed, so they check that the
+    /// implementation is consistent (camera and bodies on the grid, nothing moved after placement); whether the picture is
+    /// right is judged from captures, not here (critique X2).
+    /// </summary>
+    public class PixelRenderPlayTests
+    {
+        private const double Tolerance = 0.05;
+
+        private static IEnumerator Boot()
+        {
+            GameBootstrap.TestMode = true;
+            SceneManager.LoadScene("Assets/DeepMinePrototype/Scenes/Main.unity");
+            for (int i = 0; i < 20; i++)
+            {
+                yield return null;
+            }
+        }
+
+        private static double Off(double v)
+        {
+            return System.Math.Abs(v - System.Math.Round(v));
+        }
+
+        [UnityTest]
+        public IEnumerator CameraAndBodiesStayOnTheGridWhileWalking()
+        {
+            yield return Boot();
+            GameBootstrap host = GameBootstrap.Instance;
+            GameWorld w = host.World;
+            CameraController cam = host.CameraCtl;
+            cam.ZoomIndex = 3;
+            cam.Following = true;
+            for (int i = 0; i < 60; i++)
+            {
+                yield return null;
+            }
+            int lateBefore = RenderView.LateResolves;
+            w.Player.IssueMove(w, w.Player.Motor.X + 3.0, w.Player.Motor.Y + 0.5);
+            double worstCam = 0;
+            double worstRig = 0;
+            int checkedRigs = 0;
+            for (int i = 0; i < 90; i++)
+            {
+                yield return null;
+                WorldOrigin o = GameBootstrap.Origin;
+                double ppm = cam.PixelsPerCell * (double)WorldConstants.PixelsPerUnit;
+                Vector3 c = cam.Cam.transform.position;
+                worstCam = System.Math.Max(worstCam, Off((c.x + o.OriginMetersX) * ppm - PixelGrid.Phase(ViewSize.Width) - PixelGrid.Beta));
+                worstCam = System.Math.Max(worstCam, Off((c.y + o.OriginMetersY) * ppm - PixelGrid.Phase(ViewSize.Height) - PixelGrid.Beta));
+                Vector3 root;
+                double sx;
+                double sy;
+                if (host.Characters.TryGetRig(w.Player.Id, out root, out sx, out sy))
+                {
+                    checkedRigs++;
+                    worstRig = System.Math.Max(worstRig, Off((root.x + o.OriginMetersX) * ppm));
+                    worstRig = System.Math.Max(worstRig, Off((root.y + o.OriginMetersY) * ppm));
+                }
+            }
+            GameBootstrap.TestMode = false;
+            Assert.Greater(checkedRigs, 0, "my miner was drawn");
+            Assert.LessOrEqual(worstCam, Tolerance, "render camera on whole pixels (plus phase and bias)");
+            Assert.LessOrEqual(worstRig, Tolerance, "rig root on whole pixels");
+            Assert.AreEqual(lateBefore, RenderView.LateResolves, "nothing moved the grid after it was drawn on");
+        }
+
+        [UnityTest]
+        public IEnumerator NoPixelPerfectCameraAndHudStaysOffTheWorldPath()
+        {
+            yield return Boot();
+            PixelPerfectCamera[] ppc = Object.FindObjectsByType<PixelPerfectCamera>(FindObjectsSortMode.None);
+            int overlay = 0;
+            int intoTexture = 0;
+            foreach (Canvas c in Object.FindObjectsByType<Canvas>(FindObjectsSortMode.None))
+            {
+                if (!c.isRootCanvas)
+                { continue; }
+                if (c.renderMode == RenderMode.ScreenSpaceOverlay)
+                {
+                    overlay++;
+                }
+                else if (c.worldCamera != null && c.worldCamera.targetTexture != null)
+                {
+                    intoTexture++;
+                }
+            }
+            GameBootstrap.TestMode = false;
+            Assert.AreEqual(0, ppc.Length, "the render view replaces Pixel Perfect Camera; both must not run");
+            Assert.Greater(overlay, 0, "the HUD draws as an overlay at full resolution");
+            Assert.AreEqual(0, intoTexture, "no HUD canvas goes through a world render texture");
+        }
+
+        [UnityTest]
+        public IEnumerator StillViewHasNoTerrainLeftForTheUploadBudget()
+        {
+            yield return Boot();
+            GameBootstrap host = GameBootstrap.Instance;
+            CameraController cam = host.CameraCtl;
+            cam.ZoomIndex = 4;
+            cam.LookAt(4.0, -3.0);
+            for (int i = 0; i < 120; i++)
+            {
+                yield return null;
+            }
+            TerrainRenderer t = host.TerrainView;
+            GameBootstrap.TestMode = false;
+            // Chunks still generating or waiting for their back wall are reported, not failed (critique X7).
+            Assert.AreEqual(0, t.HolesBudget, "every loaded chunk in view has its picture");
+            Assert.Greater(t.ResidentTexels, 0L);
+        }
+
+        [UnityTest]
+        public IEnumerator ZoomingOutFillsTheWideView()
+        {
+            yield return Boot();
+            GameBootstrap host = GameBootstrap.Instance;
+            CameraController cam = host.CameraCtl;
+            cam.ZoomIndex = 5;
+            cam.LookAt(4.0, -6.0);
+            for (int i = 0; i < 120; i++)
+            {
+                yield return null;
+            }
+            TerrainRenderer t = host.TerrainView;
+            // Two steps out, as the wheel does: the second one needs hundreds of small chunks (fix round 1, QA C12).
+            cam.ZoomIndex = 7;
+            yield return null;
+            // QA B1: an old picture is never shown at a size that is not whole screen pixels, not even for a frame.
+            Assert.AreEqual(0, t.FractionalViews, "after the first step");
+            cam.ZoomIndex = cam.ZoomPixelsPerCell.Length - 1;
+            double worst = 0.0;
+            int frames = 0;
+            for (; frames < 300; frames++)
+            {
+                yield return null;
+                worst = System.Math.Max(worst, t.TickMs);
+                Assert.AreEqual(0, t.FractionalViews, "frame " + frames + " after the second step");
+                if (frames > 2 && t.HolesBudget == 0 && t.HolesBase == 0 && t.HolesNotLoaded == 0)
+                {
+                    break;
+                }
+            }
+            GameBootstrap.TestMode = false;
+            // Chunks that only change detail wait for the second pass; they must not wait forever behind new ones.
+            Assert.Less(frames, 300, "the wide view fills");
+            // The zoom step frame is still long (40-90 ms in the player, QA C12 open): reported, not asserted.
+            Debug.Log("[DeepMine] zoom-out worst terrain tick " + worst.ToString("0.0") + " ms, filled after " + frames + " frames");
+        }
+
+        private static int ZoomIndexOf(CameraController cam, float pixelsPerCell, int fallback)
+        {
+            for (int i = 0; i < cam.ZoomPixelsPerCell.Length; i++)
+            {
+                if (Mathf.Approximately(cam.ZoomPixelsPerCell[i], pixelsPerCell))
+                { return i; }
+            }
+            return fallback;
+        }
+
+        /// <summary>
+        /// QA C12 (fix round 4): the first zoom-out over ground never shown before. Every frame: no holes, no picture at a
+        /// size that is not whole screen pixels, and the renderer's own tick (without the store's chunk requests) under a
+        /// generous editor bound. The second pass over the same ground (pools warm) allocates nothing inside the tick.
+        /// </summary>
+        [UnityTest]
+        public IEnumerator FirstZoomOutSpreadsNewViewsOverFrames()
+        {
+            yield return Boot();
+            GameBootstrap host = GameBootstrap.Instance;
+            CameraController cam = host.CameraCtl;
+            TerrainRenderer t = host.TerrainView;
+            int near = ZoomIndexOf(cam, 1f, 5);
+            int far = ZoomIndexOf(cam, 0.5f, 7);
+            cam.Following = false;
+            cam.ZoomIndex = near;
+            cam.LookAt(-60.0, -4.0);
+            for (int i = 0; i < 180; i++)
+            {
+                yield return null;
+            }
+            // Each tick below runs inside the test's own measurement.
+            t.HeldForTest = true;
+            Recorder rec = Recorder.Get("GC.Alloc");
+            double fillMs = t.FillMsPerFrame;
+            // Cycles 0-1: the real budget, cold then warm. The test view (640 x 480 in batch mode) is far smaller than 1080,
+            // so cycles 2-3 go to the widest zoom with a 0.5 ms budget: views must then wait as flat colours, as at 1080-4K.
+            int widest = cam.ZoomPixelsPerCell.Length - 1;
+            int[] zoomOf = { far, far, widest, widest };
+            double[] budgetOf = { fillMs, fillMs, 0.5, 0.5 };
+            for (int cycle = 0; cycle < 4; cycle++)
+            {
+                cam.ZoomIndex = zoomOf[cycle];
+                t.FillMsPerFrame = budgetOf[cycle];
+                double worstOwn = 0.0;
+                double worstTick = 0.0;
+                int maxFlats = 0;
+                int samples = 0;
+                long own0 = t.ManagedAllocBytes;
+                // The zoom may take a few frames to land: a fixed run, and the last frame that still had work counts.
+                int lastFlat = -1;
+                int lastPending = -1;
+                for (int frames = 0; frames < 300; frames++)
+                {
+                    yield return null;
+                    rec.enabled = false;
+                    rec.FilterToCurrentThread();
+                    rec.enabled = true;
+                    t.TestTick();
+                    rec.enabled = false;
+                    rec.CollectFromAllThreads();
+                    samples += rec.sampleBlockCount;
+                    worstTick = System.Math.Max(worstTick, t.TickMs);
+                    worstOwn = System.Math.Max(worstOwn, t.TickMs - t.ReqMs);
+                    maxFlats = System.Math.Max(maxFlats, t.FlatViews);
+                    Assert.AreEqual(0, t.HolesBudget + t.HolesBase + t.HolesNotLoaded, "cycle " + cycle + " frame " + frames + ": holes");
+                    Assert.AreEqual(0, t.FractionalViews, "cycle " + cycle + " frame " + frames + ": fractional texels");
+                    if (t.FlatViews > 0)
+                    {
+                        lastFlat = frames;
+                    }
+                    if (t.FlatViews > 0 || t.PlaceholderViews > 0 || t.DetailPendingViews > 0)
+                    {
+                        lastPending = frames;
+                    }
+                }
+                long ownBytes = t.ManagedAllocBytes - own0;
+                Debug.Log("[DeepMine] C12 first zoom-out cycle " + cycle + ", budget " + budgetOf[cycle].ToString("0.0") + " ms, view " + ViewSize.Width + "x" + ViewSize.Height + ", " + t.CellsPerTexel + " cells per texel: worst tick " + worstTick.ToString("0.00") + " ms, without requests " + worstOwn.ToString("0.00") + " ms, flat views max " + maxFlats + ", flat gone after " + (lastFlat + 1) + " frames, complete after " + (lastPending + 1) + " frames, GC.Alloc samples " + samples + ", own bytes " + ownBytes);
+                Assert.Less(worstOwn, 20.0, "cycle " + cycle + ": renderer tick without the store's requests (editor bound)");
+                Assert.Less(lastFlat, 299, "cycle " + cycle + ": every flat view got its first look");
+                if (cycle == 2)
+                {
+                    Assert.Greater(maxFlats, 0, "the small budget made views wait as flat colours (the path under test ran)");
+                }
+                if (cycle == 1 || cycle == 3)
+                {
+                    Assert.AreEqual(0L, ownBytes, "warm: the renderer made no buffer, job or view");
+                    Assert.AreEqual(0, samples, "warm: no managed allocation inside the terrain tick");
+                }
+                // Back in close (views of the wide ring leave), then out again over the same ground with warm pools.
+                cam.ZoomIndex = near;
+                t.FillMsPerFrame = fillMs;
+                for (int i = 0; i < 180; i++)
+                {
+                    yield return null;
+                    t.TestTick();
+                }
+            }
+            t.HeldForTest = false;
+            GameBootstrap.TestMode = false;
+        }
+
+        /// <summary>
+        /// QA E1: once its pools are warm, a terrain tick over ground that is being dug allocates nothing on the main thread
+        /// (GC.Alloc samples of this thread around an extra Tick, and the renderer's own count of what it allocated), at
+        /// full detail and at a wide zoom.
+        /// </summary>
+        [UnityTest]
+        public IEnumerator TerrainTickAllocatesNothingOnceWarm()
+        {
+            yield return Boot();
+            GameBootstrap host = GameBootstrap.Instance;
+            CameraController cam = host.CameraCtl;
+            TerrainRenderer t = host.TerrainView;
+            TerrainStore store = host.World.Terrain;
+            cam.Following = false;
+            // Making spare chunk objects ahead of use is start-up work with a fixed end (576 objects), not steady state.
+            t.Prewarm = false;
+            Recorder rec = Recorder.Get("GC.Alloc");
+            int[] zooms = { 5, 7 };
+            int dug = 0;
+            int samples = 0;
+            long ownBytes = 0;
+            for (int z = 0; z < zooms.Length; z++)
+            {
+                cam.ZoomIndex = zooms[z];
+                cam.LookAt(4.0, -6.0);
+                for (int f = 0; f < 270; f++)
+                {
+                    // Three cells a frame inside one chunk (cells 256..511 x -768..-513); every eighth frame one on its left edge.
+                    for (int k = 0; k < 3; k++)
+                    {
+                        store.RemoveCell(300 + dug % 160, -700 + dug / 160);
+                        dug++;
+                    }
+                    if (f % 8 == 0)
+                    {
+                        store.RemoveCell(256, -700 + f / 8);
+                    }
+                    if (f >= 180)
+                    {
+                        long own0 = t.ManagedAllocBytes;
+                        rec.enabled = false;
+                        rec.FilterToCurrentThread();
+                        rec.enabled = true;
+                        t.Tick();
+                        rec.enabled = false;
+                        rec.CollectFromAllThreads();
+                        samples += rec.sampleBlockCount;
+                        ownBytes += t.ManagedAllocBytes - own0;
+                    }
+                    yield return null;
+                }
+                Debug.Log("[DeepMine] E1 terrain tick, zoom index " + zooms[z] + " (" + t.CellsPerTexel + " cells per texel): GC.Alloc samples so far " + samples + ", own bytes " + ownBytes);
+            }
+            GameBootstrap.TestMode = false;
+            Assert.AreEqual(0L, ownBytes, "the renderer made no buffer, job or view once warm");
+            Assert.AreEqual(0, samples, "no managed allocation on the main thread inside TerrainRenderer.Tick once warm");
+        }
+    }
+}

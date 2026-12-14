@@ -1,0 +1,56 @@
+# Unity editor, local test scenes and build outputs
+/[Ll]ibrary/
+/[Tt]emp/
+/[Oo]bj/
+/[Ll]ogs/
+/[Uu]ser[Ss]ettings/
+/[Bb]uild/
+/[Bb]uilds/
+/MemoryCaptures/
+/Recordings/
+/Assets/InitTestScene*.unity
+/Assets/InitTestScene*.unity.meta
+*_BurstDebugInformation_DoNotShip/
+*_BackUpThisFolder_ButDontShipItWithYourGame/
+
+# Developer settings, IDE projects and credentials
+.vs/
+.vscode/
+.idea/
+.vsconfig
+.claude/
+.codex/
+.env
+.env.*
+*.csproj
+*.sln
+*.slnx
+*.user
+*.userprefs
+*.keystore
+*.pfx
+*.pem
+*.p12
+__pycache__/
+node_modules/
+Thumbs.db
+.DS_Store
+
+# Local snapshots, exports, profiling reports and analysis bundles
+/Backups/
+/Workspaces/
+/Export/
+/DeepMine_*_Assets/
+/DeepMine_Analysis_Package.zip
+/DeepMine_*_Report.md
+/DeepMine_*_Analysis.md
+/AUTOMATION_REPORT.md
+/*REVIEW.md
+/STARTUP_PROFILING.md
+/CLAUDE.md
+
+# Keep reusable QA scripts, not captures, local saves or logs
+/Validation/**
+!/Validation/**/
+!/Validation/**/*.cjs
+!/Validation/**/*.ps1

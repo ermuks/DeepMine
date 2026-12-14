@@ -1,0 +1,17 @@
+{
+  "firstResumeImmediately": true,
+  "baseIntervalSeconds": 300,
+  "maxPendingResumes": 12,
+  "hireBaseCostCents": 25000,
+  "hireCostGrowthPermille": 1040,
+  "mineRateMin": 0.5,
+  "mineRateMax": 2,
+  "moveKmhMin": 3,
+  "moveKmhMax": 7,
+  "staminaMin": 50,
+  "staminaMax": 200,
+  "talentShiftPerLevel": 0.1,
+  "ageMin": 19,
+  "ageMax": 63,
+  "hireGearPermille": 250
+}

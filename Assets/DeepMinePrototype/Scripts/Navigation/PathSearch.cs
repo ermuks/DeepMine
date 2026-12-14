@@ -1,0 +1,550 @@
+using System;
+using System.Collections.Generic;
+
+namespace DeepMine
+{
+    public enum StepKind : byte
+    {
+        Walk = 0,
+        Climb = 1,
+        Fall = 2,
+        /// <summary>A jump from the node of the step before to this node (NavJumps). 3..5 were the lift's steps.</summary>
+        Jump = 6
+    }
+
+    [Serializable]
+    public struct PathStep
+    {
+        public int Nx;
+        public int Ny;
+        public StepKind Kind;
+
+        public override string ToString()
+        {
+            return Kind + "(" + Nx + "," + Ny + ")";
+        }
+    }
+
+    /// <summary>Evaluates settled nodes during a Dijkstra job search and decides when to stop.</summary>
+    public interface INodeEvaluator
+    {
+        void Evaluate(int nx, int ny, float travelSeconds);
+        bool Satisfied { get; }
+        bool HasResult { get; }
+        void GetResult(out int nx, out int ny);
+    }
+
+    /// <summary>
+    /// An evaluator that wants a say when its search ends, while the search tree still stands: it may change its result
+    /// and take routes to other settled nodes out of the tree (PathEngine.RouteTo).
+    /// </summary>
+    public interface ISearchFinish
+    {
+        void OnSearchFinished(PathEngine engine, PathQuery q);
+    }
+
+    public enum QueryStatus
+    {
+        Queued,
+        Running,
+        Succeeded,
+        Failed,
+        Cancelled
+    }
+
+    public enum GoalMode
+    {
+        Node,
+        Predicate,
+        Evaluator
+    }
+
+    /// <summary>One path request. Owned by the requester; executed (time-sliced) by the PathScheduler.</summary>
+    public sealed class PathQuery
+    {
+        public QueryStatus Status = QueryStatus.Queued;
+        public string FailReason;
+        public int StartNx;
+        public int StartNy;
+        public GoalMode Mode;
+        public int GoalNx;
+        public int GoalNy;
+        public Func<int, int, bool> GoalTest;
+        public Func<int, int, float> HeuristicTarget;
+        public INodeEvaluator Evaluator;
+        public float WalkSpeed = 1.1111f;
+        public float ClimbSpeed = 0.6667f;
+        public int MaxNodes = 60000;
+        /// <summary>MaxNodes is the whole limit: NavGrid.SearchAllowance is not added (a short second try that has a fallback).</summary>
+        public bool NoAllowance;
+        public int Priority;
+        /// <summary>Load band of the agent when the route was asked for: only jump edges this band lands are used.</summary>
+        public LoadClass JumpClass = LoadClass.Heavy;
+        /// <summary>False: a route without jumps (an agent whose jump just failed twice at the same edge). Searched flat.</summary>
+        public bool AllowJumps = true;
+        /// <summary>The "no jumps" search ran into the node limit and the route was searched again with jumps (AllowJumps is true again).</summary>
+        public bool JumpFallback;
+        /// <summary>The hierarchical search ran into the node limit and the route was searched again flat (PathScheduler.RetryFlat).</summary>
+        public bool FlatFallback;
+        public readonly List<PathStep> Steps = new List<PathStep>();
+        public float CostSeconds;
+        public int Expanded;
+        public int EndNx;
+        public int EndNy;
+        public double RequestedAt;
+        public bool FromCache;
+        /// <summary>Goal is "any sale point": the hierarchical planner may use its shared reverse distance field as heuristic.</summary>
+        public bool UseGoalField;
+        /// <summary>Nav-chunk keys that may contain goal nodes (predicate goals). Required for hierarchical search.</summary>
+        public List<long> GoalClusters;
+        /// <summary>Nav rectangles (x0, y0, x1, y1 per box) that contain every goal node. Gives predicate goals a tight
+        /// direction-aware heuristic instead of distance / fall speed.</summary>
+        public List<int> GoalBoxes;
+        public bool AllowHierarchy = true;
+        /// <summary>
+        /// The unwalked rest of the walk that broke (AgentMotor.Lost), or null. The scheduler first looks for a short way
+        /// from the start onto it (PathScheduler.TryJoin); when there is none the query runs as if this were null.
+        /// </summary>
+        public List<PathStep> Join;
+        /// <summary>Set while the scheduler looks for the way onto Join: the goal is any node of PathEngine.JoinMap.</summary>
+        internal bool JoinStage;
+        /// <summary>The steps were put together from a short search and the rest of an older route.</summary>
+        public bool Joined;
+        /// <summary>When the route the steps were taken from was searched (game seconds); below 0: not from a remembered route.</summary>
+        public double JoinTime = -1.0;
+        internal bool JoinTried;
+        /// <summary>The joined route needed a second short search from the old route to the goal.</summary>
+        internal bool JoinSecond;
+        /// <summary>A walk from a sale point back to a work place: routes of this kind are shared between agents.</summary>
+        public bool FromSale;
+        public bool UsedHierarchy;
+        internal PathEngine.SearchState Search;
+        internal HierarchicalPlanner.QueryState HState;
+
+        public bool IsDone
+        {
+            get { return Status == QueryStatus.Succeeded || Status == QueryStatus.Failed || Status == QueryStatus.Cancelled; }
+        }
+
+        public void Cancel()
+        {
+            if (!IsDone)
+            {
+                Status = QueryStatus.Cancelled;
+            }
+        }
+    }
+
+    /// <summary>
+    /// A* / Dijkstra over the nav node graph: walk, climb (walls and ceilings), step-up, fall and jump edges.
+    /// Searches are resumable so the scheduler can spread work across frames.
+    /// </summary>
+    public sealed class PathEngine
+    {
+        public const int MaxDropNav = 6000;
+        private const float Step = (float)WorldConstants.NavCellMeters;
+
+        internal struct NodeRec
+        {
+            public long Key;
+            public int Parent;
+            public float G;
+            public StepKind Kind;
+            public bool Closed;
+        }
+
+        internal sealed class SearchState
+        {
+            public readonly List<NodeRec> Nodes = new List<NodeRec>(4096);
+            public readonly Dictionary<long, int> Index = new Dictionary<long, int>(4096);
+            public readonly List<KeyValuePair<float, int>> Heap = new List<KeyValuePair<float, int>>(4096);
+
+            public void Reset()
+            {
+                Nodes.Clear();
+                Index.Clear();
+                Heap.Clear();
+            }
+        }
+
+        private readonly NavGrid nav;
+        private readonly Stack<SearchState> statePool = new Stack<SearchState>();
+        public float Gravity = 9.8f;
+        public float MaxFallSpeed = 14f;
+        public long TotalExpanded;
+
+        public PathEngine(NavGrid nav)
+        {
+            this.nav = nav;
+        }
+
+        public NavGrid Nav
+        {
+            get { return nav; }
+        }
+
+        public static long GroundKey(int nx, int ny)
+        {
+            return DMath.PackXY(nx, ny);
+        }
+
+        public float FallSeconds(float meters)
+        {
+            if (meters <= 0f)
+            { return 0f; }
+            float tFree = (float)Math.Sqrt(2.0 * meters / Gravity);
+            float vReach = Gravity * tFree;
+            if (vReach <= MaxFallSpeed)
+            { return tFree; }
+            float tAccel = MaxFallSpeed / Gravity;
+            float dAccel = 0.5f * Gravity * tAccel * tAccel;
+            return tAccel + (meters - dAccel) / MaxFallSpeed;
+        }
+
+        private static void PositionOf(long key, out int nx, out int ny)
+        {
+            nx = DMath.UnpackX(key);
+            ny = DMath.UnpackY(key);
+        }
+
+        /// <summary>Upper bounds on travel speed (as seconds per nav cell) used by every geometric lower bound.</summary>
+        internal void HeuristicSpeeds(PathQuery q, out float secPerX, out float secPerUp, out float secPerDown)
+        {
+            float hs = Math.Max(q.WalkSpeed, q.ClimbSpeed);
+            // Fastest ascent on foot: climbing, or walking a step-up (3 up per 4 walked) / a 45 degree slope (0.71).
+            float vsUp = Math.Max(q.ClimbSpeed, q.WalkSpeed * 0.75f);
+            float vsDown = Math.Max(MaxFallSpeed, q.ClimbSpeed);
+            secPerX = Step / hs;
+            secPerUp = Step / vsUp;
+            secPerDown = Step / vsDown;
+        }
+
+        /// <summary>Goal nodes (node key to index in the joined route) and their bounding box while a query's JoinStage runs.</summary>
+        internal Dictionary<long, int> JoinMap;
+        internal List<int> JoinBox;
+
+        internal float Heuristic(PathQuery q, int nx, int ny)
+        {
+            if (q.Mode == GoalMode.Evaluator)
+            { return 0f; }
+            float secX;
+            float secUp;
+            float secDown;
+            HeuristicSpeeds(q, out secX, out secUp, out secDown);
+            if (q.JoinStage)
+            { return BoxHeuristic(JoinBox, nx, ny, secX, secUp, secDown); }
+            if (q.Mode == GoalMode.Node)
+            {
+                int dyi = q.GoalNy - ny;
+                return Math.Max(Math.Abs(nx - q.GoalNx) * secX, dyi > 0 ? dyi * secUp : -dyi * secDown);
+            }
+            if (q.GoalBoxes != null && q.GoalBoxes.Count >= 4)
+            { return BoxHeuristic(q.GoalBoxes, nx, ny, secX, secUp, secDown); }
+            if (q.HeuristicTarget != null)
+            { return q.HeuristicTarget(nx, ny) * Math.Min(secX, secDown) / Step; }
+            return 0f;
+        }
+
+        /// <summary>Lower bound on seconds to reach any goal box: min over boxes of max(horizontal, vertical) travel time.</summary>
+        internal static float BoxHeuristic(List<int> boxes, int nx, int ny, float secPerX, float secPerUp, float secPerDown)
+        {
+            float best = float.MaxValue;
+            for (int i = 0; i + 3 < boxes.Count; i += 4)
+            {
+                int bx0 = boxes[i];
+                int by0 = boxes[i + 1];
+                int bx1 = boxes[i + 2];
+                int by1 = boxes[i + 3];
+                int dx = nx < bx0 ? bx0 - nx : (nx > bx1 ? nx - bx1 : 0);
+                float t = dx * secPerX;
+                if (ny < by0)
+                {
+                    t = Math.Max(t, (by0 - ny) * secPerUp);
+                }
+                else if (ny > by1)
+                {
+                    t = Math.Max(t, (ny - by1) * secPerDown);
+                }
+                if (t < best)
+                {
+                    best = t;
+                }
+            }
+            return best;
+        }
+
+        private bool IsGoal(PathQuery q, long key, int nx, int ny)
+        {
+            if (q.JoinStage)
+            { return JoinMap.ContainsKey(key); }
+            switch (q.Mode)
+            {
+                case GoalMode.Node:
+                    return nx == q.GoalNx && ny == q.GoalNy;
+                case GoalMode.Predicate:
+                    return q.GoalTest != null && q.GoalTest(nx, ny);
+                default:
+                    return false;
+            }
+        }
+
+        public void Begin(PathQuery q)
+        {
+            SearchState s = statePool.Count > 0 ? statePool.Pop() : new SearchState();
+            s.Reset();
+            q.Search = s;
+            q.Status = QueryStatus.Running;
+            q.Expanded = 0;
+            long startKey = GroundKey(q.StartNx, q.StartNy);
+            Push(q, s, startKey, -1, 0f, StepKind.Walk);
+        }
+
+        public void Release(PathQuery q)
+        {
+            if (q.Search != null)
+            {
+                q.Search.Reset();
+                if (statePool.Count < 16)
+                {
+                    statePool.Push(q.Search);
+                }
+                q.Search = null;
+            }
+        }
+
+        private void Push(PathQuery q, SearchState s, long key, int parent, float g, StepKind kind)
+        {
+            int idx;
+            if (s.Index.TryGetValue(key, out idx))
+            {
+                NodeRec existing = s.Nodes[idx];
+                if (existing.Closed || existing.G <= g)
+                { return; }
+                existing.G = g;
+                existing.Parent = parent;
+                existing.Kind = kind;
+                s.Nodes[idx] = existing;
+            }
+            else
+            {
+                idx = s.Nodes.Count;
+                s.Nodes.Add(new NodeRec { Key = key, Parent = parent, G = g, Kind = kind, Closed = false });
+                s.Index[key] = idx;
+            }
+            int nx;
+            int ny;
+            PositionOf(key, out nx, out ny);
+            HeapPush(s.Heap, g + Heuristic(q, nx, ny), idx);
+        }
+
+        /// <summary>Runs up to budget expansions. Returns the number of expansions performed.</summary>
+        public int Run(PathQuery q, int budget)
+        {
+            if (q.Status != QueryStatus.Running)
+            { return 0; }
+            SearchState s = q.Search;
+            int used = 0;
+            while (used < budget)
+            {
+                if (s.Heap.Count == 0)
+                {
+                    FinishWithoutGoal(q, s);
+                    return used;
+                }
+                int idx = HeapPop(s.Heap);
+                NodeRec rec = s.Nodes[idx];
+                if (rec.Closed)
+                { continue; }
+                rec.Closed = true;
+                s.Nodes[idx] = rec;
+                used++;
+                q.Expanded++;
+                TotalExpanded++;
+                int nx;
+                int ny;
+                PositionOf(rec.Key, out nx, out ny);
+                if (IsGoal(q, rec.Key, nx, ny))
+                {
+                    Reconstruct(q, s, idx);
+                    return used;
+                }
+                bool timed = false;
+                if (q.Mode == GoalMode.Evaluator)
+                {
+                    timed = JobSearchStats.Timing;
+                    long et0 = timed ? System.Diagnostics.Stopwatch.GetTimestamp() : 0;
+                    JobSearchStats.NodesSettled++;
+                    q.Evaluator.Evaluate(nx, ny, rec.G);
+                    if (timed)
+                    {
+                        JobSearchStats.EvalTicks += System.Diagnostics.Stopwatch.GetTimestamp() - et0;
+                    }
+                    if (q.Evaluator.Satisfied)
+                    {
+                        FinishWithoutGoal(q, s);
+                        return used;
+                    }
+                }
+                // A job search that finds nothing is an ordinary thing and runs to its limit: it gets at most its own limit
+                // again (59 such searches at 24,700 nodes each were most of the path time on a painted save).
+                int allowance = q.NoAllowance ? 0 : q.Mode == GoalMode.Evaluator ? Math.Min(nav.SearchAllowance, q.MaxNodes) : nav.SearchAllowance;
+                if (q.Expanded >= q.MaxNodes + allowance)
+                {
+                    FinishWithoutGoal(q, s);
+                    return used;
+                }
+                if (timed)
+                {
+                    long xt0 = System.Diagnostics.Stopwatch.GetTimestamp();
+                    ExpandGround(q, s, idx, nx, ny, rec.G);
+                    JobSearchStats.ExpandTicks += System.Diagnostics.Stopwatch.GetTimestamp() - xt0;
+                    continue;
+                }
+                ExpandGround(q, s, idx, nx, ny, rec.G);
+            }
+            return used;
+        }
+
+        private void FinishWithoutGoal(PathQuery q, SearchState s)
+        {
+            if (q.Mode == GoalMode.Evaluator)
+            {
+                ISearchFinish fin = q.Evaluator as ISearchFinish;
+                if (fin != null)
+                {
+                    fin.OnSearchFinished(this, q);
+                }
+            }
+            if (q.Mode == GoalMode.Evaluator && q.Evaluator.HasResult)
+            {
+                int gx;
+                int gy;
+                q.Evaluator.GetResult(out gx, out gy);
+                int idx;
+                if (s.Index.TryGetValue(GroundKey(gx, gy), out idx))
+                {
+                    Reconstruct(q, s, idx);
+                    return;
+                }
+            }
+            q.Status = QueryStatus.Failed;
+            if (q.FailReason == null)
+            {
+                // An evaluator that threw its own result away at the end has said why (ISearchFinish).
+                q.FailReason = s.Heap.Count == 0 ? "unreachable" : "search_limit";
+            }
+        }
+
+        /// <summary>
+        /// The route from the start of `from` to a node its search has settled, written into `into` (steps, cost, end node;
+        /// not its status). Only while `from` still has its search tree (inside ISearchFinish.OnSearchFinished). The route is
+        /// the tree's shortest one for the searcher; any agent that starts on the same node and may use the same jumps can
+        /// walk it.
+        /// </summary>
+        public bool RouteTo(PathQuery from, int nx, int ny, PathQuery into)
+        {
+            SearchState s = from.Search;
+            if (s == null)
+            { return false; }
+            int idx;
+            if (!s.Index.TryGetValue(GroundKey(nx, ny), out idx) || !s.Nodes[idx].Closed)
+            { return false; }
+            Fill(into, s, idx);
+            return true;
+        }
+
+        private void Reconstruct(PathQuery q, SearchState s, int goalIdx)
+        {
+            Fill(q, s, goalIdx);
+            q.Status = QueryStatus.Succeeded;
+        }
+
+        private static void Fill(PathQuery q, SearchState s, int goalIdx)
+        {
+            q.Steps.Clear();
+            int idx = goalIdx;
+            q.CostSeconds = s.Nodes[goalIdx].G;
+            while (idx >= 0)
+            {
+                NodeRec r = s.Nodes[idx];
+                if (r.Parent < 0)
+                { break; }
+                PathStep st = new PathStep();
+                st.Kind = r.Kind;
+                st.Nx = DMath.UnpackX(r.Key);
+                st.Ny = DMath.UnpackY(r.Key);
+                q.Steps.Add(st);
+                idx = r.Parent;
+            }
+            q.Steps.Reverse();
+            NodeRec goal = s.Nodes[goalIdx];
+            q.EndNx = DMath.UnpackX(goal.Key);
+            q.EndNy = DMath.UnpackY(goal.Key);
+        }
+
+        private struct FlatSink : INavEdgeSink
+        {
+            public PathEngine Engine;
+            public PathQuery Query;
+            public SearchState State;
+            public int Parent;
+            public float G;
+
+            public void OnEdge(ref NavEdge e)
+            {
+                if (e.Kind == StepKind.Jump && (!Query.AllowJumps || (e.JumpMask & (1 << (int)Query.JumpClass)) == 0))
+                { return; }
+                Engine.Push(Query, State, GroundKey(e.Tx, e.Ty), Parent, G + e.Cost(Query.WalkSpeed, Query.ClimbSpeed), e.Kind);
+            }
+        }
+
+        private void ExpandGround(PathQuery q, SearchState s, int idx, int x, int y, float g)
+        {
+            FlatSink sink = new FlatSink { Engine = this, Query = q, State = s, Parent = idx, G = g };
+            NavEdges.All(nav, this, x, y, ref sink);
+        }
+
+        // ------------------------------------------------------------------ binary heap
+
+        internal static void HeapPush(List<KeyValuePair<float, int>> h, float f, int idx)
+        {
+            h.Add(new KeyValuePair<float, int>(f, idx));
+            int i = h.Count - 1;
+            while (i > 0)
+            {
+                int p = (i - 1) >> 1;
+                if (h[p].Key <= h[i].Key)
+                { break; }
+                KeyValuePair<float, int> t = h[p];
+                h[p] = h[i];
+                h[i] = t;
+                i = p;
+            }
+        }
+
+        internal static int HeapPop(List<KeyValuePair<float, int>> h)
+        {
+            int result = h[0].Value;
+            int lastIdx = h.Count - 1;
+            h[0] = h[lastIdx];
+            h.RemoveAt(lastIdx);
+            int i = 0;
+            int n = h.Count;
+            while (true)
+            {
+                int l = i * 2 + 1;
+                if (l >= n)
+                { break; }
+                int r = l + 1;
+                int m = (r < n && h[r].Key < h[l].Key) ? r : l;
+                if (h[i].Key <= h[m].Key)
+                { break; }
+                KeyValuePair<float, int> t = h[m];
+                h[m] = h[i];
+                h[i] = t;
+                i = m;
+            }
+            return result;
+        }
+    }
+}

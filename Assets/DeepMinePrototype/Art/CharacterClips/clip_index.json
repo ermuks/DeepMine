@@ -1,0 +1,158 @@
+{
+    "clips": [
+        {
+            "clip": "Stand/Stand_Idle_Breathing.anim",
+            "state": 0,
+            "style": 0,
+            "target": {
+                "x": 0.0,
+                "y": 0.0
+            },
+            "hasTarget": false,
+            "loop": true
+        },
+        {
+            "clip": "Move/Move_Walk.anim",
+            "state": 1,
+            "style": 0,
+            "target": {
+                "x": 0.0,
+                "y": 0.0
+            },
+            "hasTarget": false,
+            "loop": true
+        },
+        {
+            "clip": "Stand/Stand_HandOverLoad.anim",
+            "state": 6,
+            "style": 0,
+            "target": {
+                "x": 0.0,
+                "y": 0.0
+            },
+            "hasTarget": false,
+            "loop": true
+        },
+        {
+            "clip": "Stand/Stand_RidePlatform.anim",
+            "state": 4,
+            "style": 0,
+            "target": {
+                "x": 0.0,
+                "y": 0.0
+            },
+            "hasTarget": false,
+            "loop": true
+        },
+        {
+            "clip": "Build/Build_Swing_Down.anim",
+            "state": 7,
+            "style": -1,
+            "target": {
+                "x": 0.33500000834465027,
+                "y": -0.004999999888241291
+            },
+            "hasTarget": true,
+            "loop": false
+        },
+        {
+            "clip": "Build/Build_Swing_Up.anim",
+            "state": 7,
+            "style": -1,
+            "target": {
+                "x": 0.4000000059604645,
+                "y": 1.100000023841858
+            },
+            "hasTarget": true,
+            "loop": false
+        },
+        {
+            "clip": "Dig/Dig_Pickaxe_Down.anim",
+            "state": 5,
+            "style": 0,
+            "target": {
+                "x": 0.33500000834465027,
+                "y": -0.004999999888241291
+            },
+            "hasTarget": true,
+            "loop": false
+        },
+        {
+            "clip": "Dig/Dig_Pickaxe_Up.anim",
+            "state": 5,
+            "style": 0,
+            "target": {
+                "x": 0.4000000059604645,
+                "y": 1.100000023841858
+            },
+            "hasTarget": true,
+            "loop": false
+        },
+        {
+            "clip": "Move/Move_ClimbWall.anim",
+            "state": 2,
+            "style": -1,
+            "target": {
+                "x": 0.0,
+                "y": 0.0
+            },
+            "hasTarget": false,
+            "loop": true
+        },
+        {
+            "clip": "Move/Move_ClimbLadder_Back.anim",
+            "state": 8,
+            "style": -1,
+            "target": {
+                "x": 0.0,
+                "y": 0.0
+            },
+            "hasTarget": false,
+            "loop": true
+        },
+        {
+            "clip": "Move/Move_Fall.anim",
+            "state": 3,
+            "style": -1,
+            "target": {
+                "x": 0.0,
+                "y": 0.0
+            },
+            "hasTarget": false,
+            "loop": true
+        },
+        {
+            "clip": "Throw/Throw_Dynamite_Down.anim",
+            "state": 9,
+            "style": -1,
+            "target": {
+                "x": 0.9396926164627075,
+                "y": -0.3420201241970062
+            },
+            "hasTarget": true,
+            "loop": false
+        },
+        {
+            "clip": "Throw/Throw_Dynamite_Up.anim",
+            "state": 9,
+            "style": -1,
+            "target": {
+                "x": 0.7660444378852844,
+                "y": 0.6427875757217407
+            },
+            "hasTarget": true,
+            "loop": false
+        },
+        {
+            "clip": "Move/Move_Land_Squash.anim",
+            "state": 100,
+            "style": -1,
+            "target": {
+                "x": 0.0,
+                "y": 0.0
+            },
+            "hasTarget": false,
+            "loop": false
+        }
+    ]
+}

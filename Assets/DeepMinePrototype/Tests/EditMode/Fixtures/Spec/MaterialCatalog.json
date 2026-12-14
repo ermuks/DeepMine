@@ -1,0 +1,319 @@
+{
+  "note": "Prototype balance suggestions; weights assume an effective 1 m thickness and gameplay ore values, not scientific density or market prices. ID 0 means Air, never sellable.",
+  "cellSizeMeters": 0.01,
+  "airId": 0,
+  "materials": [
+    {
+      "id": 1,
+      "key": "Soil",
+      "displayNameKo": "흙",
+      "massGramsPerCell": 150,
+      "sellCentsPerCell": 150,
+      "hardnessTier": 1,
+      "textures": [
+        "Terrain/Soil_01.png",
+        "Terrain/Soil_02.png"
+      ],
+      "icon": "Resources/Soil.png"
+    },
+    {
+      "id": 2,
+      "key": "Sand",
+      "displayNameKo": "모래",
+      "massGramsPerCell": 160,
+      "sellCentsPerCell": 192,
+      "hardnessTier": 1,
+      "textures": [
+        "Terrain/Sand_01.png",
+        "Terrain/Sand_02.png"
+      ],
+      "icon": "Resources/Sand.png"
+    },
+    {
+      "id": 3,
+      "key": "Gravel",
+      "displayNameKo": "자갈",
+      "massGramsPerCell": 180,
+      "sellCentsPerCell": 270,
+      "hardnessTier": 2,
+      "textures": [
+        "Terrain/Gravel_01.png",
+        "Terrain/Gravel_02.png"
+      ],
+      "icon": "Resources/Gravel.png"
+    },
+    {
+      "id": 4,
+      "key": "Stone",
+      "displayNameKo": "돌",
+      "massGramsPerCell": 270,
+      "sellCentsPerCell": 540,
+      "hardnessTier": 3,
+      "textures": [
+        "Terrain/Stone_01.png",
+        "Terrain/Stone_02.png"
+      ],
+      "icon": "Resources/Stone.png"
+    },
+    {
+      "id": 5,
+      "key": "Coal",
+      "displayNameKo": "석탄",
+      "massGramsPerCell": 140,
+      "sellCentsPerCell": 700,
+      "hardnessTier": 3,
+      "textures": [
+        "Terrain/Coal_01.png",
+        "Terrain/Coal_02.png"
+      ],
+      "icon": "Resources/Coal.png"
+    },
+    {
+      "id": 6,
+      "key": "CopperOre",
+      "displayNameKo": "구리광석",
+      "massGramsPerCell": 350,
+      "sellCentsPerCell": 3500,
+      "hardnessTier": 4,
+      "textures": [
+        "Terrain/CopperOre_01.png",
+        "Terrain/CopperOre_02.png"
+      ],
+      "icon": "Resources/CopperOre.png"
+    },
+    {
+      "id": 7,
+      "key": "IronOre",
+      "displayNameKo": "철광석",
+      "massGramsPerCell": 500,
+      "sellCentsPerCell": 7500,
+      "hardnessTier": 4,
+      "textures": [
+        "Terrain/IronOre_01.png",
+        "Terrain/IronOre_02.png"
+      ],
+      "icon": "Resources/IronOre.png"
+    },
+    {
+      "id": 8,
+      "key": "Obsidian",
+      "displayNameKo": "흑요석",
+      "massGramsPerCell": 250,
+      "sellCentsPerCell": 7500,
+      "hardnessTier": 5,
+      "textures": [
+        "Terrain/Obsidian_01.png",
+        "Terrain/Obsidian_02.png"
+      ],
+      "icon": "Resources/Obsidian.png"
+    },
+    {
+      "id": 9,
+      "key": "SilverOre",
+      "displayNameKo": "은광석",
+      "massGramsPerCell": 350,
+      "sellCentsPerCell": 17500,
+      "hardnessTier": 5,
+      "textures": [
+        "Terrain/SilverOre_01.png",
+        "Terrain/SilverOre_02.png"
+      ],
+      "icon": "Resources/SilverOre.png"
+    },
+    {
+      "id": 10,
+      "key": "GoldOre",
+      "displayNameKo": "금광석",
+      "massGramsPerCell": 400,
+      "sellCentsPerCell": 60000,
+      "hardnessTier": 5,
+      "textures": [
+        "Terrain/GoldOre_01.png",
+        "Terrain/GoldOre_02.png"
+      ],
+      "icon": "Resources/GoldOre.png"
+    },
+    {
+      "id": 11,
+      "key": "RubyOre",
+      "displayNameKo": "루비",
+      "massGramsPerCell": 400,
+      "sellCentsPerCell": 120000,
+      "hardnessTier": 6,
+      "textures": [
+        "Terrain/RubyOre_01.png",
+        "Terrain/RubyOre_02.png"
+      ],
+      "icon": "Resources/RubyOre.png"
+    },
+    {
+      "id": 12,
+      "key": "EmeraldOre",
+      "displayNameKo": "에메랄드",
+      "massGramsPerCell": 275,
+      "sellCentsPerCell": 137500,
+      "hardnessTier": 6,
+      "textures": [
+        "Terrain/EmeraldOre_01.png",
+        "Terrain/EmeraldOre_02.png"
+      ],
+      "icon": "Resources/EmeraldOre.png"
+    },
+    {
+      "id": 13,
+      "key": "DiamondOre",
+      "displayNameKo": "다이아몬드",
+      "massGramsPerCell": 350,
+      "sellCentsPerCell": 350000,
+      "hardnessTier": 7,
+      "textures": [
+        "Terrain/DiamondOre_01.png",
+        "Terrain/DiamondOre_02.png"
+      ],
+      "icon": "Resources/DiamondOre.png"
+    },
+    {
+      "id": 14,
+      "key": "Basalt",
+      "displayNameKo": "현무암",
+      "massGramsPerCell": 290,
+      "sellCentsPerCell": 4500,
+      "hardnessTier": 5,
+      "textures": [
+        "Terrain/Basalt_01.png",
+        "Terrain/Basalt_02.png"
+      ],
+      "icon": "Resources/Basalt.png"
+    },
+    {
+      "id": 15,
+      "key": "DeepCrystal",
+      "displayNameKo": "심층 결정",
+      "massGramsPerCell": 500,
+      "sellCentsPerCell": 900000,
+      "hardnessTier": 9,
+      "textures": [
+        "Terrain/DeepCrystal_01.png",
+        "Terrain/DeepCrystal_02.png"
+      ],
+      "icon": "Resources/DeepCrystal.png"
+    },
+    {
+      "id": 16,
+      "key": "AbyssOre",
+      "displayNameKo": "심연 광석",
+      "massGramsPerCell": 750,
+      "sellCentsPerCell": 2500000,
+      "hardnessTier": 12,
+      "textures": [
+        "Terrain/AbyssOre_01.png",
+        "Terrain/AbyssOre_02.png"
+      ],
+      "icon": "Resources/AbyssOre.png"
+    },
+    {
+      "id": 17,
+      "key": "AncientOre",
+      "displayNameKo": "고대 광석",
+      "massGramsPerCell": 700,
+      "sellCentsPerCell": 1500000,
+      "hardnessTier": 10,
+      "textures": [
+        "Terrain/AncientOre_01.png",
+        "Terrain/AncientOre_02.png"
+      ],
+      "icon": "Resources/AncientOre.png"
+    },
+    {
+      "id": 18,
+      "key": "Bridge",
+      "displayNameKo": "다리",
+      "massGramsPerCell": 200,
+      "sellCentsPerCell": 0,
+      "hardnessTier": 99,
+      "textures": [
+        "Terrain/Bridge_01.png",
+        "Terrain/Bridge_02.png"
+      ],
+      "icon": ""
+    },
+    {
+      "id": 19,
+      "key": "OilShale",
+      "displayNameKo": "유전 셰일",
+      "massGramsPerCell": 300,
+      "sellCentsPerCell": 9000,
+      "hardnessTier": 5,
+      "textures": [
+        "Terrain/OilShale_01.png",
+        "Terrain/OilShale_02.png"
+      ],
+      "icon": ""
+    },
+    {
+      "id": 20,
+      "key": "CrudeOil",
+      "displayNameKo": "원유",
+      "massGramsPerCell": 90,
+      "sellCentsPerCell": 30000,
+      "hardnessTier": 2,
+      "textures": [
+        "Terrain/CrudeOil_01.png",
+        "Terrain/CrudeOil_02.png"
+      ],
+      "icon": ""
+    },
+    {
+      "id": 21,
+      "key": "Granite",
+      "displayNameKo": "화강암",
+      "massGramsPerCell": 280,
+      "sellCentsPerCell": 620,
+      "hardnessTier": 3,
+      "textures": [
+        "Terrain/Granite_01.png",
+        "Terrain/Granite_02.png"
+      ],
+      "icon": ""
+    },
+    {
+      "id": 22,
+      "key": "Quartz",
+      "displayNameKo": "석영",
+      "massGramsPerCell": 265,
+      "sellCentsPerCell": 40000,
+      "hardnessTier": 6,
+      "textures": [
+        "Terrain/Quartz_01.png",
+        "Terrain/Quartz_02.png"
+      ],
+      "icon": ""
+    },
+    {
+      "id": 23,
+      "key": "Amethyst",
+      "displayNameKo": "자수정",
+      "massGramsPerCell": 265,
+      "sellCentsPerCell": 160000,
+      "hardnessTier": 6,
+      "textures": [
+        "Terrain/Amethyst_01.png",
+        "Terrain/Amethyst_02.png"
+      ],
+      "icon": ""
+    },
+    {
+      "id": 24,
+      "key": "Magma",
+      "displayNameKo": "마그마",
+      "massGramsPerCell": 300,
+      "sellCentsPerCell": 0,
+      "hardnessTier": 99,
+      "textures": [
+        "Terrain/Magma_01.png",
+        "Terrain/Magma_02.png"
+      ],
+      "icon": ""
+    }
+  ]
+}

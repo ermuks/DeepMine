@@ -1,0 +1,157 @@
+{
+  "schema": "deepmine.world-polish.visual-tuning.v1",
+  "guidanceOnly": true,
+  "noteKo": "현재 프로젝트의 설정/API에 매핑할 디자인 지침이다. 게임에서 자동 로드되는 설정 파일이 아니며, 예시 수치를 확정 성능 규격으로 취급하지 않는다.",
+  "ui": {
+    "referenceResolution": [
+      1920,
+      1080
+    ],
+    "alsoReviewResolution": [
+      1920,
+      1280
+    ],
+    "spacingPx": [
+      4,
+      8,
+      12,
+      16,
+      24,
+      32,
+      48
+    ],
+    "screenMarginPx": 24,
+    "panelPaddingPx": 24,
+    "modalPaddingPx": 32,
+    "minimumPrimaryButtonHeightPx": 44,
+    "titleFontPx": [
+      28,
+      34
+    ],
+    "bodyFontPx": [
+      18,
+      22
+    ],
+    "secondaryFontPx": [
+      16,
+      18
+    ],
+    "palette": {
+      "background": "#121A22",
+      "panel": "#18232C",
+      "surface": "#22313D",
+      "border": "#33434D",
+      "text": "#F2F1E8",
+      "textSecondary": "#A0AFB5",
+      "primaryAndMoney": "#F0BC65",
+      "positiveAndStamina": "#88C5A2",
+      "movement": "#86B7CD",
+      "actualWarning": "#DE8580"
+    },
+    "navigationLabelsToPreserve": [
+      "강화",
+      "건설",
+      "채용",
+      "인부",
+      "지도",
+      "더보기"
+    ],
+    "upgradeRowOrder": [
+      "이름과 한 줄 효과",
+      "실제 현재값 → 다음 값",
+      "가격",
+      "강화 버튼"
+    ],
+    "primaryActionsPerDecisionArea": 1,
+    "avoid": [
+      "ornate gold frames",
+      "nested decorative cards",
+      "icon-only ambiguous primary actions",
+      "world lighting applied to UI",
+      "rebuilding every worker row every frame"
+    ],
+    "layoutPolicy": "Use anchors, wrapping, scrolling and progressive disclosure. Do not scale gameplay to fit UI."
+  },
+  "rain": {
+    "allNumbersAreStartingPoints": true,
+    "referenceScreenPx": [
+      1920,
+      1080
+    ],
+    "strokeWidthScreenPx": [
+      1,
+      2
+    ],
+    "strokeLengthScreenPx": [
+      6,
+      14
+    ],
+    "opacityStartRange": [
+      0.12,
+      0.22
+    ],
+    "budgetPolicy": "Bound visible particles by screen area and measured cost, not worker count or unlimited world zoom.",
+    "occlusionPolicy": "Use existing outdoor/exposure data and a coarse updated mask. Keep UI and indoor regions clear.",
+    "individualCentimeterRaycasts": false,
+    "newRainTextureNeeded": false
+  },
+  "backgrounds": {
+    "isSeamless": false,
+    "surfaceAnchored": true,
+    "independentLayers": [
+      "Mountains_Far",
+      "Forest_Mid",
+      "Cloud_Soft"
+    ],
+    "parallaxFactorsAreStartingPoints": true,
+    "mountainCameraMotionFraction": 0.08,
+    "forestCameraMotionFraction": 0.18,
+    "formulaConvention": "Background visual position = surface anchor + camera displacement × fraction; only surface view, never follow camera down a mine.",
+    "worldSizePolicy": "Fit actual surface view without changing terrain coordinates; overlap deliberately if extension is needed."
+  },
+  "lighting": {
+    "useAbsoluteWorldDepth": true,
+    "cameraHeightAsGlobalDarkness": false,
+    "preserveUndugAndUndiscoveredMask": true,
+    "depthCurve": null,
+    "depthCurvePolicy": "Set after inspecting existing depth and exposure definitions. Avoid shipping a camera-based overlay or arbitrary universal meter threshold.",
+    "realTimeLightBudget": null,
+    "budgetPolicy": "Measure existing renderer, prioritize visible important lights; distinguish helmet emissive marks from shadow-casting scene lights.",
+    "uiUnaffected": true,
+    "gameplayPenaltyFromDarkness": false
+  },
+  "selection": {
+    "preserveCurrentRoleSignals": true,
+    "outlineOnlyForNeededStates": true,
+    "alwaysOnWhiteGlowForAllWorkers": false,
+    "preserveMainPlayerFindability": true
+  },
+  "popups": {
+    "mergeDisplayedIncomeOnly": true,
+    "simulationIncomeUnchanged": true,
+    "deduplicateRepeatedFailureMessages": true,
+    "hideOrAggregateWhenZoomedOut": true
+  },
+  "tutorial": {
+    "advanceOnRealCompletedEvents": true,
+    "skipPreviouslyCompletedEvents": true,
+    "steps": [
+      "첫 채굴",
+      "배낭 증가",
+      "실제 판매금 수령",
+      "실제 첫 강화",
+      "고용 기능 해금",
+      "실제 첫 채용"
+    ],
+    "openingMenuIsNotCompletion": true
+  },
+  "time": {
+    "environmentMinutesPerRealSecond": 5,
+    "simulationClockUnchanged": true
+  },
+  "performance": {
+    "preserveExistingOptimization": true,
+    "workerCapAdded": false,
+    "baseline": "Existing clean 5000-worker preset, unchanged seed/save/camera/speed/resolution/build type. No FPS guarantee from this package."
+  }
+}

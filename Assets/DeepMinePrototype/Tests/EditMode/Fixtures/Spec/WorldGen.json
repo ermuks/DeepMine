@@ -1,0 +1,29 @@
+{
+  "strata": [
+    { "material": "Soil", "maxDepth": 2.5, "jitterMeters": 0.5, "jitterScale": 160 },
+    { "material": "Gravel", "maxDepth": 7.0, "jitterMeters": 1.0, "jitterScale": 256 },
+    { "material": "Stone", "maxDepth": 350.0, "jitterMeters": 8.0, "jitterScale": 512 },
+    { "material": "Basalt", "maxDepth": 990.0, "jitterMeters": 3.0, "jitterScale": 512 },
+    { "material": "OilShale", "maxDepth": 1016.0, "jitterMeters": 2.0, "jitterScale": 384 },
+    { "material": "Basalt", "maxDepth": 100000000.0, "jitterMeters": 0.0, "jitterScale": 512 }
+  ],
+  "deposits": [
+    { "material": "Sand", "minDepth": 0.2, "maxDepth": 10.0, "fadeMeters": 0.5, "threshold": 0.42, "scaleX": 128, "scaleY": 32, "detailScale": 8, "detailWeight": 0.25 },
+    { "material": "Gravel", "minDepth": 1.0, "maxDepth": 30.0, "fadeMeters": 1.0, "threshold": 0.5, "scaleX": 64, "scaleY": 32, "detailScale": 8, "detailWeight": 0.3 },
+    { "material": "Soil", "minDepth": 7.0, "maxDepth": 60.0, "fadeMeters": 2.0, "threshold": 0.55, "scaleX": 64, "scaleY": 64, "detailScale": 16, "detailWeight": 0.3 },
+    { "material": "Coal", "minDepth": 0.8, "maxDepth": 600.0, "fadeMeters": 0.6, "threshold": 0.47, "scaleX": 64, "scaleY": 16, "detailScale": 8, "detailWeight": 0.3 },
+    { "material": "CopperOre", "minDepth": 3.0, "maxDepth": 900.0, "fadeMeters": 1.0, "threshold": 0.55, "scaleX": 64, "scaleY": 32, "detailScale": 8, "detailWeight": 0.3 },
+    { "material": "IronOre", "minDepth": 10.0, "maxDepth": 2000.0, "fadeMeters": 3.0, "threshold": 0.57, "scaleX": 64, "scaleY": 32, "detailScale": 8, "detailWeight": 0.3 },
+    { "material": "Obsidian", "minDepth": 200.0, "maxDepth": 20000.0, "fadeMeters": 20.0, "threshold": 0.5, "scaleX": 128, "scaleY": 64, "detailScale": 16, "detailWeight": 0.25 },
+    { "material": "SilverOre", "minDepth": 40.0, "maxDepth": 4000.0, "fadeMeters": 5.0, "threshold": 0.62, "scaleX": 64, "scaleY": 32, "detailScale": 8, "detailWeight": 0.3 },
+    { "material": "GoldOre", "minDepth": 100.0, "maxDepth": 8000.0, "fadeMeters": 10.0, "threshold": 0.66, "scaleX": 32, "scaleY": 32, "detailScale": 8, "detailWeight": 0.3 },
+    { "material": "RubyOre", "minDepth": 300.0, "maxDepth": 15000.0, "fadeMeters": 20.0, "threshold": 0.7, "scaleX": 32, "scaleY": 32, "detailScale": 4, "detailWeight": 0.3 },
+    { "material": "EmeraldOre", "minDepth": 500.0, "maxDepth": 20000.0, "fadeMeters": 30.0, "threshold": 0.7, "scaleX": 32, "scaleY": 32, "detailScale": 4, "detailWeight": 0.3 },
+    { "material": "DiamondOre", "minDepth": 1000.0, "maxDepth": 40000.0, "fadeMeters": 50.0, "threshold": 0.74, "scaleX": 32, "scaleY": 32, "detailScale": 4, "detailWeight": 0.3 },
+    { "material": "DeepCrystal", "minDepth": 5000.0, "maxDepth": 100000000.0, "fadeMeters": 200.0, "threshold": 0.66, "scaleX": 64, "scaleY": 32, "detailScale": 8, "detailWeight": 0.3 },
+    { "material": "AncientOre", "minDepth": 20000.0, "maxDepth": 100000000.0, "fadeMeters": 500.0, "threshold": 0.7, "scaleX": 64, "scaleY": 32, "detailScale": 8, "detailWeight": 0.3 },
+    { "material": "AbyssOre", "minDepth": 50000.0, "maxDepth": 100000000.0, "fadeMeters": 1000.0, "threshold": 0.7, "scaleX": 64, "scaleY": 32, "detailScale": 8, "detailWeight": 0.3 },
+    { "material": "CrudeOil", "minDepth": 998.0, "maxDepth": 1014.0, "fadeMeters": 2.0, "threshold": 0.38, "scaleX": 256, "scaleY": 48, "detailScale": 16, "detailWeight": 0.25 }
+  ],
+  "caves": { "enabled": true, "regionWidth": 20.0, "regionHeight": 11.0, "chance": 0.9, "marginMeters": 1.5, "minDepth": 6.0, "campHalfWidth": 20.0, "campDepth": 20.0, "radiusXMin": 1.5, "radiusXMax": 5.0, "radiusYMin": 1.0, "radiusYMax": 2.5, "wobble": 0.22 }
+}

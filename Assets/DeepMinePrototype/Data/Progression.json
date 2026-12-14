@@ -1,0 +1,247 @@
+{
+  "note": "Worker levels (Logs/Overhaul_v5/design/wp2a_progression.md). XP = sold kg x xpPerKg of the material's tier, kept exactly as milli-XP. RequiredXP(L) = round(base * ratio^((L-1)/step) / roundTo) * roundTo, exact halves round up. A worker of tier T (highest tier whose requiredLevel <= its level) mines a cell when the material's tier and the stratum's tier are both <= T. materials tier 0 = no worker ever mines it. strata: one entry per WorldGen.json stratum, same order and material. legacy.hardnessFloor: only the save migration reads it (CrudeOil lies under hardness-5 rock).",
+  "schema": 1,
+  "maxTier": 6,
+  "maxLevel": 200,
+  "curve": {
+    "base": 100,
+    "ratio": 3,
+    "step": 10,
+    "roundTo": 10,
+    "rounding": "halfUp"
+  },
+  "tiers": [
+    {
+      "tier": 1,
+      "xpPerKg": 1,
+      "requiredLevel": 1,
+      "recruitStage": 1
+    },
+    {
+      "tier": 2,
+      "xpPerKg": 2,
+      "requiredLevel": 10,
+      "recruitStage": 2
+    },
+    {
+      "tier": 3,
+      "xpPerKg": 4,
+      "requiredLevel": 20,
+      "recruitStage": 3
+    },
+    {
+      "tier": 4,
+      "xpPerKg": 8,
+      "requiredLevel": 30,
+      "recruitStage": 4
+    },
+    {
+      "tier": 5,
+      "xpPerKg": 16,
+      "requiredLevel": 40,
+      "recruitStage": 5
+    },
+    {
+      "tier": 6,
+      "xpPerKg": 32,
+      "requiredLevel": 50,
+      "recruitStage": 6
+    }
+  ],
+  "materials": [
+    {
+      "key": "Soil",
+      "tier": 1
+    },
+    {
+      "key": "Sand",
+      "tier": 1
+    },
+    {
+      "key": "Gravel",
+      "tier": 1
+    },
+    {
+      "key": "Stone",
+      "tier": 2
+    },
+    {
+      "key": "Coal",
+      "tier": 2
+    },
+    {
+      "key": "CopperOre",
+      "tier": 3
+    },
+    {
+      "key": "IronOre",
+      "tier": 3
+    },
+    {
+      "key": "Basalt",
+      "tier": 2
+    },
+    {
+      "key": "OilShale",
+      "tier": 4
+    },
+    {
+      "key": "CrudeOil",
+      "tier": 4
+    },
+    {
+      "key": "SilverOre",
+      "tier": 5
+    },
+    {
+      "key": "GoldOre",
+      "tier": 4
+    },
+    {
+      "key": "Obsidian",
+      "tier": 4
+    },
+    {
+      "key": "RubyOre",
+      "tier": 5
+    },
+    {
+      "key": "EmeraldOre",
+      "tier": 5
+    },
+    {
+      "key": "DiamondOre",
+      "tier": 6
+    },
+    {
+      "key": "DeepCrystal",
+      "tier": 6
+    },
+    {
+      "key": "AncientOre",
+      "tier": 6
+    },
+    {
+      "key": "AbyssOre",
+      "tier": 6
+    },
+    {
+      "key": "Granite",
+      "tier": 2
+    },
+    {
+      "key": "Quartz",
+      "tier": 5
+    },
+    {
+      "key": "Amethyst",
+      "tier": 5
+    },
+    {
+      "key": "Magma",
+      "tier": 0
+    },
+    {
+      "key": "Bridge",
+      "tier": 0
+    },
+    {
+      "key": "Sandstone",
+      "tier": 2
+    },
+    {
+      "key": "Limestone",
+      "tier": 2
+    },
+    {
+      "key": "Tin",
+      "tier": 3
+    },
+    {
+      "key": "Zinc",
+      "tier": 3
+    },
+    {
+      "key": "Nickel",
+      "tier": 3
+    },
+    {
+      "key": "Topaz",
+      "tier": 5
+    },
+    {
+      "key": "Aquamarine",
+      "tier": 5
+    },
+    {
+      "key": "Platinum",
+      "tier": 5
+    },
+    {
+      "key": "Gneiss",
+      "tier": 3
+    },
+    {
+      "key": "Sapphire",
+      "tier": 5
+    },
+    {
+      "key": "Peridotite",
+      "tier": 3
+    },
+    {
+      "key": "Peridot",
+      "tier": 6
+    },
+    {
+      "key": "BlueDiamond",
+      "tier": 6
+    },
+    {
+      "key": "RedDiamond",
+      "tier": 6
+    }
+  ],
+  "strata": [
+    {
+      "material": "Soil",
+      "tier": 1
+    },
+    {
+      "material": "Stone",
+      "tier": 2
+    },
+    {
+      "material": "Sandstone",
+      "tier": 2
+    },
+    {
+      "material": "Limestone",
+      "tier": 2
+    },
+    {
+      "material": "Basalt",
+      "tier": 2
+    },
+    {
+      "material": "Granite",
+      "tier": 2
+    },
+    {
+      "material": "Gneiss",
+      "tier": 3
+    },
+    {
+      "material": "Peridotite",
+      "tier": 3
+    }
+  ],
+  "legacy": {
+    "hardnessFloor": [
+      {
+        "key": "CrudeOil",
+        "hardness": 5
+      }
+    ]
+  }
+}

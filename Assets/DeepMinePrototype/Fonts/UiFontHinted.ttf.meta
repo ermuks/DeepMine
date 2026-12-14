@@ -1,0 +1,31 @@
+fileFormatVersion: 2
+guid: d3fd5648ce274134a4d0fb008af953c9
+TrueTypeFontImporter:
+  externalObjects: {}
+  serializedVersion: 4
+  fontSize: 16
+  forceTextureCase: -2
+  characterSpacing: 0
+  characterPadding: 1
+  includeFontData: 0
+  fontNames:
+  - Malgun Gothic
+  - Noto Sans KR
+  - Noto Sans CJK KR
+  - NanumGothic
+  - Apple SD Gothic Neo
+  - Yu Gothic UI
+  - Meiryo
+  - MS Gothic
+  - Hiragino Sans
+  - Segoe UI
+  - Arial
+  fallbackFontReferences: []
+  customCharacters: 
+  fontRenderingMode: 1
+  ascentCalculationMode: 1
+  useLegacyBoundsCalculation: 0
+  shouldRoundAdvanceValue: 1
+  userData: 
+  assetBundleName: 
+  assetBundleVariant: 

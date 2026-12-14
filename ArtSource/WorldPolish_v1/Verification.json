@@ -1,0 +1,159 @@
+{
+  "schema": "deepmine.world-polish.verification.v1",
+  "checksPerformed": [
+    {
+      "check": "new_art_count",
+      "result": "pass",
+      "count": 8
+    },
+    {
+      "check": "all_new_png_files",
+      "result": "pass",
+      "details": "8 RGBA files; real Alpha 0 and zero-alpha corners; dimensions, source hashes, visible bounds and both pivot conventions verified. Low-alpha residuals documented."
+    },
+    {
+      "check": "json_and_provenance",
+      "result": "pass"
+    },
+    {
+      "check": "preview_assets_and_links",
+      "result": "pass",
+      "details": "Self-contained SVG embeds 8 art PNGs plus existing player reference; HTML links resolve; JPEG 1600x1336."
+    },
+    {
+      "check": "handoff_consistency",
+      "result": "pass",
+      "details": "Independent review confirmed file names, 8-asset scope, pivot conventions, existing inputs, 1 cm separation, and unverified Unity status."
+    },
+    {
+      "check": "visual_alpha_compositing",
+      "result": "pass",
+      "details": "All 8 final assets inspected on light and dark solid backgrounds. No baked checkerboard; no visible exterior halo in the inspected compositions."
+    },
+    {
+      "check": "preview_layout",
+      "result": "pass",
+      "details": "Rendered and visually inspected. One revision normalized hero worker scale. Static reference / not Unity capture label is visible."
+    }
+  ],
+  "newPngAssetCount": 8,
+  "existingReferencePngCount": 1,
+  "originalGeneratedPixelsUnmodified": true,
+  "unityEditorRun": false,
+  "csharpCompilationTested": false,
+  "runtimeInteractionTested": false,
+  "runtimePerformanceMeasured": false,
+  "twelveUnityReviewRoundsCompletedHere": false,
+  "actualAlphaZeroBackgroundPresent": true,
+  "everyBackgroundPixelIsStrictZeroClaimed": false,
+  "remainingVerification": [
+    "Actual Unity scene placement and importer behavior",
+    "Correct animation/physics/selection layering",
+    "Weather/lighting masks in current renderer",
+    "Tutorial completion events and save/load",
+    "Same-condition existing 5000-worker baseline"
+  ],
+  "fileInventoryExcludesThisReport": [
+    {
+      "path": "Art/Backgrounds/Cloud_Soft.png",
+      "bytes": 103519,
+      "sha256": "78bddcb21ac932537acaf587cc98612dbdcb453f8cb416d922494d017d83f1fa"
+    },
+    {
+      "path": "Art/Backgrounds/Forest_Mid.png",
+      "bytes": 260658,
+      "sha256": "fbada2b90c0d2f3fcc04aa19c430f07db373e00bc263a2914f3eb74e8bf50107"
+    },
+    {
+      "path": "Art/Backgrounds/Mountains_Far.png",
+      "bytes": 304409,
+      "sha256": "38aa73dad1691daf051d888e41dc6a9e0b0b015933d9e959cb4fa33b55d8178b"
+    },
+    {
+      "path": "Art/Facilities/HQ_SaleCamp.png",
+      "bytes": 611041,
+      "sha256": "30d3a5eb055c3f2e2e4c0c0bae9d8653efd9b1795f6a641ef8fcb71b9d774bd7"
+    },
+    {
+      "path": "Art/Facilities/LiftPlatform_Open.png",
+      "bytes": 362008,
+      "sha256": "7896abdf1ee93f8db0ea52bf46f65d08a25b065b0eafd8b231e12c8f9cf1bbf7"
+    },
+    {
+      "path": "Art/Facilities/UndergroundOutpost.png",
+      "bytes": 875487,
+      "sha256": "aa7e642d3503216eb0144cfd7152eeba0a2615c6d0c4493bc7f9826f0497fa6e"
+    },
+    {
+      "path": "Art/Facilities/UpgradeTerminal.png",
+      "bytes": 667849,
+      "sha256": "88004b57057f89e7dd5cdc3c82624a2011948278374c12ebc39b03cf2a28c1b7"
+    },
+    {
+      "path": "Art/Facilities/WorkLamp.png",
+      "bytes": 325273,
+      "sha256": "b8fd8197021e4dc9b5270d55781af7de0559a5fa165ffa76d188b60b41faf94c"
+    },
+    {
+      "path": "CLAUDE_APPLY_PROMPT.md",
+      "bytes": 21939,
+      "sha256": "a6cd744aa701f7f4f82e158537b709e49af8a59e38283e01c7a14ec72b9683e2"
+    },
+    {
+      "path": "Data/AssetManifest.json",
+      "bytes": 20964,
+      "sha256": "1d232961b05e494cc14250b908077ab6c9608478c0e5553956597d070168b355"
+    },
+    {
+      "path": "Data/VisualTuning.json",
+      "bytes": 4595,
+      "sha256": "8d23c4a531a58a57a7d19e35a00f9b96ca8692ca2f916378a177a6010c3e07b2"
+    },
+    {
+      "path": "Guides/ART_INTEGRATION.md",
+      "bytes": 10505,
+      "sha256": "30f33eb2ce2b0ffb740656bdd8dc401439ac34db0a606766df5380b6945aa35c"
+    },
+    {
+      "path": "Guides/UI_AND_WORLD_SPEC.md",
+      "bytes": 12199,
+      "sha256": "6b2f2a4716d1cfecfcf639b7b6e92c8b3a4dc6ce40ff1e5822b3ed739512c1d9"
+    },
+    {
+      "path": "Guides/VISUAL_REVIEW.md",
+      "bytes": 10259,
+      "sha256": "d40032b6a05b26e4b1f04bd3d2614d3b6611fffabc6de3afb1f4fec269128937"
+    },
+    {
+      "path": "Previews/Asset_Review.html",
+      "bytes": 827,
+      "sha256": "0078b679a565f404bd57cdd84414fd15f5b2ebaeb3355316e78a46ad2d5e3694"
+    },
+    {
+      "path": "Previews/Asset_Review.jpg",
+      "bytes": 297026,
+      "sha256": "4020405834b0a6127d66cda4b6336c04eef612ead7498d839e4f1d3163e1d430"
+    },
+    {
+      "path": "Previews/Asset_Review.svg",
+      "bytes": 4695108,
+      "sha256": "7de9e664331cce61ca89862443df41d5c2a783d379a9e2a017d6a6fc4d60cb25"
+    },
+    {
+      "path": "README.md",
+      "bytes": 4366,
+      "sha256": "ef7d8fe523daa8cd222d55a231115a893894a05ce6e9e824c984443f8341a16f"
+    },
+    {
+      "path": "ReferenceOnly/Existing_Player.png",
+      "bytes": 2430,
+      "sha256": "8b0a19961ee328a638057b8d25044aae343a534237a3121a209a2bcfc1430432"
+    },
+    {
+      "path": "Sources/IMAGE_GENERATION_PROMPTS.json",
+      "bytes": 18853,
+      "sha256": "51a7b7c49bc9e858fee82e8da0768d58ef12eb4c9f05912b6c585f100590099c"
+    }
+  ],
+  "archiveIntegrityCheckLocation": "The final ZIP CRC check is recorded in the external packaging receipt after archive creation; it is not a Unity test."
+}

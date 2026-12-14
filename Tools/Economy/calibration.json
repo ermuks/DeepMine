@@ -1,0 +1,13 @@
+{
+ "note": "measured / model income per earner by depth, hand-smoothed from calibrate.js on i1_C i1_BI (model with the x1.3 deep backpack steps; raw medians: 50 m 1.02, 75 0.51, 100 0.47, 150 0.84, 200 0.71, 275 0.64, 350 0.76, 450 0.73, 550 0.72, 700 0.35, 850 0.33, 1016 0.16 = few rows at the oil field); constant past 1016 m",
+ "points": [
+  [50, 0.85],
+  [100, 0.5],
+  [200, 0.65],
+  [350, 0.72],
+  [550, 0.7],
+  [700, 0.35],
+  [850, 0.33],
+  [1016, 0.2]
+ ]
+}

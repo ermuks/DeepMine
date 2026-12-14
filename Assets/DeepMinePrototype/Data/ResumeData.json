@@ -1,0 +1,50 @@
+{
+  "surnames": {
+    "ko": ["김", "이", "박", "최", "정", "강", "조", "윤", "장", "임", "한", "오", "서", "신", "권", "황", "안", "송", "류", "홍", "전", "고", "문", "양", "손", "배", "백", "허", "유", "남"],
+    "en": ["Kim", "Lee", "Park", "Choi", "Jung", "Kang", "Cho", "Yoon", "Jang", "Lim", "Han", "Oh", "Seo", "Shin", "Kwon", "Hwang", "Ahn", "Song", "Ryu", "Hong", "Jeon", "Ko", "Moon", "Yang", "Son", "Bae", "Baek", "Heo", "Yoo", "Nam"]
+  },
+  "givenNames": {
+    "ko": ["민수", "지훈", "서연", "도윤", "하은", "준호", "수빈", "현우", "지민", "예준", "다은", "성민", "유진", "태현", "소윤", "동현", "가은", "재원", "채원", "승우", "은비", "건우", "나연", "우진", "혜린", "영호", "미경", "철수", "순자", "만식", "길동", "보람", "한결", "새롬", "다솜", "진우", "아름", "경민", "상철", "말순"],
+    "en": ["Minsu", "Jihoon", "Seoyeon", "Doyun", "Haeun", "Junho", "Subin", "Hyunwoo", "Jimin", "Yejun", "Daeun", "Sungmin", "Yujin", "Taehyun", "Soyun", "Donghyun", "Gaeun", "Jaewon", "Chaewon", "Seungwoo", "Eunbi", "Gunwoo", "Nayeon", "Woojin", "Hyerin", "Youngho", "Mikyung", "Chulsoo", "Sunja", "Mansik", "Gildong", "Boram", "Hangyeol", "Saerom", "Dasom", "Jinwoo", "Areum", "Kyungmin", "Sangcheol", "Malsun"]
+  },
+  "schools": {
+    "ko": ["한빛고등학교", "새벽공업고등학교", "동해대학교", "서울광산전문대", "남산대학교", "온라인 평생교육원", "푸른바다고등학교", "중앙기술대학교", "산골분교", "국제야간대학", "백두대학교", "독학 (검정고시)", "한강체육대학교", "미래과학고등학교", "대한조리학교"],
+    "en": ["Hanbit High School", "Dawn Technical High", "Donghae University", "Seoul Mining College", "Namsan University", "Online Lifelong Learning Center", "Blue Sea High School", "Central Tech University", "Mountain Village School", "International Night College", "Baekdu University", "Self-taught (GED)", "Han River Sports University", "Future Science High", "Korea Culinary School"]
+  },
+  "majors": {
+    "ko": ["지질학", "기계공학", "철학", "실용음악", "경영학", "조리학", "체육교육", "컴퓨터공학", "고고학", "국문학", "화학", "미술", "광산공학", "심리학", "토목공학", "천문학", "축산학", "연극영화", "물리학", "관광경영"],
+    "en": ["Geology", "Mechanical Engineering", "Philosophy", "Applied Music", "Business", "Culinary Arts", "Physical Education", "Computer Science", "Archaeology", "Korean Literature", "Chemistry", "Fine Arts", "Mining Engineering", "Psychology", "Civil Engineering", "Astronomy", "Animal Science", "Theater and Film", "Physics", "Tourism Management"]
+  },
+  "hobbies": {
+    "ko": ["낚시", "등산", "노래방", "바둑", "축구", "베이킹", "캠핑", "온라인 게임", "뜨개질", "자전거", "독서", "드럼", "식물 키우기", "사진", "요가", "보드게임", "탁구", "맛집 탐방", "별 보기", "웹툰", "트로트", "모형 조립", "수영", "춤", "돌멩이 수집"],
+    "en": ["fishing", "hiking", "karaoke", "Go", "soccer", "baking", "camping", "online games", "knitting", "cycling", "reading", "drums", "growing plants", "photography", "yoga", "board games", "table tennis", "food hunting", "stargazing", "webtoons", "trot music", "model kits", "swimming", "dancing", "collecting rocks"]
+  },
+  "skills": {
+    "ko": ["삽질", "무거운 짐 들기", "길 찾기", "어둠 속에서 잘 보기", "농담", "빠른 계산", "용접", "응급처치", "요리", "운전", "외국어 회화", "정리정돈", "노래", "참을성", "눈치", "기계 수리", "맨손 체조", "잠 안 자기", "돌 감정", "분위기 띄우기"],
+    "en": ["shoveling", "lifting heavy loads", "finding the way", "seeing in the dark", "telling jokes", "quick math", "welding", "first aid", "cooking", "driving", "foreign languages", "tidying up", "singing", "patience", "reading the room", "fixing machines", "calisthenics", "staying awake", "appraising rocks", "lifting the mood"]
+  },
+  "families": {
+    "ko": ["부모님과 동생 둘", "아내와 딸 하나", "남편과 아들 셋", "고양이 두 마리", "할머니와 단둘이", "독립 생활 중", "강아지 한 마리와 화분 열 개", "쌍둥이 형", "대가족 (열한 명)", "삼촌네 식구들", "새로 태어난 조카", "어머니와 거북이", "형제 넷 중 막내", "하숙집 친구들", "앵무새 한 마리"],
+    "en": ["parents and two younger siblings", "a wife and a daughter", "a husband and three sons", "two cats", "living alone with grandma", "living independently", "a dog and ten potted plants", "a twin brother", "a big family of eleven", "uncle's household", "a newborn niece", "mother and a turtle", "the youngest of four", "boarding-house friends", "a parrot"]
+  },
+  "previousJobs": {
+    "ko": ["택배 기사", "편의점 야간 알바", "제빵사", "공사장 반장", "학원 강사", "PC방 사장", "어부", "헬스 트레이너", "버스 기사", "카페 바리스타", "무명 가수", "농부", "경비원", "웹 디자이너", "용접공", "식당 주방장", "보험 설계사", "군인", "동물원 사육사", "놀이공원 탈인형"],
+    "en": ["parcel courier", "convenience store night shift", "baker", "construction foreman", "cram school teacher", "internet cafe owner", "fisherman", "gym trainer", "bus driver", "cafe barista", "struggling singer", "farmer", "security guard", "web designer", "welder", "restaurant head chef", "insurance agent", "soldier", "zookeeper", "theme park mascot"]
+  },
+  "motivations": {
+    "ko": ["땅속에 뭐가 있는지 궁금해서 지원했습니다.", "삽질에는 자신 있습니다.", "지하는 여름에도 시원하다고 들었습니다.", "광산 다큐를 백 번 봤습니다.", "지구 반대편까지 파보고 싶습니다.", "돈 많이 벌어서 집 사고 싶습니다.", "조용히 일하는 걸 좋아합니다.", "친구가 같이 하자고 해서요.", "다이아몬드를 직접 캐보고 싶습니다.", "체력 하나는 자신 있습니다.", "어두운 곳이 마음이 편합니다.", "회사 이름이 멋있어서요.", "할아버지도 광부셨습니다.", "새 출발을 하고 싶습니다.", "100킬로미터 아래에서 사진 찍는 게 꿈입니다."],
+    "en": ["I want to know what is under the ground.", "I am confident with a shovel.", "I heard it is cool underground even in summer.", "I watched mining documentaries a hundred times.", "I want to dig to the other side of the planet.", "I want to earn enough to buy a house.", "I like working quietly.", "A friend asked me to join.", "I want to dig up a diamond myself.", "Stamina is my strong point.", "Dark places calm me down.", "The company name sounded cool.", "My grandfather was a miner too.", "I want a fresh start.", "My dream is to take a photo 100 km down."]
+  },
+  "foods": {
+    "ko": ["햄버거", "피자", "짜장면", "삼겹살", "치킨", "국밥", "떡볶이", "김치찌개", "초밥", "라면", "족발", "돈가스", "냉면", "곱창", "김밥"],
+    "en": ["burgers", "pizza", "jajangmyeon", "pork belly", "fried chicken", "gukbap", "tteokbokki", "kimchi stew", "sushi", "ramyeon", "jokbal", "pork cutlet", "cold noodles", "gopchang", "gimbap"]
+  },
+  "drinks": {
+    "ko": ["맥주", "콜라", "식혜", "막걸리", "아이스커피", "사이다", "보리차", "레모네이드"],
+    "en": ["beer", "cola", "sikhye", "makgeolli", "iced coffee", "soda", "barley tea", "lemonade"]
+  },
+  "games": {
+    "ko": ["축구 게임", "카드 게임", "고스톱", "레이싱 게임", "퍼즐 게임", "농장 게임", "격투 게임", "보드게임"],
+    "en": ["a soccer game", "a card game", "go-stop", "a racing game", "a puzzle game", "a farming game", "a fighting game", "a board game"]
+  }
+}

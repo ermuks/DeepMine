@@ -1,0 +1,427 @@
+{
+  "strata": [
+    {
+      "material": "Soil",
+      "maxDepth": 1.5,
+      "jitterMeters": 0.3,
+      "jitterScale": 160
+    },
+    {
+      "material": "Stone",
+      "maxDepth": 3.5,
+      "jitterMeters": 0.3,
+      "jitterScale": 160
+    },
+    {
+      "material": "Sandstone",
+      "maxDepth": 10.0,
+      "jitterMeters": 0.8,
+      "jitterScale": 160
+    },
+    {
+      "material": "Limestone",
+      "maxDepth": 42.0,
+      "jitterMeters": 2.0,
+      "jitterScale": 512
+    },
+    {
+      "material": "Basalt",
+      "maxDepth": 72.0,
+      "jitterMeters": 3.0,
+      "jitterScale": 512
+    },
+    {
+      "material": "Granite",
+      "maxDepth": 172.0,
+      "jitterMeters": 4.0,
+      "jitterScale": 512
+    },
+    {
+      "material": "Gneiss",
+      "maxDepth": 232.0,
+      "jitterMeters": 4.0,
+      "jitterScale": 512
+    },
+    {
+      "material": "Peridotite",
+      "maxDepth": 100000000.0,
+      "jitterMeters": 0.0,
+      "jitterScale": 512
+    }
+  ],
+  "deposits": [
+    {
+      "material": "Sand",
+      "minDepth": 0.2,
+      "maxDepth": 2.0,
+      "fadeMeters": 0.3,
+      "threshold": 0.42,
+      "scaleX": 128,
+      "scaleY": 32,
+      "detailScale": 8,
+      "detailWeight": 0.25
+    },
+    {
+      "material": "Gravel",
+      "minDepth": 0.2,
+      "maxDepth": 2.0,
+      "fadeMeters": 0.3,
+      "threshold": 0.5,
+      "scaleX": 64,
+      "scaleY": 32,
+      "detailScale": 8,
+      "detailWeight": 0.3
+    },
+    {
+      "material": "Soil",
+      "minDepth": 0.2,
+      "maxDepth": 2.0,
+      "fadeMeters": 0.3,
+      "threshold": 0.55,
+      "scaleX": 64,
+      "scaleY": 64,
+      "detailScale": 16,
+      "detailWeight": 0.3
+    },
+    {
+      "material": "Coal",
+      "minDepth": 3.95,
+      "maxDepth": 15.0,
+      "fadeMeters": 0.45,
+      "threshold": 0.56,
+      "scaleX": 64,
+      "scaleY": 24,
+      "detailScale": 8,
+      "detailWeight": 0.3
+    },
+    {
+      "material": "IronOre",
+      "minDepth": 7.03,
+      "maxDepth": 10.0,
+      "fadeMeters": 0.53,
+      "threshold": 0.235,
+      "scaleX": 64,
+      "scaleY": 24,
+      "detailScale": 8,
+      "detailWeight": 0.3
+    },
+    {
+      "material": "CopperOre",
+      "minDepth": 10.75,
+      "maxDepth": 15.0,
+      "fadeMeters": 0.75,
+      "threshold": 0.43,
+      "scaleX": 64,
+      "scaleY": 24,
+      "detailScale": 8,
+      "detailWeight": 0.3
+    },
+    {
+      "material": "Tin",
+      "minDepth": 16.05,
+      "maxDepth": 22.0,
+      "fadeMeters": 1.05,
+      "threshold": 0.33,
+      "scaleX": 64,
+      "scaleY": 24,
+      "detailScale": 8,
+      "detailWeight": 0.3
+    },
+    {
+      "material": "Zinc",
+      "minDepth": 23.35,
+      "maxDepth": 31.0,
+      "fadeMeters": 1.35,
+      "threshold": 0.36,
+      "scaleX": 64,
+      "scaleY": 24,
+      "detailScale": 8,
+      "detailWeight": 0.3
+    },
+    {
+      "material": "Nickel",
+      "minDepth": 32.65,
+      "maxDepth": 42.0,
+      "fadeMeters": 1.65,
+      "threshold": 0.37,
+      "scaleX": 64,
+      "scaleY": 24,
+      "detailScale": 8,
+      "detailWeight": 0.3
+    },
+    {
+      "material": "Obsidian",
+      "minDepth": 44.1,
+      "maxDepth": 56.0,
+      "fadeMeters": 2.1,
+      "threshold": 0.46,
+      "scaleX": 32,
+      "scaleY": 32,
+      "detailScale": 4,
+      "detailWeight": 0.3
+    },
+    {
+      "material": "SilverOre",
+      "minDepth": 58.4,
+      "maxDepth": 72.0,
+      "fadeMeters": 2.4,
+      "threshold": 0.48,
+      "scaleX": 64,
+      "scaleY": 24,
+      "detailScale": 8,
+      "detailWeight": 0.3
+    },
+    {
+      "material": "Amethyst",
+      "minDepth": 75.0,
+      "maxDepth": 132.0,
+      "fadeMeters": 3.0,
+      "threshold": 0.58,
+      "scaleX": 32,
+      "scaleY": 32,
+      "detailScale": 4,
+      "detailWeight": 0.3
+    },
+    {
+      "material": "Topaz",
+      "minDepth": 95.0,
+      "maxDepth": 152.0,
+      "fadeMeters": 3.0,
+      "threshold": 0.58,
+      "scaleX": 32,
+      "scaleY": 32,
+      "detailScale": 4,
+      "detailWeight": 0.3
+    },
+    {
+      "material": "Aquamarine",
+      "minDepth": 115.0,
+      "maxDepth": 172.0,
+      "fadeMeters": 3.0,
+      "threshold": 0.58,
+      "scaleX": 32,
+      "scaleY": 32,
+      "detailScale": 4,
+      "detailWeight": 0.3
+    },
+    {
+      "material": "GoldOre",
+      "minDepth": 135.0,
+      "maxDepth": 192.0,
+      "fadeMeters": 3.0,
+      "threshold": 0.56,
+      "scaleX": 64,
+      "scaleY": 24,
+      "detailScale": 8,
+      "detailWeight": 0.3
+    },
+    {
+      "material": "Platinum",
+      "minDepth": 155.0,
+      "maxDepth": 212.0,
+      "fadeMeters": 3.0,
+      "threshold": 0.56,
+      "scaleX": 64,
+      "scaleY": 24,
+      "detailScale": 8,
+      "detailWeight": 0.3
+    },
+    {
+      "material": "EmeraldOre",
+      "minDepth": 175.0,
+      "maxDepth": 232.0,
+      "fadeMeters": 3.0,
+      "threshold": 0.58,
+      "scaleX": 32,
+      "scaleY": 32,
+      "detailScale": 4,
+      "detailWeight": 0.3
+    },
+    {
+      "material": "Sapphire",
+      "minDepth": 195.0,
+      "maxDepth": 252.0,
+      "fadeMeters": 3.0,
+      "threshold": 0.58,
+      "scaleX": 32,
+      "scaleY": 32,
+      "detailScale": 4,
+      "detailWeight": 0.3
+    },
+    {
+      "material": "RubyOre",
+      "minDepth": 215.0,
+      "maxDepth": 272.0,
+      "fadeMeters": 3.0,
+      "threshold": 0.58,
+      "scaleX": 32,
+      "scaleY": 32,
+      "detailScale": 4,
+      "detailWeight": 0.3
+    },
+    {
+      "material": "Peridot",
+      "minDepth": 235.0,
+      "maxDepth": 100000000.0,
+      "fadeMeters": 3.0,
+      "threshold": 0.58,
+      "scaleX": 32,
+      "scaleY": 32,
+      "detailScale": 4,
+      "detailWeight": 0.3
+    },
+    {
+      "material": "DiamondOre",
+      "minDepth": 255.0,
+      "maxDepth": 100000000.0,
+      "fadeMeters": 3.0,
+      "threshold": 0.58,
+      "scaleX": 32,
+      "scaleY": 32,
+      "detailScale": 4,
+      "detailWeight": 0.3
+    },
+    {
+      "material": "BlueDiamond",
+      "minDepth": 275.0,
+      "maxDepth": 100000000.0,
+      "fadeMeters": 3.0,
+      "threshold": 0.58,
+      "scaleX": 32,
+      "scaleY": 32,
+      "detailScale": 4,
+      "detailWeight": 0.3
+    },
+    {
+      "material": "RedDiamond",
+      "minDepth": 295.0,
+      "maxDepth": 100000000.0,
+      "fadeMeters": 3.0,
+      "threshold": 0.58,
+      "scaleX": 32,
+      "scaleY": 32,
+      "detailScale": 4,
+      "detailWeight": 0.3
+    },
+    {
+      "material": "IronOre",
+      "minDepth": 10.0,
+      "maxDepth": 22.0,
+      "fadeMeters": 0.53,
+      "threshold": 0.53,
+      "scaleX": 64,
+      "scaleY": 24,
+      "detailScale": 8,
+      "detailWeight": 0.3
+    },
+    {
+      "material": "CopperOre",
+      "minDepth": 15.0,
+      "maxDepth": 31.0,
+      "fadeMeters": 0.75,
+      "threshold": 0.56,
+      "scaleX": 64,
+      "scaleY": 24,
+      "detailScale": 8,
+      "detailWeight": 0.3
+    },
+    {
+      "material": "Tin",
+      "minDepth": 22.0,
+      "maxDepth": 42.0,
+      "fadeMeters": 1.05,
+      "threshold": 0.53,
+      "scaleX": 64,
+      "scaleY": 24,
+      "detailScale": 8,
+      "detailWeight": 0.3
+    },
+    {
+      "material": "Zinc",
+      "minDepth": 31.0,
+      "maxDepth": 56.0,
+      "fadeMeters": 1.35,
+      "threshold": 0.53,
+      "scaleX": 64,
+      "scaleY": 24,
+      "detailScale": 8,
+      "detailWeight": 0.3
+    },
+    {
+      "material": "Nickel",
+      "minDepth": 42.0,
+      "maxDepth": 72.0,
+      "fadeMeters": 1.65,
+      "threshold": 0.56,
+      "scaleX": 64,
+      "scaleY": 24,
+      "detailScale": 8,
+      "detailWeight": 0.3
+    },
+    {
+      "material": "Obsidian",
+      "minDepth": 56.0,
+      "maxDepth": 92.0,
+      "fadeMeters": 2.1,
+      "threshold": 0.58,
+      "scaleX": 32,
+      "scaleY": 32,
+      "detailScale": 4,
+      "detailWeight": 0.3
+    },
+    {
+      "material": "SilverOre",
+      "minDepth": 72.0,
+      "maxDepth": 112.0,
+      "fadeMeters": 2.4,
+      "threshold": 0.58,
+      "scaleX": 64,
+      "scaleY": 24,
+      "detailScale": 8,
+      "detailWeight": 0.3
+    }
+  ],
+  "caves": {
+    "enabled": true,
+    "regionWidth": 20.0,
+    "regionHeight": 11.0,
+    "chance": 0.9,
+    "marginMeters": 1.5,
+    "minDepth": 6.0,
+    "campHalfWidth": 20.0,
+    "campDepth": 20.0,
+    "radiusXMin": 1.5,
+    "radiusXMax": 5.0,
+    "radiusYMin": 1.0,
+    "radiusYMax": 2.5,
+    "wobble": 0.22,
+    "geodeMinDepth": 500.0,
+    "geodeMaxDepth": 800.0,
+    "geodeChance": 0.35,
+    "geodeRadiusMin": 1.6,
+    "geodeRadiusMax": 2.3,
+    "geodeSquash": 0.12,
+    "geodeCrystalMeters": 0.35,
+    "geodeShellMeters": 0.55,
+    "geodeShell": "Quartz",
+    "geodeCrystal": "Amethyst"
+  },
+  "magma": {
+    "enabled": true,
+    "minDepth": 245.0,
+    "regionWidth": 64.0,
+    "regionHeight": 24.0,
+    "chance": 0.45,
+    "marginMeters": 2.0,
+    "radiusXMin": 8.0,
+    "radiusXMax": 22.0,
+    "radiusYMin": 1.2,
+    "radiusYMax": 2.8,
+    "wobble": 0.2,
+    "shellMeters": 0.8,
+    "material": "Magma",
+    "shell": "Obsidian",
+    "crustMinSeconds": 40.0,
+    "crustMaxSeconds": 90.0
+  }
+}

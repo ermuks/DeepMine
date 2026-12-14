@@ -1,0 +1,1833 @@
+{
+  "schemaVersion": 1,
+  "pixelsPerUnit": 100,
+  "direction": "right",
+  "rootLocalPosition": [
+    0,
+    0
+  ],
+  "nominalBodyHeightPixels": 180,
+  "coordinateConvention": "Unity +Y up; values in exported 1 cm pixels. Divide localPositionPixelsUnity by 100 for meters. Use sprite pivots in AssetCatalog.patch.json. Preserve logical collider and visual scale, retarget animation; flip root.",
+  "variants": [
+    {
+      "id": "Player",
+      "rootPivot": "feet",
+      "nodes": [
+        {
+          "name": "FarUpperArm",
+          "parent": "Torso",
+          "sprite": "Characters/Player/FarUpperArm.png",
+          "localPositionPixelsUnity": [
+            -24,
+            30
+          ],
+          "sortingOrder": 7000,
+          "rotationDegrees": 0
+        },
+        {
+          "name": "FarForearm",
+          "parent": "FarUpperArm",
+          "sprite": "Characters/Player/FarForearm.png",
+          "localPositionPixelsUnity": [
+            -12,
+            -12
+          ],
+          "sortingOrder": 7010,
+          "rotationDegrees": 0
+        },
+        {
+          "name": "FarHand",
+          "parent": "FarForearm",
+          "sprite": "Characters/Player/FarHand.png",
+          "localPositionPixelsUnity": [
+            -3,
+            -12
+          ],
+          "sortingOrder": 7020,
+          "rotationDegrees": 0
+        },
+        {
+          "name": "FarUpperLeg",
+          "parent": "Pelvis",
+          "sprite": "Characters/Player/FarUpperLeg.png",
+          "localPositionPixelsUnity": [
+            -18,
+            0
+          ],
+          "sortingOrder": 1000,
+          "rotationDegrees": 0
+        },
+        {
+          "name": "FarLowerLeg",
+          "parent": "FarUpperLeg",
+          "sprite": "Characters/Player/FarLowerLeg.png",
+          "localPositionPixelsUnity": [
+            0,
+            -9
+          ],
+          "sortingOrder": 1010,
+          "rotationDegrees": 0
+        },
+        {
+          "name": "FarBoot",
+          "parent": "FarLowerLeg",
+          "sprite": "Characters/Player/FarBoot.png",
+          "localPositionPixelsUnity": [
+            0,
+            -9
+          ],
+          "sortingOrder": 1020,
+          "rotationDegrees": 0
+        },
+        {
+          "name": "Backpack",
+          "parent": "Torso",
+          "sprite": "Characters/Player/Backpack.png",
+          "localPositionPixelsUnity": [
+            -33,
+            30
+          ],
+          "sortingOrder": 2000,
+          "rotationDegrees": 0
+        },
+        {
+          "name": "Pelvis",
+          "parent": "Root",
+          "sprite": "Characters/Player/Pelvis.png",
+          "localPositionPixelsUnity": [
+            0,
+            27
+          ],
+          "sortingOrder": 3030,
+          "rotationDegrees": 0
+        },
+        {
+          "name": "Torso",
+          "parent": "Pelvis",
+          "sprite": "Characters/Player/Torso.png",
+          "localPositionPixelsUnity": [
+            0,
+            0
+          ],
+          "sortingOrder": 3040,
+          "rotationDegrees": 0
+        },
+        {
+          "name": "Neck",
+          "parent": "Torso",
+          "sprite": "Characters/Player/Neck.png",
+          "localPositionPixelsUnity": [
+            0,
+            36
+          ],
+          "sortingOrder": 5000,
+          "rotationDegrees": 0
+        },
+        {
+          "name": "Head",
+          "parent": "Neck",
+          "sprite": "Characters/Player/Head.png",
+          "localPositionPixelsUnity": [
+            0,
+            6
+          ],
+          "sortingOrder": 5010,
+          "rotationDegrees": 0
+        },
+        {
+          "name": "Helmet",
+          "parent": "Head",
+          "sprite": "Characters/Player/Helmet.png",
+          "localPositionPixelsUnity": [
+            0,
+            57
+          ],
+          "sortingOrder": 5020,
+          "rotationDegrees": 0
+        },
+        {
+          "name": "NearUpperLeg",
+          "parent": "Pelvis",
+          "sprite": "Characters/Player/NearUpperLeg.png",
+          "localPositionPixelsUnity": [
+            18,
+            0
+          ],
+          "sortingOrder": 3000,
+          "rotationDegrees": 0
+        },
+        {
+          "name": "NearLowerLeg",
+          "parent": "NearUpperLeg",
+          "sprite": "Characters/Player/NearLowerLeg.png",
+          "localPositionPixelsUnity": [
+            0,
+            -9
+          ],
+          "sortingOrder": 3010,
+          "rotationDegrees": 0
+        },
+        {
+          "name": "NearBoot",
+          "parent": "NearLowerLeg",
+          "sprite": "Characters/Player/NearBoot.png",
+          "localPositionPixelsUnity": [
+            0,
+            -9
+          ],
+          "sortingOrder": 3020,
+          "rotationDegrees": 0
+        },
+        {
+          "name": "NearUpperArm",
+          "parent": "Torso",
+          "sprite": "Characters/Player/NearUpperArm.png",
+          "localPositionPixelsUnity": [
+            21,
+            33
+          ],
+          "sortingOrder": 4000,
+          "rotationDegrees": 0
+        },
+        {
+          "name": "NearForearm",
+          "parent": "NearUpperArm",
+          "sprite": "Characters/Player/NearForearm.png",
+          "localPositionPixelsUnity": [
+            12,
+            -12
+          ],
+          "sortingOrder": 6010,
+          "rotationDegrees": 0
+        },
+        {
+          "name": "NearHand",
+          "parent": "NearForearm",
+          "sprite": "Characters/Player/NearHand.png",
+          "localPositionPixelsUnity": [
+            0,
+            -15
+          ],
+          "sortingOrder": 6020,
+          "rotationDegrees": 0
+        },
+        {
+          "name": "Pickaxe",
+          "parent": "NearHand",
+          "sprite": "Characters/Player/Pickaxe.png",
+          "localPositionPixelsUnity": [
+            0,
+            0
+          ],
+          "sortingOrder": 6030,
+          "rotationDegrees": 0
+        },
+        {
+          "name": "AntennaFar",
+          "parent": "Helmet",
+          "sprite": "Characters/Player/AntennaFar.png",
+          "localPositionPixelsUnity": [
+            -36,
+            36
+          ],
+          "sortingOrder": 7000,
+          "rotationDegrees": 0
+        },
+        {
+          "name": "AntennaNear",
+          "parent": "Helmet",
+          "sprite": "Characters/Player/AntennaNear.png",
+          "localPositionPixelsUnity": [
+            18,
+            39
+          ],
+          "sortingOrder": 7010,
+          "rotationDegrees": 0
+        }
+      ],
+      "rearSwaps": [
+        {
+          "joint": "Head",
+          "sprite": "Characters/Player/HeadBack.png"
+        },
+        {
+          "joint": "Helmet",
+          "sprite": "Characters/Player/HelmetBack.png"
+        },
+        {
+          "joint": "Torso",
+          "sprite": "Characters/Player/TorsoBack.png"
+        },
+        {
+          "joint": "Backpack",
+          "sprite": "Characters/Player/BackpackBack.png"
+        },
+        {
+          "joint": "AntennaFar",
+          "sprite": "Characters/Player/AntennaFarBack.png"
+        }
+      ],
+      "idleReference": "Characters/Player/IdleReference.png"
+    },
+    {
+      "id": "Worker_01",
+      "rootPivot": "feet",
+      "nodes": [
+        {
+          "name": "FarUpperArm",
+          "parent": "Torso",
+          "sprite": "Characters/Worker_01/FarUpperArm.png",
+          "localPositionPixelsUnity": [
+            -24,
+            30
+          ],
+          "sortingOrder": 7000,
+          "rotationDegrees": 0
+        },
+        {
+          "name": "FarForearm",
+          "parent": "FarUpperArm",
+          "sprite": "Characters/Worker_01/FarForearm.png",
+          "localPositionPixelsUnity": [
+            -12,
+            -12
+          ],
+          "sortingOrder": 7010,
+          "rotationDegrees": 0
+        },
+        {
+          "name": "FarHand",
+          "parent": "FarForearm",
+          "sprite": "Characters/Worker_01/FarHand.png",
+          "localPositionPixelsUnity": [
+            -3,
+            -12
+          ],
+          "sortingOrder": 7020,
+          "rotationDegrees": 0
+        },
+        {
+          "name": "FarUpperLeg",
+          "parent": "Pelvis",
+          "sprite": "Characters/Worker_01/FarUpperLeg.png",
+          "localPositionPixelsUnity": [
+            -18,
+            0
+          ],
+          "sortingOrder": 1000,
+          "rotationDegrees": 0
+        },
+        {
+          "name": "FarLowerLeg",
+          "parent": "FarUpperLeg",
+          "sprite": "Characters/Worker_01/FarLowerLeg.png",
+          "localPositionPixelsUnity": [
+            0,
+            -9
+          ],
+          "sortingOrder": 1010,
+          "rotationDegrees": 0
+        },
+        {
+          "name": "FarBoot",
+          "parent": "FarLowerLeg",
+          "sprite": "Characters/Worker_01/FarBoot.png",
+          "localPositionPixelsUnity": [
+            0,
+            -9
+          ],
+          "sortingOrder": 1020,
+          "rotationDegrees": 0
+        },
+        {
+          "name": "Backpack",
+          "parent": "Torso",
+          "sprite": "Characters/Worker_01/Backpack.png",
+          "localPositionPixelsUnity": [
+            -33,
+            30
+          ],
+          "sortingOrder": 2000,
+          "rotationDegrees": 0
+        },
+        {
+          "name": "Pelvis",
+          "parent": "Root",
+          "sprite": "Characters/Worker_01/Pelvis.png",
+          "localPositionPixelsUnity": [
+            0,
+            27
+          ],
+          "sortingOrder": 3030,
+          "rotationDegrees": 0
+        },
+        {
+          "name": "Torso",
+          "parent": "Pelvis",
+          "sprite": "Characters/Worker_01/Torso.png",
+          "localPositionPixelsUnity": [
+            0,
+            0
+          ],
+          "sortingOrder": 3040,
+          "rotationDegrees": 0
+        },
+        {
+          "name": "Neck",
+          "parent": "Torso",
+          "sprite": "Characters/Worker_01/Neck.png",
+          "localPositionPixelsUnity": [
+            0,
+            36
+          ],
+          "sortingOrder": 5000,
+          "rotationDegrees": 0
+        },
+        {
+          "name": "Head",
+          "parent": "Neck",
+          "sprite": "Characters/Worker_01/Head.png",
+          "localPositionPixelsUnity": [
+            0,
+            6
+          ],
+          "sortingOrder": 5010,
+          "rotationDegrees": 0
+        },
+        {
+          "name": "Helmet",
+          "parent": "Head",
+          "sprite": "Characters/Worker_01/Helmet.png",
+          "localPositionPixelsUnity": [
+            0,
+            57
+          ],
+          "sortingOrder": 5020,
+          "rotationDegrees": 0
+        },
+        {
+          "name": "NearUpperLeg",
+          "parent": "Pelvis",
+          "sprite": "Characters/Worker_01/NearUpperLeg.png",
+          "localPositionPixelsUnity": [
+            18,
+            0
+          ],
+          "sortingOrder": 3000,
+          "rotationDegrees": 0
+        },
+        {
+          "name": "NearLowerLeg",
+          "parent": "NearUpperLeg",
+          "sprite": "Characters/Worker_01/NearLowerLeg.png",
+          "localPositionPixelsUnity": [
+            0,
+            -9
+          ],
+          "sortingOrder": 3010,
+          "rotationDegrees": 0
+        },
+        {
+          "name": "NearBoot",
+          "parent": "NearLowerLeg",
+          "sprite": "Characters/Worker_01/NearBoot.png",
+          "localPositionPixelsUnity": [
+            0,
+            -9
+          ],
+          "sortingOrder": 3020,
+          "rotationDegrees": 0
+        },
+        {
+          "name": "NearUpperArm",
+          "parent": "Torso",
+          "sprite": "Characters/Worker_01/NearUpperArm.png",
+          "localPositionPixelsUnity": [
+            21,
+            33
+          ],
+          "sortingOrder": 4000,
+          "rotationDegrees": 0
+        },
+        {
+          "name": "NearForearm",
+          "parent": "NearUpperArm",
+          "sprite": "Characters/Worker_01/NearForearm.png",
+          "localPositionPixelsUnity": [
+            12,
+            -12
+          ],
+          "sortingOrder": 6010,
+          "rotationDegrees": 0
+        },
+        {
+          "name": "NearHand",
+          "parent": "NearForearm",
+          "sprite": "Characters/Worker_01/NearHand.png",
+          "localPositionPixelsUnity": [
+            0,
+            -15
+          ],
+          "sortingOrder": 6020,
+          "rotationDegrees": 0
+        },
+        {
+          "name": "Pickaxe",
+          "parent": "NearHand",
+          "sprite": "Characters/Worker_01/Pickaxe.png",
+          "localPositionPixelsUnity": [
+            0,
+            0
+          ],
+          "sortingOrder": 6030,
+          "rotationDegrees": 0
+        },
+        {
+          "name": "AntennaFar",
+          "parent": "Helmet",
+          "sprite": "Characters/Worker_01/AntennaFar.png",
+          "localPositionPixelsUnity": [
+            -36,
+            36
+          ],
+          "sortingOrder": 7000,
+          "rotationDegrees": 0
+        },
+        {
+          "name": "AntennaNear",
+          "parent": "Helmet",
+          "sprite": "Characters/Worker_01/AntennaNear.png",
+          "localPositionPixelsUnity": [
+            18,
+            39
+          ],
+          "sortingOrder": 7010,
+          "rotationDegrees": 0
+        }
+      ],
+      "rearSwaps": [
+        {
+          "joint": "Head",
+          "sprite": "Characters/Worker_01/HeadBack.png"
+        },
+        {
+          "joint": "Helmet",
+          "sprite": "Characters/Worker_01/HelmetBack.png"
+        },
+        {
+          "joint": "Torso",
+          "sprite": "Characters/Worker_01/TorsoBack.png"
+        },
+        {
+          "joint": "Backpack",
+          "sprite": "Characters/Worker_01/BackpackBack.png"
+        },
+        {
+          "joint": "AntennaFar",
+          "sprite": "Characters/Worker_01/AntennaFarBack.png"
+        }
+      ],
+      "idleReference": "Characters/Worker_01/IdleReference.png"
+    },
+    {
+      "id": "Worker_02",
+      "rootPivot": "feet",
+      "nodes": [
+        {
+          "name": "FarUpperArm",
+          "parent": "Torso",
+          "sprite": "Characters/Worker_02/FarUpperArm.png",
+          "localPositionPixelsUnity": [
+            -24,
+            30
+          ],
+          "sortingOrder": 7000,
+          "rotationDegrees": 0
+        },
+        {
+          "name": "FarForearm",
+          "parent": "FarUpperArm",
+          "sprite": "Characters/Worker_02/FarForearm.png",
+          "localPositionPixelsUnity": [
+            -12,
+            -12
+          ],
+          "sortingOrder": 7010,
+          "rotationDegrees": 0
+        },
+        {
+          "name": "FarHand",
+          "parent": "FarForearm",
+          "sprite": "Characters/Worker_02/FarHand.png",
+          "localPositionPixelsUnity": [
+            -3,
+            -12
+          ],
+          "sortingOrder": 7020,
+          "rotationDegrees": 0
+        },
+        {
+          "name": "FarUpperLeg",
+          "parent": "Pelvis",
+          "sprite": "Characters/Worker_02/FarUpperLeg.png",
+          "localPositionPixelsUnity": [
+            -18,
+            0
+          ],
+          "sortingOrder": 1000,
+          "rotationDegrees": 0
+        },
+        {
+          "name": "FarLowerLeg",
+          "parent": "FarUpperLeg",
+          "sprite": "Characters/Worker_02/FarLowerLeg.png",
+          "localPositionPixelsUnity": [
+            0,
+            -9
+          ],
+          "sortingOrder": 1010,
+          "rotationDegrees": 0
+        },
+        {
+          "name": "FarBoot",
+          "parent": "FarLowerLeg",
+          "sprite": "Characters/Worker_02/FarBoot.png",
+          "localPositionPixelsUnity": [
+            0,
+            -9
+          ],
+          "sortingOrder": 1020,
+          "rotationDegrees": 0
+        },
+        {
+          "name": "Backpack",
+          "parent": "Torso",
+          "sprite": "Characters/Worker_02/Backpack.png",
+          "localPositionPixelsUnity": [
+            -33,
+            30
+          ],
+          "sortingOrder": 2000,
+          "rotationDegrees": 0
+        },
+        {
+          "name": "Pelvis",
+          "parent": "Root",
+          "sprite": "Characters/Worker_02/Pelvis.png",
+          "localPositionPixelsUnity": [
+            0,
+            27
+          ],
+          "sortingOrder": 3030,
+          "rotationDegrees": 0
+        },
+        {
+          "name": "Torso",
+          "parent": "Pelvis",
+          "sprite": "Characters/Worker_02/Torso.png",
+          "localPositionPixelsUnity": [
+            0,
+            0
+          ],
+          "sortingOrder": 3040,
+          "rotationDegrees": 0
+        },
+        {
+          "name": "Neck",
+          "parent": "Torso",
+          "sprite": "Characters/Worker_02/Neck.png",
+          "localPositionPixelsUnity": [
+            0,
+            36
+          ],
+          "sortingOrder": 5000,
+          "rotationDegrees": 0
+        },
+        {
+          "name": "Head",
+          "parent": "Neck",
+          "sprite": "Characters/Worker_02/Head.png",
+          "localPositionPixelsUnity": [
+            0,
+            6
+          ],
+          "sortingOrder": 5010,
+          "rotationDegrees": 0
+        },
+        {
+          "name": "Helmet",
+          "parent": "Head",
+          "sprite": "Characters/Worker_02/Helmet.png",
+          "localPositionPixelsUnity": [
+            0,
+            57
+          ],
+          "sortingOrder": 5020,
+          "rotationDegrees": 0
+        },
+        {
+          "name": "NearUpperLeg",
+          "parent": "Pelvis",
+          "sprite": "Characters/Worker_02/NearUpperLeg.png",
+          "localPositionPixelsUnity": [
+            18,
+            0
+          ],
+          "sortingOrder": 3000,
+          "rotationDegrees": 0
+        },
+        {
+          "name": "NearLowerLeg",
+          "parent": "NearUpperLeg",
+          "sprite": "Characters/Worker_02/NearLowerLeg.png",
+          "localPositionPixelsUnity": [
+            0,
+            -9
+          ],
+          "sortingOrder": 3010,
+          "rotationDegrees": 0
+        },
+        {
+          "name": "NearBoot",
+          "parent": "NearLowerLeg",
+          "sprite": "Characters/Worker_02/NearBoot.png",
+          "localPositionPixelsUnity": [
+            0,
+            -9
+          ],
+          "sortingOrder": 3020,
+          "rotationDegrees": 0
+        },
+        {
+          "name": "NearUpperArm",
+          "parent": "Torso",
+          "sprite": "Characters/Worker_02/NearUpperArm.png",
+          "localPositionPixelsUnity": [
+            21,
+            33
+          ],
+          "sortingOrder": 4000,
+          "rotationDegrees": 0
+        },
+        {
+          "name": "NearForearm",
+          "parent": "NearUpperArm",
+          "sprite": "Characters/Worker_02/NearForearm.png",
+          "localPositionPixelsUnity": [
+            12,
+            -12
+          ],
+          "sortingOrder": 6010,
+          "rotationDegrees": 0
+        },
+        {
+          "name": "NearHand",
+          "parent": "NearForearm",
+          "sprite": "Characters/Worker_02/NearHand.png",
+          "localPositionPixelsUnity": [
+            0,
+            -15
+          ],
+          "sortingOrder": 6020,
+          "rotationDegrees": 0
+        },
+        {
+          "name": "Pickaxe",
+          "parent": "NearHand",
+          "sprite": "Characters/Worker_02/Pickaxe.png",
+          "localPositionPixelsUnity": [
+            0,
+            0
+          ],
+          "sortingOrder": 6030,
+          "rotationDegrees": 0
+        },
+        {
+          "name": "AntennaFar",
+          "parent": "Helmet",
+          "sprite": "Characters/Worker_02/AntennaFar.png",
+          "localPositionPixelsUnity": [
+            -36,
+            36
+          ],
+          "sortingOrder": 7000,
+          "rotationDegrees": 0
+        },
+        {
+          "name": "AntennaNear",
+          "parent": "Helmet",
+          "sprite": "Characters/Worker_02/AntennaNear.png",
+          "localPositionPixelsUnity": [
+            18,
+            39
+          ],
+          "sortingOrder": 7010,
+          "rotationDegrees": 0
+        }
+      ],
+      "rearSwaps": [
+        {
+          "joint": "Head",
+          "sprite": "Characters/Worker_02/HeadBack.png"
+        },
+        {
+          "joint": "Helmet",
+          "sprite": "Characters/Worker_02/HelmetBack.png"
+        },
+        {
+          "joint": "Torso",
+          "sprite": "Characters/Worker_02/TorsoBack.png"
+        },
+        {
+          "joint": "Backpack",
+          "sprite": "Characters/Worker_02/BackpackBack.png"
+        },
+        {
+          "joint": "AntennaFar",
+          "sprite": "Characters/Worker_02/AntennaFarBack.png"
+        }
+      ],
+      "idleReference": "Characters/Worker_02/IdleReference.png"
+    },
+    {
+      "id": "Worker_03",
+      "rootPivot": "feet",
+      "nodes": [
+        {
+          "name": "FarUpperArm",
+          "parent": "Torso",
+          "sprite": "Characters/Worker_03/FarUpperArm.png",
+          "localPositionPixelsUnity": [
+            -24,
+            30
+          ],
+          "sortingOrder": 7000,
+          "rotationDegrees": 0
+        },
+        {
+          "name": "FarForearm",
+          "parent": "FarUpperArm",
+          "sprite": "Characters/Worker_03/FarForearm.png",
+          "localPositionPixelsUnity": [
+            -12,
+            -12
+          ],
+          "sortingOrder": 7010,
+          "rotationDegrees": 0
+        },
+        {
+          "name": "FarHand",
+          "parent": "FarForearm",
+          "sprite": "Characters/Worker_03/FarHand.png",
+          "localPositionPixelsUnity": [
+            -3,
+            -12
+          ],
+          "sortingOrder": 7020,
+          "rotationDegrees": 0
+        },
+        {
+          "name": "FarUpperLeg",
+          "parent": "Pelvis",
+          "sprite": "Characters/Worker_03/FarUpperLeg.png",
+          "localPositionPixelsUnity": [
+            -18,
+            0
+          ],
+          "sortingOrder": 1000,
+          "rotationDegrees": 0
+        },
+        {
+          "name": "FarLowerLeg",
+          "parent": "FarUpperLeg",
+          "sprite": "Characters/Worker_03/FarLowerLeg.png",
+          "localPositionPixelsUnity": [
+            0,
+            -9
+          ],
+          "sortingOrder": 1010,
+          "rotationDegrees": 0
+        },
+        {
+          "name": "FarBoot",
+          "parent": "FarLowerLeg",
+          "sprite": "Characters/Worker_03/FarBoot.png",
+          "localPositionPixelsUnity": [
+            0,
+            -9
+          ],
+          "sortingOrder": 1020,
+          "rotationDegrees": 0
+        },
+        {
+          "name": "Backpack",
+          "parent": "Torso",
+          "sprite": "Characters/Worker_03/Backpack.png",
+          "localPositionPixelsUnity": [
+            -33,
+            30
+          ],
+          "sortingOrder": 2000,
+          "rotationDegrees": 0
+        },
+        {
+          "name": "Pelvis",
+          "parent": "Root",
+          "sprite": "Characters/Worker_03/Pelvis.png",
+          "localPositionPixelsUnity": [
+            0,
+            27
+          ],
+          "sortingOrder": 3030,
+          "rotationDegrees": 0
+        },
+        {
+          "name": "Torso",
+          "parent": "Pelvis",
+          "sprite": "Characters/Worker_03/Torso.png",
+          "localPositionPixelsUnity": [
+            0,
+            0
+          ],
+          "sortingOrder": 3040,
+          "rotationDegrees": 0
+        },
+        {
+          "name": "Neck",
+          "parent": "Torso",
+          "sprite": "Characters/Worker_03/Neck.png",
+          "localPositionPixelsUnity": [
+            0,
+            36
+          ],
+          "sortingOrder": 5000,
+          "rotationDegrees": 0
+        },
+        {
+          "name": "Head",
+          "parent": "Neck",
+          "sprite": "Characters/Worker_03/Head.png",
+          "localPositionPixelsUnity": [
+            0,
+            6
+          ],
+          "sortingOrder": 5010,
+          "rotationDegrees": 0
+        },
+        {
+          "name": "Helmet",
+          "parent": "Head",
+          "sprite": "Characters/Worker_03/Helmet.png",
+          "localPositionPixelsUnity": [
+            0,
+            57
+          ],
+          "sortingOrder": 5020,
+          "rotationDegrees": 0
+        },
+        {
+          "name": "NearUpperLeg",
+          "parent": "Pelvis",
+          "sprite": "Characters/Worker_03/NearUpperLeg.png",
+          "localPositionPixelsUnity": [
+            18,
+            0
+          ],
+          "sortingOrder": 3000,
+          "rotationDegrees": 0
+        },
+        {
+          "name": "NearLowerLeg",
+          "parent": "NearUpperLeg",
+          "sprite": "Characters/Worker_03/NearLowerLeg.png",
+          "localPositionPixelsUnity": [
+            0,
+            -9
+          ],
+          "sortingOrder": 3010,
+          "rotationDegrees": 0
+        },
+        {
+          "name": "NearBoot",
+          "parent": "NearLowerLeg",
+          "sprite": "Characters/Worker_03/NearBoot.png",
+          "localPositionPixelsUnity": [
+            0,
+            -9
+          ],
+          "sortingOrder": 3020,
+          "rotationDegrees": 0
+        },
+        {
+          "name": "NearUpperArm",
+          "parent": "Torso",
+          "sprite": "Characters/Worker_03/NearUpperArm.png",
+          "localPositionPixelsUnity": [
+            21,
+            33
+          ],
+          "sortingOrder": 4000,
+          "rotationDegrees": 0
+        },
+        {
+          "name": "NearForearm",
+          "parent": "NearUpperArm",
+          "sprite": "Characters/Worker_03/NearForearm.png",
+          "localPositionPixelsUnity": [
+            12,
+            -12
+          ],
+          "sortingOrder": 6010,
+          "rotationDegrees": 0
+        },
+        {
+          "name": "NearHand",
+          "parent": "NearForearm",
+          "sprite": "Characters/Worker_03/NearHand.png",
+          "localPositionPixelsUnity": [
+            0,
+            -15
+          ],
+          "sortingOrder": 6020,
+          "rotationDegrees": 0
+        },
+        {
+          "name": "Pickaxe",
+          "parent": "NearHand",
+          "sprite": "Characters/Worker_03/Pickaxe.png",
+          "localPositionPixelsUnity": [
+            0,
+            0
+          ],
+          "sortingOrder": 6030,
+          "rotationDegrees": 0
+        },
+        {
+          "name": "AntennaFar",
+          "parent": "Helmet",
+          "sprite": "Characters/Worker_03/AntennaFar.png",
+          "localPositionPixelsUnity": [
+            -36,
+            36
+          ],
+          "sortingOrder": 7000,
+          "rotationDegrees": 0
+        },
+        {
+          "name": "AntennaNear",
+          "parent": "Helmet",
+          "sprite": "Characters/Worker_03/AntennaNear.png",
+          "localPositionPixelsUnity": [
+            18,
+            39
+          ],
+          "sortingOrder": 7010,
+          "rotationDegrees": 0
+        }
+      ],
+      "rearSwaps": [
+        {
+          "joint": "Head",
+          "sprite": "Characters/Worker_03/HeadBack.png"
+        },
+        {
+          "joint": "Helmet",
+          "sprite": "Characters/Worker_03/HelmetBack.png"
+        },
+        {
+          "joint": "Torso",
+          "sprite": "Characters/Worker_03/TorsoBack.png"
+        },
+        {
+          "joint": "Backpack",
+          "sprite": "Characters/Worker_03/BackpackBack.png"
+        },
+        {
+          "joint": "AntennaFar",
+          "sprite": "Characters/Worker_03/AntennaFarBack.png"
+        }
+      ],
+      "idleReference": "Characters/Worker_03/IdleReference.png"
+    },
+    {
+      "id": "Worker_04",
+      "rootPivot": "feet",
+      "nodes": [
+        {
+          "name": "FarUpperArm",
+          "parent": "Torso",
+          "sprite": "Characters/Worker_04/FarUpperArm.png",
+          "localPositionPixelsUnity": [
+            -24,
+            30
+          ],
+          "sortingOrder": 7000,
+          "rotationDegrees": 0
+        },
+        {
+          "name": "FarForearm",
+          "parent": "FarUpperArm",
+          "sprite": "Characters/Worker_04/FarForearm.png",
+          "localPositionPixelsUnity": [
+            -12,
+            -12
+          ],
+          "sortingOrder": 7010,
+          "rotationDegrees": 0
+        },
+        {
+          "name": "FarHand",
+          "parent": "FarForearm",
+          "sprite": "Characters/Worker_04/FarHand.png",
+          "localPositionPixelsUnity": [
+            -3,
+            -12
+          ],
+          "sortingOrder": 7020,
+          "rotationDegrees": 0
+        },
+        {
+          "name": "FarUpperLeg",
+          "parent": "Pelvis",
+          "sprite": "Characters/Worker_04/FarUpperLeg.png",
+          "localPositionPixelsUnity": [
+            -18,
+            0
+          ],
+          "sortingOrder": 1000,
+          "rotationDegrees": 0
+        },
+        {
+          "name": "FarLowerLeg",
+          "parent": "FarUpperLeg",
+          "sprite": "Characters/Worker_04/FarLowerLeg.png",
+          "localPositionPixelsUnity": [
+            0,
+            -9
+          ],
+          "sortingOrder": 1010,
+          "rotationDegrees": 0
+        },
+        {
+          "name": "FarBoot",
+          "parent": "FarLowerLeg",
+          "sprite": "Characters/Worker_04/FarBoot.png",
+          "localPositionPixelsUnity": [
+            0,
+            -9
+          ],
+          "sortingOrder": 1020,
+          "rotationDegrees": 0
+        },
+        {
+          "name": "Backpack",
+          "parent": "Torso",
+          "sprite": "Characters/Worker_04/Backpack.png",
+          "localPositionPixelsUnity": [
+            -33,
+            30
+          ],
+          "sortingOrder": 2000,
+          "rotationDegrees": 0
+        },
+        {
+          "name": "Pelvis",
+          "parent": "Root",
+          "sprite": "Characters/Worker_04/Pelvis.png",
+          "localPositionPixelsUnity": [
+            0,
+            27
+          ],
+          "sortingOrder": 3030,
+          "rotationDegrees": 0
+        },
+        {
+          "name": "Torso",
+          "parent": "Pelvis",
+          "sprite": "Characters/Worker_04/Torso.png",
+          "localPositionPixelsUnity": [
+            0,
+            0
+          ],
+          "sortingOrder": 3040,
+          "rotationDegrees": 0
+        },
+        {
+          "name": "Neck",
+          "parent": "Torso",
+          "sprite": "Characters/Worker_04/Neck.png",
+          "localPositionPixelsUnity": [
+            0,
+            36
+          ],
+          "sortingOrder": 5000,
+          "rotationDegrees": 0
+        },
+        {
+          "name": "Head",
+          "parent": "Neck",
+          "sprite": "Characters/Worker_04/Head.png",
+          "localPositionPixelsUnity": [
+            0,
+            6
+          ],
+          "sortingOrder": 5010,
+          "rotationDegrees": 0
+        },
+        {
+          "name": "Helmet",
+          "parent": "Head",
+          "sprite": "Characters/Worker_04/Helmet.png",
+          "localPositionPixelsUnity": [
+            0,
+            57
+          ],
+          "sortingOrder": 5020,
+          "rotationDegrees": 0
+        },
+        {
+          "name": "NearUpperLeg",
+          "parent": "Pelvis",
+          "sprite": "Characters/Worker_04/NearUpperLeg.png",
+          "localPositionPixelsUnity": [
+            18,
+            0
+          ],
+          "sortingOrder": 3000,
+          "rotationDegrees": 0
+        },
+        {
+          "name": "NearLowerLeg",
+          "parent": "NearUpperLeg",
+          "sprite": "Characters/Worker_04/NearLowerLeg.png",
+          "localPositionPixelsUnity": [
+            0,
+            -9
+          ],
+          "sortingOrder": 3010,
+          "rotationDegrees": 0
+        },
+        {
+          "name": "NearBoot",
+          "parent": "NearLowerLeg",
+          "sprite": "Characters/Worker_04/NearBoot.png",
+          "localPositionPixelsUnity": [
+            0,
+            -9
+          ],
+          "sortingOrder": 3020,
+          "rotationDegrees": 0
+        },
+        {
+          "name": "NearUpperArm",
+          "parent": "Torso",
+          "sprite": "Characters/Worker_04/NearUpperArm.png",
+          "localPositionPixelsUnity": [
+            21,
+            33
+          ],
+          "sortingOrder": 4000,
+          "rotationDegrees": 0
+        },
+        {
+          "name": "NearForearm",
+          "parent": "NearUpperArm",
+          "sprite": "Characters/Worker_04/NearForearm.png",
+          "localPositionPixelsUnity": [
+            12,
+            -12
+          ],
+          "sortingOrder": 6010,
+          "rotationDegrees": 0
+        },
+        {
+          "name": "NearHand",
+          "parent": "NearForearm",
+          "sprite": "Characters/Worker_04/NearHand.png",
+          "localPositionPixelsUnity": [
+            0,
+            -15
+          ],
+          "sortingOrder": 6020,
+          "rotationDegrees": 0
+        },
+        {
+          "name": "Pickaxe",
+          "parent": "NearHand",
+          "sprite": "Characters/Worker_04/Pickaxe.png",
+          "localPositionPixelsUnity": [
+            0,
+            0
+          ],
+          "sortingOrder": 6030,
+          "rotationDegrees": 0
+        },
+        {
+          "name": "AntennaFar",
+          "parent": "Helmet",
+          "sprite": "Characters/Worker_04/AntennaFar.png",
+          "localPositionPixelsUnity": [
+            -36,
+            36
+          ],
+          "sortingOrder": 7000,
+          "rotationDegrees": 0
+        },
+        {
+          "name": "AntennaNear",
+          "parent": "Helmet",
+          "sprite": "Characters/Worker_04/AntennaNear.png",
+          "localPositionPixelsUnity": [
+            18,
+            39
+          ],
+          "sortingOrder": 7010,
+          "rotationDegrees": 0
+        }
+      ],
+      "rearSwaps": [
+        {
+          "joint": "Head",
+          "sprite": "Characters/Worker_04/HeadBack.png"
+        },
+        {
+          "joint": "Helmet",
+          "sprite": "Characters/Worker_04/HelmetBack.png"
+        },
+        {
+          "joint": "Torso",
+          "sprite": "Characters/Worker_04/TorsoBack.png"
+        },
+        {
+          "joint": "Backpack",
+          "sprite": "Characters/Worker_04/BackpackBack.png"
+        },
+        {
+          "joint": "AntennaFar",
+          "sprite": "Characters/Worker_04/AntennaFarBack.png"
+        }
+      ],
+      "idleReference": "Characters/Worker_04/IdleReference.png"
+    },
+    {
+      "id": "Worker_05",
+      "rootPivot": "feet",
+      "nodes": [
+        {
+          "name": "FarUpperArm",
+          "parent": "Torso",
+          "sprite": "Characters/Worker_05/FarUpperArm.png",
+          "localPositionPixelsUnity": [
+            -24,
+            30
+          ],
+          "sortingOrder": 7000,
+          "rotationDegrees": 0
+        },
+        {
+          "name": "FarForearm",
+          "parent": "FarUpperArm",
+          "sprite": "Characters/Worker_05/FarForearm.png",
+          "localPositionPixelsUnity": [
+            -12,
+            -12
+          ],
+          "sortingOrder": 7010,
+          "rotationDegrees": 0
+        },
+        {
+          "name": "FarHand",
+          "parent": "FarForearm",
+          "sprite": "Characters/Worker_05/FarHand.png",
+          "localPositionPixelsUnity": [
+            -3,
+            -12
+          ],
+          "sortingOrder": 7020,
+          "rotationDegrees": 0
+        },
+        {
+          "name": "FarUpperLeg",
+          "parent": "Pelvis",
+          "sprite": "Characters/Worker_05/FarUpperLeg.png",
+          "localPositionPixelsUnity": [
+            -18,
+            0
+          ],
+          "sortingOrder": 1000,
+          "rotationDegrees": 0
+        },
+        {
+          "name": "FarLowerLeg",
+          "parent": "FarUpperLeg",
+          "sprite": "Characters/Worker_05/FarLowerLeg.png",
+          "localPositionPixelsUnity": [
+            0,
+            -9
+          ],
+          "sortingOrder": 1010,
+          "rotationDegrees": 0
+        },
+        {
+          "name": "FarBoot",
+          "parent": "FarLowerLeg",
+          "sprite": "Characters/Worker_05/FarBoot.png",
+          "localPositionPixelsUnity": [
+            0,
+            -9
+          ],
+          "sortingOrder": 1020,
+          "rotationDegrees": 0
+        },
+        {
+          "name": "Backpack",
+          "parent": "Torso",
+          "sprite": "Characters/Worker_05/Backpack.png",
+          "localPositionPixelsUnity": [
+            -33,
+            30
+          ],
+          "sortingOrder": 2000,
+          "rotationDegrees": 0
+        },
+        {
+          "name": "Pelvis",
+          "parent": "Root",
+          "sprite": "Characters/Worker_05/Pelvis.png",
+          "localPositionPixelsUnity": [
+            0,
+            27
+          ],
+          "sortingOrder": 3030,
+          "rotationDegrees": 0
+        },
+        {
+          "name": "Torso",
+          "parent": "Pelvis",
+          "sprite": "Characters/Worker_05/Torso.png",
+          "localPositionPixelsUnity": [
+            0,
+            0
+          ],
+          "sortingOrder": 3040,
+          "rotationDegrees": 0
+        },
+        {
+          "name": "Neck",
+          "parent": "Torso",
+          "sprite": "Characters/Worker_05/Neck.png",
+          "localPositionPixelsUnity": [
+            0,
+            36
+          ],
+          "sortingOrder": 5000,
+          "rotationDegrees": 0
+        },
+        {
+          "name": "Head",
+          "parent": "Neck",
+          "sprite": "Characters/Worker_05/Head.png",
+          "localPositionPixelsUnity": [
+            0,
+            6
+          ],
+          "sortingOrder": 5010,
+          "rotationDegrees": 0
+        },
+        {
+          "name": "Helmet",
+          "parent": "Head",
+          "sprite": "Characters/Worker_05/Helmet.png",
+          "localPositionPixelsUnity": [
+            0,
+            57
+          ],
+          "sortingOrder": 5020,
+          "rotationDegrees": 0
+        },
+        {
+          "name": "NearUpperLeg",
+          "parent": "Pelvis",
+          "sprite": "Characters/Worker_05/NearUpperLeg.png",
+          "localPositionPixelsUnity": [
+            18,
+            0
+          ],
+          "sortingOrder": 3000,
+          "rotationDegrees": 0
+        },
+        {
+          "name": "NearLowerLeg",
+          "parent": "NearUpperLeg",
+          "sprite": "Characters/Worker_05/NearLowerLeg.png",
+          "localPositionPixelsUnity": [
+            0,
+            -9
+          ],
+          "sortingOrder": 3010,
+          "rotationDegrees": 0
+        },
+        {
+          "name": "NearBoot",
+          "parent": "NearLowerLeg",
+          "sprite": "Characters/Worker_05/NearBoot.png",
+          "localPositionPixelsUnity": [
+            0,
+            -9
+          ],
+          "sortingOrder": 3020,
+          "rotationDegrees": 0
+        },
+        {
+          "name": "NearUpperArm",
+          "parent": "Torso",
+          "sprite": "Characters/Worker_05/NearUpperArm.png",
+          "localPositionPixelsUnity": [
+            21,
+            33
+          ],
+          "sortingOrder": 4000,
+          "rotationDegrees": 0
+        },
+        {
+          "name": "NearForearm",
+          "parent": "NearUpperArm",
+          "sprite": "Characters/Worker_05/NearForearm.png",
+          "localPositionPixelsUnity": [
+            12,
+            -12
+          ],
+          "sortingOrder": 6010,
+          "rotationDegrees": 0
+        },
+        {
+          "name": "NearHand",
+          "parent": "NearForearm",
+          "sprite": "Characters/Worker_05/NearHand.png",
+          "localPositionPixelsUnity": [
+            0,
+            -15
+          ],
+          "sortingOrder": 6020,
+          "rotationDegrees": 0
+        },
+        {
+          "name": "Pickaxe",
+          "parent": "NearHand",
+          "sprite": "Characters/Worker_05/Pickaxe.png",
+          "localPositionPixelsUnity": [
+            0,
+            0
+          ],
+          "sortingOrder": 6030,
+          "rotationDegrees": 0
+        },
+        {
+          "name": "AntennaFar",
+          "parent": "Helmet",
+          "sprite": "Characters/Worker_05/AntennaFar.png",
+          "localPositionPixelsUnity": [
+            -36,
+            36
+          ],
+          "sortingOrder": 7000,
+          "rotationDegrees": 0
+        },
+        {
+          "name": "AntennaNear",
+          "parent": "Helmet",
+          "sprite": "Characters/Worker_05/AntennaNear.png",
+          "localPositionPixelsUnity": [
+            18,
+            39
+          ],
+          "sortingOrder": 7010,
+          "rotationDegrees": 0
+        }
+      ],
+      "rearSwaps": [
+        {
+          "joint": "Head",
+          "sprite": "Characters/Worker_05/HeadBack.png"
+        },
+        {
+          "joint": "Helmet",
+          "sprite": "Characters/Worker_05/HelmetBack.png"
+        },
+        {
+          "joint": "Torso",
+          "sprite": "Characters/Worker_05/TorsoBack.png"
+        },
+        {
+          "joint": "Backpack",
+          "sprite": "Characters/Worker_05/BackpackBack.png"
+        },
+        {
+          "joint": "AntennaFar",
+          "sprite": "Characters/Worker_05/AntennaFarBack.png"
+        }
+      ],
+      "idleReference": "Characters/Worker_05/IdleReference.png"
+    },
+    {
+      "id": "Worker_06",
+      "rootPivot": "feet",
+      "nodes": [
+        {
+          "name": "FarUpperArm",
+          "parent": "Torso",
+          "sprite": "Characters/Worker_06/FarUpperArm.png",
+          "localPositionPixelsUnity": [
+            -24,
+            30
+          ],
+          "sortingOrder": 7000,
+          "rotationDegrees": 0
+        },
+        {
+          "name": "FarForearm",
+          "parent": "FarUpperArm",
+          "sprite": "Characters/Worker_06/FarForearm.png",
+          "localPositionPixelsUnity": [
+            -12,
+            -12
+          ],
+          "sortingOrder": 7010,
+          "rotationDegrees": 0
+        },
+        {
+          "name": "FarHand",
+          "parent": "FarForearm",
+          "sprite": "Characters/Worker_06/FarHand.png",
+          "localPositionPixelsUnity": [
+            -3,
+            -12
+          ],
+          "sortingOrder": 7020,
+          "rotationDegrees": 0
+        },
+        {
+          "name": "FarUpperLeg",
+          "parent": "Pelvis",
+          "sprite": "Characters/Worker_06/FarUpperLeg.png",
+          "localPositionPixelsUnity": [
+            -18,
+            0
+          ],
+          "sortingOrder": 1000,
+          "rotationDegrees": 0
+        },
+        {
+          "name": "FarLowerLeg",
+          "parent": "FarUpperLeg",
+          "sprite": "Characters/Worker_06/FarLowerLeg.png",
+          "localPositionPixelsUnity": [
+            0,
+            -9
+          ],
+          "sortingOrder": 1010,
+          "rotationDegrees": 0
+        },
+        {
+          "name": "FarBoot",
+          "parent": "FarLowerLeg",
+          "sprite": "Characters/Worker_06/FarBoot.png",
+          "localPositionPixelsUnity": [
+            0,
+            -9
+          ],
+          "sortingOrder": 1020,
+          "rotationDegrees": 0
+        },
+        {
+          "name": "Backpack",
+          "parent": "Torso",
+          "sprite": "Characters/Worker_06/Backpack.png",
+          "localPositionPixelsUnity": [
+            -33,
+            30
+          ],
+          "sortingOrder": 2000,
+          "rotationDegrees": 0
+        },
+        {
+          "name": "Pelvis",
+          "parent": "Root",
+          "sprite": "Characters/Worker_06/Pelvis.png",
+          "localPositionPixelsUnity": [
+            0,
+            27
+          ],
+          "sortingOrder": 3030,
+          "rotationDegrees": 0
+        },
+        {
+          "name": "Torso",
+          "parent": "Pelvis",
+          "sprite": "Characters/Worker_06/Torso.png",
+          "localPositionPixelsUnity": [
+            0,
+            0
+          ],
+          "sortingOrder": 3040,
+          "rotationDegrees": 0
+        },
+        {
+          "name": "Neck",
+          "parent": "Torso",
+          "sprite": "Characters/Worker_06/Neck.png",
+          "localPositionPixelsUnity": [
+            0,
+            36
+          ],
+          "sortingOrder": 5000,
+          "rotationDegrees": 0
+        },
+        {
+          "name": "Head",
+          "parent": "Neck",
+          "sprite": "Characters/Worker_06/Head.png",
+          "localPositionPixelsUnity": [
+            0,
+            6
+          ],
+          "sortingOrder": 5010,
+          "rotationDegrees": 0
+        },
+        {
+          "name": "Helmet",
+          "parent": "Head",
+          "sprite": "Characters/Worker_06/Helmet.png",
+          "localPositionPixelsUnity": [
+            0,
+            57
+          ],
+          "sortingOrder": 5020,
+          "rotationDegrees": 0
+        },
+        {
+          "name": "NearUpperLeg",
+          "parent": "Pelvis",
+          "sprite": "Characters/Worker_06/NearUpperLeg.png",
+          "localPositionPixelsUnity": [
+            18,
+            0
+          ],
+          "sortingOrder": 3000,
+          "rotationDegrees": 0
+        },
+        {
+          "name": "NearLowerLeg",
+          "parent": "NearUpperLeg",
+          "sprite": "Characters/Worker_06/NearLowerLeg.png",
+          "localPositionPixelsUnity": [
+            0,
+            -9
+          ],
+          "sortingOrder": 3010,
+          "rotationDegrees": 0
+        },
+        {
+          "name": "NearBoot",
+          "parent": "NearLowerLeg",
+          "sprite": "Characters/Worker_06/NearBoot.png",
+          "localPositionPixelsUnity": [
+            0,
+            -9
+          ],
+          "sortingOrder": 3020,
+          "rotationDegrees": 0
+        },
+        {
+          "name": "NearUpperArm",
+          "parent": "Torso",
+          "sprite": "Characters/Worker_06/NearUpperArm.png",
+          "localPositionPixelsUnity": [
+            21,
+            33
+          ],
+          "sortingOrder": 4000,
+          "rotationDegrees": 0
+        },
+        {
+          "name": "NearForearm",
+          "parent": "NearUpperArm",
+          "sprite": "Characters/Worker_06/NearForearm.png",
+          "localPositionPixelsUnity": [
+            12,
+            -12
+          ],
+          "sortingOrder": 6010,
+          "rotationDegrees": 0
+        },
+        {
+          "name": "NearHand",
+          "parent": "NearForearm",
+          "sprite": "Characters/Worker_06/NearHand.png",
+          "localPositionPixelsUnity": [
+            0,
+            -15
+          ],
+          "sortingOrder": 6020,
+          "rotationDegrees": 0
+        },
+        {
+          "name": "Pickaxe",
+          "parent": "NearHand",
+          "sprite": "Characters/Worker_06/Pickaxe.png",
+          "localPositionPixelsUnity": [
+            0,
+            0
+          ],
+          "sortingOrder": 6030,
+          "rotationDegrees": 0
+        },
+        {
+          "name": "AntennaFar",
+          "parent": "Helmet",
+          "sprite": "Characters/Worker_06/AntennaFar.png",
+          "localPositionPixelsUnity": [
+            -36,
+            36
+          ],
+          "sortingOrder": 7000,
+          "rotationDegrees": 0
+        },
+        {
+          "name": "AntennaNear",
+          "parent": "Helmet",
+          "sprite": "Characters/Worker_06/AntennaNear.png",
+          "localPositionPixelsUnity": [
+            18,
+            39
+          ],
+          "sortingOrder": 7010,
+          "rotationDegrees": 0
+        }
+      ],
+      "rearSwaps": [
+        {
+          "joint": "Head",
+          "sprite": "Characters/Worker_06/HeadBack.png"
+        },
+        {
+          "joint": "Helmet",
+          "sprite": "Characters/Worker_06/HelmetBack.png"
+        },
+        {
+          "joint": "Torso",
+          "sprite": "Characters/Worker_06/TorsoBack.png"
+        },
+        {
+          "joint": "Backpack",
+          "sprite": "Characters/Worker_06/BackpackBack.png"
+        },
+        {
+          "joint": "AntennaFar",
+          "sprite": "Characters/Worker_06/AntennaFarBack.png"
+        }
+      ],
+      "idleReference": "Characters/Worker_06/IdleReference.png"
+    }
+  ]
+}

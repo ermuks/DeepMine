@@ -1,0 +1,6 @@
+Galmuri14, Galmuri11 and Galmuri9
+Copyright © 2019–2025 Lee Minseo (quiple@quiple.dev)
+Distributed under the SIL Open Font License 1.1. The full license is included in ofl.md.
+
+The three unmodified TrueType fonts are from the official Galmuri distribution.
+https://github.com/quiple/galmuri/tree/71e1cacf1437a11220307120e63e30bc275312d4/dist

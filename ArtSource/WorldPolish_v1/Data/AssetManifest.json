@@ -1,0 +1,532 @@
+{
+  "schema": "deepmine.world-polish.asset-manifest.v1",
+  "package": "DeepMine_WorldPolish_v1",
+  "guidanceOnly": true,
+  "autoImporterProvided": false,
+  "targetProjectVersionRequested": "6000.5.5f1",
+  "unityExecutionVerified": false,
+  "newAssetCount": 8,
+  "coordinateConventions": {
+    "sourceMeasurements": "Pixels from image top-left; Y down.",
+    "unitySpriteRect": "Pixels from texture bottom-left; Y up.",
+    "unityPivot": "Normalized within the selected rect; (0,0) bottom-left.",
+    "anchorPurpose": "Visual placement only. No simulation/physics change.",
+    "visibleRectThreshold": "Alpha > 8 of 255, measured only, not an alpha cleanup operation."
+  },
+  "importStartingPoint": {
+    "textureType": "Sprite (2D and UI)",
+    "spriteMode": "Single unless existing import architecture requires Multiple",
+    "alphaSource": "Input Texture Alpha",
+    "alphaIsTransparency": true,
+    "sRGB": true,
+    "mipmaps": false,
+    "readWrite": false,
+    "wrapMode": "Clamp",
+    "compressionDuringVisualQA": "None",
+    "filterPolicy": "Start with the existing pixel-art Point settings for facilities; assess background downscaling separately. Verify actual camera scale.",
+    "maxSizePolicy": "Avoid automatic downsampling below source dimensions during QA; 4096 accommodates these masters. Optimize runtime copies after verifying visual scale.",
+    "physicsShapePolicy": "Do not replace existing collider/physics shapes using sprite alpha.",
+    "atlasPolicy": "Use existing atlas/material policy, correct padding, and required alpha handling. ReferenceOnly and previews are excluded from runtime builds."
+  },
+  "referenceOnly": [
+    {
+      "file": "ReferenceOnly/Existing_Player.png",
+      "sha256": "8b0a19961ee328a638057b8d25044aae343a534237a3121a209a2bcfc1430432",
+      "source": "User supplied previous minimal redesign pack",
+      "purpose": "Style and scale reference. Do not replace the current rig or animations with this still image."
+    }
+  ],
+  "assets": [
+    {
+      "id": "hq",
+      "displayNameKo": "지상 주둔지",
+      "file": "Art/Facilities/HQ_SaleCamp.png",
+      "sourceSizePx": {
+        "width": 1774,
+        "height": 887
+      },
+      "sha256": "30d3a5eb055c3f2e2e4c0c0bae9d8653efd9b1795f6a641ef8fcb71b9d774bd7",
+      "sourcePixelsModified": false,
+      "role": "existing sale camp visual",
+      "historicalAssetPathHint": "Props/HQ_SaleCamp.png",
+      "visibleRectAlphaGt8": {
+        "x": 288,
+        "y": 181,
+        "width": 1198,
+        "height": 567
+      },
+      "visibleRectOrigin": "top-left; right and bottom exclusive",
+      "visualAnchorTopLeftPx": {
+        "x": 887,
+        "y": 746
+      },
+      "visualAnchorIsSuggested": true,
+      "fullCanvasPivotNormalizedUnity": {
+        "x": 0.5,
+        "y": 0.1589628
+      },
+      "optionalSpriteRectPaddedUnity": {
+        "x": 284,
+        "y": 135,
+        "width": 1206,
+        "height": 575
+      },
+      "optionalSpriteRectPolicy": "Manual visual review required. This rect is an import suggestion, not a processed PNG or a collider. Full-canvas import is valid.",
+      "pivotForOptionalSpriteRectNormalizedUnity": {
+        "x": 0.5,
+        "y": 0.01043478
+      },
+      "worldSizeMeters": null,
+      "worldSizePolicy": "Read current scene/prefab. Preserve simulation, collision and interaction anchors; fit the visual separately. Do not assume 100 PPU or 1 cm per source pixel.",
+      "isSeamlessTile": false,
+      "transparentBackground": {
+        "hasRealAlphaZero": true,
+        "alphaZeroPixelCount": 1035039,
+        "alphaZeroFraction": 0.657778,
+        "alpha1Through8PixelCount": 9921,
+        "alpha255PixelCount": 885,
+        "cornerAlpha": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "hasAntialiasOrPartialAlpha": true,
+        "allNonObjectPixelsVerifiedZero": false,
+        "note": "RGBA with actual Alpha 0 background. Low-alpha residual pixels exist; this is not a binary alpha mask. RGB color in Alpha 0 pixels is invisible with correct alpha compositing. Check light and dark backgrounds in the target renderer."
+      },
+      "integrationNoteKo": "시각 바닥을 기존 지면에 맞춘다. 문과 하역 창구는 그림이며 자동으로 콜라이더나 통행 구멍을 만들지 않는다."
+    },
+    {
+      "id": "terminal",
+      "displayNameKo": "강화 단말기",
+      "file": "Art/Facilities/UpgradeTerminal.png",
+      "sourceSizePx": {
+        "width": 1430,
+        "height": 1100
+      },
+      "sha256": "88004b57057f89e7dd5cdc3c82624a2011948278374c12ebc39b03cf2a28c1b7",
+      "sourcePixelsModified": false,
+      "role": "existing upgrade terminal visual",
+      "historicalAssetPathHint": "Props/UpgradeTerminal.png",
+      "visibleRectAlphaGt8": {
+        "x": 221,
+        "y": 217,
+        "width": 987,
+        "height": 744
+      },
+      "visibleRectOrigin": "top-left; right and bottom exclusive",
+      "visualAnchorTopLeftPx": {
+        "x": 715,
+        "y": 960
+      },
+      "visualAnchorIsSuggested": true,
+      "fullCanvasPivotNormalizedUnity": {
+        "x": 0.5,
+        "y": 0.12727273
+      },
+      "optionalSpriteRectPaddedUnity": {
+        "x": 217,
+        "y": 135,
+        "width": 995,
+        "height": 752
+      },
+      "optionalSpriteRectPolicy": "Manual visual review required. This rect is an import suggestion, not a processed PNG or a collider. Full-canvas import is valid.",
+      "pivotForOptionalSpriteRectNormalizedUnity": {
+        "x": 0.50050251,
+        "y": 0.00664894
+      },
+      "worldSizeMeters": null,
+      "worldSizePolicy": "Read current scene/prefab. Preserve simulation, collision and interaction anchors; fit the visual separately. Do not assume 100 PPU or 1 cm per source pixel.",
+      "isSeamlessTile": false,
+      "transparentBackground": {
+        "hasRealAlphaZero": true,
+        "alphaZeroPixelCount": 935181,
+        "alphaZeroFraction": 0.594521,
+        "alpha1Through8PixelCount": 13769,
+        "alpha255PixelCount": 1055,
+        "cornerAlpha": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "hasAntialiasOrPartialAlpha": true,
+        "allNonObjectPixelsVerifiedZero": false,
+        "note": "RGBA with actual Alpha 0 background. Low-alpha residual pixels exist; this is not a binary alpha mask. RGB color in Alpha 0 pixels is invisible with correct alpha compositing. Check light and dark backgrounds in the target renderer."
+      },
+      "integrationNoteKo": "받침 하단이 설치 기준선이다. 화면 속 렌치와 버튼은 장식이며 상호작용은 현재 단말기 데이터와 연결한다."
+    },
+    {
+      "id": "outpost",
+      "displayNameKo": "지하 주둔지",
+      "file": "Art/Facilities/UndergroundOutpost.png",
+      "sourceSizePx": {
+        "width": 1536,
+        "height": 1024
+      },
+      "sha256": "aa7e642d3503216eb0144cfd7152eeba0a2615c6d0c4493bc7f9826f0497fa6e",
+      "sourcePixelsModified": false,
+      "role": "existing underground outpost visual",
+      "historicalAssetPathHint": "Props/UndergroundOutpost.png",
+      "visibleRectAlphaGt8": {
+        "x": 364,
+        "y": 195,
+        "width": 808,
+        "height": 645
+      },
+      "visibleRectOrigin": "top-left; right and bottom exclusive",
+      "visualAnchorTopLeftPx": {
+        "x": 768,
+        "y": 839
+      },
+      "visualAnchorIsSuggested": true,
+      "fullCanvasPivotNormalizedUnity": {
+        "x": 0.5,
+        "y": 0.18066406
+      },
+      "optionalSpriteRectPaddedUnity": {
+        "x": 360,
+        "y": 180,
+        "width": 816,
+        "height": 653
+      },
+      "optionalSpriteRectPolicy": "Manual visual review required. This rect is an import suggestion, not a processed PNG or a collider. Full-canvas import is valid.",
+      "pivotForOptionalSpriteRectNormalizedUnity": {
+        "x": 0.5,
+        "y": 0.00765697
+      },
+      "worldSizeMeters": null,
+      "worldSizePolicy": "Read current scene/prefab. Preserve simulation, collision and interaction anchors; fit the visual separately. Do not assume 100 PPU or 1 cm per source pixel.",
+      "isSeamlessTile": false,
+      "transparentBackground": {
+        "hasRealAlphaZero": true,
+        "alphaZeroPixelCount": 1143500,
+        "alphaZeroFraction": 0.727018,
+        "alpha1Through8PixelCount": 5796,
+        "alpha255PixelCount": 0,
+        "cornerAlpha": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "hasAntialiasOrPartialAlpha": true,
+        "allNonObjectPixelsVerifiedZero": false,
+        "note": "RGBA with actual Alpha 0 background. Low-alpha residual pixels exist; this is not a binary alpha mask. RGB color in Alpha 0 pixels is invisible with correct alpha compositing. Check light and dark backgrounds in the target renderer."
+      },
+      "integrationNoteKo": "아치형 시설의 발 하단을 지면에 맞춘다. 중앙 서비스 창은 불투명 건물 내부이며 실제 빈 지형으로 취급하지 않는다.",
+      "optionalLightAnchorTopLeftPx": {
+        "x": 768,
+        "y": 395
+      }
+    },
+    {
+      "id": "lift_open",
+      "displayNameKo": "열린 승강기",
+      "file": "Art/Facilities/LiftPlatform_Open.png",
+      "sourceSizePx": {
+        "width": 2172,
+        "height": 724
+      },
+      "sha256": "7896abdf1ee93f8db0ea52bf46f65d08a25b065b0eafd8b231e12c8f9cf1bbf7",
+      "sourcePixelsModified": false,
+      "role": "open platform behind passengers",
+      "historicalAssetPathHint": "Props/LiftPlatform.png",
+      "visibleRectAlphaGt8": {
+        "x": 145,
+        "y": 404,
+        "width": 1882,
+        "height": 247
+      },
+      "visibleRectOrigin": "top-left; right and bottom exclusive",
+      "visualAnchorTopLeftPx": {
+        "x": 1086,
+        "y": 549
+      },
+      "visualAnchorIsSuggested": true,
+      "fullCanvasPivotNormalizedUnity": {
+        "x": 0.5,
+        "y": 0.24171271
+      },
+      "optionalSpriteRectPaddedUnity": {
+        "x": 141,
+        "y": 69,
+        "width": 1890,
+        "height": 255
+      },
+      "optionalSpriteRectPolicy": "Manual visual review required. This rect is an import suggestion, not a processed PNG or a collider. Full-canvas import is valid.",
+      "pivotForOptionalSpriteRectNormalizedUnity": {
+        "x": 0.5,
+        "y": 0.41568627
+      },
+      "worldSizeMeters": null,
+      "worldSizePolicy": "Read current scene/prefab. Preserve simulation, collision and interaction anchors; fit the visual separately. Do not assume 100 PPU or 1 cm per source pixel.",
+      "isSeamlessTile": false,
+      "transparentBackground": {
+        "hasRealAlphaZero": true,
+        "alphaZeroPixelCount": 1233858,
+        "alphaZeroFraction": 0.784633,
+        "alpha1Through8PixelCount": 12831,
+        "alpha255PixelCount": 2913,
+        "cornerAlpha": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "hasAntialiasOrPartialAlpha": true,
+        "allNonObjectPixelsVerifiedZero": false,
+        "note": "RGBA with actual Alpha 0 background. Low-alpha residual pixels exist; this is not a binary alpha mask. RGB color in Alpha 0 pixels is invisible with correct alpha compositing. Check light and dark backgrounds in the target renderer."
+      },
+      "integrationNoteKo": "기준점은 PNG 아래 끝이 아니라 데크 상단 y=549다. 낮은 후면 난간과 데크를 인부 뒤에 그린다. 수평 이동에도 회전하지 않는다. 신규 전면 레이어는 없다.",
+      "passengerFootBaselineTopLeftY": 549,
+      "sortingPolicy": "behind passengers; keep platform upright on both axes; retain existing rail/stop/collider logic"
+    },
+    {
+      "id": "lamp",
+      "displayNameKo": "작업등",
+      "file": "Art/Facilities/WorkLamp.png",
+      "sourceSizePx": {
+        "width": 887,
+        "height": 1774
+      },
+      "sha256": "b8fd8197021e4dc9b5270d55781af7de0559a5fa165ffa76d188b60b41faf94c",
+      "sourcePixelsModified": false,
+      "role": "existing work lamp visual",
+      "historicalAssetPathHint": "Props/WorkLamp.png",
+      "visibleRectAlphaGt8": {
+        "x": 166,
+        "y": 299,
+        "width": 552,
+        "height": 1203
+      },
+      "visibleRectOrigin": "top-left; right and bottom exclusive",
+      "visualAnchorTopLeftPx": {
+        "x": 298,
+        "y": 1501
+      },
+      "visualAnchorIsSuggested": true,
+      "fullCanvasPivotNormalizedUnity": {
+        "x": 0.33596392,
+        "y": 0.15388952
+      },
+      "optionalSpriteRectPaddedUnity": {
+        "x": 162,
+        "y": 268,
+        "width": 560,
+        "height": 1211
+      },
+      "optionalSpriteRectPolicy": "Manual visual review required. This rect is an import suggestion, not a processed PNG or a collider. Full-canvas import is valid.",
+      "pivotForOptionalSpriteRectNormalizedUnity": {
+        "x": 0.24285714,
+        "y": 0.00412882
+      },
+      "worldSizeMeters": null,
+      "worldSizePolicy": "Read current scene/prefab. Preserve simulation, collision and interaction anchors; fit the visual separately. Do not assume 100 PPU or 1 cm per source pixel.",
+      "isSeamlessTile": false,
+      "transparentBackground": {
+        "hasRealAlphaZero": true,
+        "alphaZeroPixelCount": 1288044,
+        "alphaZeroFraction": 0.818566,
+        "alpha1Through8PixelCount": 7503,
+        "alpha255PixelCount": 1682,
+        "cornerAlpha": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "hasAntialiasOrPartialAlpha": true,
+        "allNonObjectPixelsVerifiedZero": false,
+        "note": "RGBA with actual Alpha 0 background. Low-alpha residual pixels exist; this is not a binary alpha mask. RGB color in Alpha 0 pixels is invisible with correct alpha compositing. Check light and dark backgrounds in the target renderer."
+      },
+      "integrationNoteKo": "받침 중심 x=298이 설치 축이다. 본체 이미지의 중심을 사용하면 기둥이 옆으로 밀린다. 광원 위치는 별도 앵커를 참고한다.",
+      "optionalLightAnchorTopLeftPx": {
+        "x": 512,
+        "y": 777
+      },
+      "optionalLightAnchorPolicy": "Illustrative bulb center only; reuse the existing lamp lighting path and budget, not one new shadow light per sprite."
+    },
+    {
+      "id": "mountains",
+      "displayNameKo": "먼 산",
+      "file": "Art/Backgrounds/Mountains_Far.png",
+      "sourceSizePx": {
+        "width": 2172,
+        "height": 724
+      },
+      "sha256": "38aa73dad1691daf051d888e41dc6a9e0b0b015933d9e959cb4fa33b55d8178b",
+      "sourcePixelsModified": false,
+      "role": "far surface background band",
+      "historicalAssetPathHint": null,
+      "visibleRectAlphaGt8": {
+        "x": 18,
+        "y": 520,
+        "width": 2136,
+        "height": 174
+      },
+      "visibleRectOrigin": "top-left; right and bottom exclusive",
+      "visualAnchorTopLeftPx": {
+        "x": 1086,
+        "y": 694
+      },
+      "visualAnchorIsSuggested": true,
+      "fullCanvasPivotNormalizedUnity": {
+        "x": 0.5,
+        "y": 0.04143646
+      },
+      "optionalSpriteRectPaddedUnity": {
+        "x": 14,
+        "y": 26,
+        "width": 2144,
+        "height": 182
+      },
+      "optionalSpriteRectPolicy": "Manual visual review required. This rect is an import suggestion, not a processed PNG or a collider. Full-canvas import is valid.",
+      "pivotForOptionalSpriteRectNormalizedUnity": {
+        "x": 0.5,
+        "y": 0.02197802
+      },
+      "worldSizeMeters": null,
+      "worldSizePolicy": "Read current scene/prefab. Preserve simulation, collision and interaction anchors; fit the visual separately. Do not assume 100 PPU or 1 cm per source pixel.",
+      "isSeamlessTile": false,
+      "transparentBackground": {
+        "hasRealAlphaZero": true,
+        "alphaZeroPixelCount": 1328651,
+        "alphaZeroFraction": 0.844914,
+        "alpha1Through8PixelCount": 8585,
+        "alpha255PixelCount": 1995,
+        "cornerAlpha": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "hasAntialiasOrPartialAlpha": true,
+        "allNonObjectPixelsVerifiedZero": false,
+        "note": "RGBA with actual Alpha 0 background. Low-alpha residual pixels exist; this is not a binary alpha mask. RGB color in Alpha 0 pixels is invisible with correct alpha compositing. Check light and dark backgrounds in the target renderer."
+      },
+      "integrationNoteKo": "원본 전체가 한 개 배경 밴드다. 독립된 여러 산 레이어나 무한 반복 타일이 아니다."
+    },
+    {
+      "id": "forest",
+      "displayNameKo": "중거리 숲",
+      "file": "Art/Backgrounds/Forest_Mid.png",
+      "sourceSizePx": {
+        "width": 2172,
+        "height": 724
+      },
+      "sha256": "fbada2b90c0d2f3fcc04aa19c430f07db373e00bc263a2914f3eb74e8bf50107",
+      "sourcePixelsModified": false,
+      "role": "mid-distance surface background band",
+      "historicalAssetPathHint": null,
+      "visibleRectAlphaGt8": {
+        "x": 22,
+        "y": 490,
+        "width": 2128,
+        "height": 204
+      },
+      "visibleRectOrigin": "top-left; right and bottom exclusive",
+      "visualAnchorTopLeftPx": {
+        "x": 1086,
+        "y": 694
+      },
+      "visualAnchorIsSuggested": true,
+      "fullCanvasPivotNormalizedUnity": {
+        "x": 0.5,
+        "y": 0.04143646
+      },
+      "optionalSpriteRectPaddedUnity": {
+        "x": 18,
+        "y": 26,
+        "width": 2136,
+        "height": 212
+      },
+      "optionalSpriteRectPolicy": "Manual visual review required. This rect is an import suggestion, not a processed PNG or a collider. Full-canvas import is valid.",
+      "pivotForOptionalSpriteRectNormalizedUnity": {
+        "x": 0.5,
+        "y": 0.01886792
+      },
+      "worldSizeMeters": null,
+      "worldSizePolicy": "Read current scene/prefab. Preserve simulation, collision and interaction anchors; fit the visual separately. Do not assume 100 PPU or 1 cm per source pixel.",
+      "isSeamlessTile": false,
+      "transparentBackground": {
+        "hasRealAlphaZero": true,
+        "alphaZeroPixelCount": 1387075,
+        "alphaZeroFraction": 0.882067,
+        "alpha1Through8PixelCount": 16872,
+        "alpha255PixelCount": 2177,
+        "cornerAlpha": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "hasAntialiasOrPartialAlpha": true,
+        "allNonObjectPixelsVerifiedZero": false,
+        "note": "RGBA with actual Alpha 0 background. Low-alpha residual pixels exist; this is not a binary alpha mask. RGB color in Alpha 0 pixels is invisible with correct alpha compositing. Check light and dark backgrounds in the target renderer."
+      },
+      "integrationNoteKo": "낮은 대비로 산 앞, 실제 게임 지형 뒤에 배치한다. 양 끝을 단순 Repeat로 이어 붙이지 않는다."
+    },
+    {
+      "id": "cloud",
+      "displayNameKo": "구름",
+      "file": "Art/Backgrounds/Cloud_Soft.png",
+      "sourceSizePx": {
+        "width": 2172,
+        "height": 724
+      },
+      "sha256": "78bddcb21ac932537acaf587cc98612dbdcb453f8cb416d922494d017d83f1fa",
+      "sourcePixelsModified": false,
+      "role": "single surface cloud",
+      "historicalAssetPathHint": null,
+      "visibleRectAlphaGt8": {
+        "x": 810,
+        "y": 298,
+        "width": 552,
+        "height": 129
+      },
+      "visibleRectOrigin": "top-left; right and bottom exclusive",
+      "visualAnchorTopLeftPx": {
+        "x": 1086,
+        "y": 362.5
+      },
+      "visualAnchorIsSuggested": true,
+      "fullCanvasPivotNormalizedUnity": {
+        "x": 0.5,
+        "y": 0.49930939
+      },
+      "optionalSpriteRectPaddedUnity": {
+        "x": 806,
+        "y": 293,
+        "width": 560,
+        "height": 137
+      },
+      "optionalSpriteRectPolicy": "Manual visual review required. This rect is an import suggestion, not a processed PNG or a collider. Full-canvas import is valid.",
+      "pivotForOptionalSpriteRectNormalizedUnity": {
+        "x": 0.5,
+        "y": 0.5
+      },
+      "worldSizeMeters": null,
+      "worldSizePolicy": "Read current scene/prefab. Preserve simulation, collision and interaction anchors; fit the visual separately. Do not assume 100 PPU or 1 cm per source pixel.",
+      "isSeamlessTile": false,
+      "transparentBackground": {
+        "hasRealAlphaZero": true,
+        "alphaZeroPixelCount": 1522116,
+        "alphaZeroFraction": 0.967942,
+        "alpha1Through8PixelCount": 2214,
+        "alpha255PixelCount": 883,
+        "cornerAlpha": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "hasAntialiasOrPartialAlpha": true,
+        "allNonObjectPixelsVerifiedZero": false,
+        "note": "RGBA with actual Alpha 0 background. Low-alpha residual pixels exist; this is not a binary alpha mask. RGB color in Alpha 0 pixels is invisible with correct alpha compositing. Check light and dark backgrounds in the target renderer."
+      },
+      "integrationNoteKo": "중앙의 작은 구름 한 개다. 본체 폭으로 크기를 계산하고 개수와 대비를 낮게 유지한다."
+    }
+  ]
+}

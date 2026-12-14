@@ -1,0 +1,1651 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: e5c10a1100169174c8a18992136dcf52, type: 3}
+  m_Name: DeepMineCatalog
+  m_EditorClassIdentifier: DeepMine.Runtime::DeepMine.DeepMineCatalog
+  balance: {fileID: 4900000, guid: a4a6ba5bc0de6cc4890b66490e063c9b, type: 3}
+  materials: {fileID: 4900000, guid: 668ec7dffa1f4814694b8cfbf72b1f1b, type: 3}
+  tools: {fileID: 4900000, guid: 8a0b0094165463e4ea3fdfdfe8ebdd86, type: 3}
+  upgrades: {fileID: 4900000, guid: 0049fac51eba46545b866b9c773276fd, type: 3}
+  worldGen: {fileID: 4900000, guid: cf561be038fc3d342b16f9793a7f9ae4, type: 3}
+  recruitment: {fileID: 4900000, guid: 0bd766f0b0abc034b9e676644ca2b3ad, type: 3}
+  progression: {fileID: 4900000, guid: 4d606bec1407499cbff5ac34d6250674, type: 3}
+  resumeText: {fileID: 4900000, guid: b8b19e58e2cb9c746948d969eb3e9776, type: 3}
+  dialogue: {fileID: 4900000, guid: 13aee2c1df5afae49b79a2ef24c6f03e, type: 3}
+  localization: {fileID: 4900000, guid: 0213b7cfd8c5e014f93aa2f0ee9215f1, type: 3}
+  assetCatalog: {fileID: 4900000, guid: e8369fc7d5a97424084a5ff406143115, type: 3}
+  characterRig: {fileID: 4900000, guid: b8403d8137f035240a57b0958c1bcaf5, type: 3}
+  sprites:
+  - path: Backdrops/Forest_Mid.png
+    sprite: {fileID: 21300000, guid: 3ad2da3db28cfea4eacf49102055df04, type: 3}
+  - path: Backdrops/Mountains_Far.png
+    sprite: {fileID: 21300000, guid: 5d4d509c48f343a4ab8a9a8682e79df0, type: 3}
+  - path: Characters/Player/AntennaFar.png
+    sprite: {fileID: 21300000, guid: ab22e671ad273614f93b5c080c5429a0, type: 3}
+  - path: Characters/Player/AntennaFarBack.png
+    sprite: {fileID: 21300000, guid: ae91d9acf64fdac4c8b616674589dfd8, type: 3}
+  - path: Characters/Player/AntennaNear.png
+    sprite: {fileID: 21300000, guid: 35d901bddd8d51848ada0dd2d80c1c14, type: 3}
+  - path: Characters/Player/Backpack.png
+    sprite: {fileID: 21300000, guid: 260a0b10ebc6b7743ab6b15e6534d117, type: 3}
+  - path: Characters/Player/BackpackBack.png
+    sprite: {fileID: 21300000, guid: 4b71ee6655254be4eab9f14285d6e45a, type: 3}
+  - path: Characters/Player/FarBoot.png
+    sprite: {fileID: 21300000, guid: 67e7587b0f423904db18e4dd44d675d3, type: 3}
+  - path: Characters/Player/FarForearm.png
+    sprite: {fileID: 21300000, guid: 1eb8257c419c7ea4f9efe7656d84e62b, type: 3}
+  - path: Characters/Player/FarHand.png
+    sprite: {fileID: 21300000, guid: 30cf4fc52fa9a4449be1dfab3cde5dd1, type: 3}
+  - path: Characters/Player/FarLowerLeg.png
+    sprite: {fileID: 21300000, guid: 613397265f5aabc49b99b6ce2a4cac36, type: 3}
+  - path: Characters/Player/FarUpperArm.png
+    sprite: {fileID: 21300000, guid: 1589640d680acb841a8bc3f82b105212, type: 3}
+  - path: Characters/Player/FarUpperLeg.png
+    sprite: {fileID: 21300000, guid: cf6e315d30bb65b43bd1aa533c256057, type: 3}
+  - path: Characters/Player/Head.png
+    sprite: {fileID: 21300000, guid: f2cbb1001582ced47a8078ef95aba6bf, type: 3}
+  - path: Characters/Player/HeadBack.png
+    sprite: {fileID: 21300000, guid: b7736c61d9339d54dbeb1059ac6b5b4a, type: 3}
+  - path: Characters/Player/Helmet.png
+    sprite: {fileID: 21300000, guid: 85b72f34275eff640a0c6d1e213d1112, type: 3}
+  - path: Characters/Player/HelmetBack.png
+    sprite: {fileID: 21300000, guid: 6594f1ccd65e9994eaad5b333f7c4166, type: 3}
+  - path: Characters/Player/IdleReference.png
+    sprite: {fileID: 21300000, guid: b0ff5327a82a988458c8c4f060c3c19b, type: 3}
+  - path: Characters/Player/NearBoot.png
+    sprite: {fileID: 21300000, guid: dd0488899817ecc44b8eb0376cca14ad, type: 3}
+  - path: Characters/Player/NearForearm.png
+    sprite: {fileID: 21300000, guid: d72deaf191ff656458a3bb6dc070ab3c, type: 3}
+  - path: Characters/Player/NearHand.png
+    sprite: {fileID: 21300000, guid: 00f52b25ef77a744ca045046ba764824, type: 3}
+  - path: Characters/Player/NearLowerLeg.png
+    sprite: {fileID: 21300000, guid: 633c8b22d019b18468b43f00f33b7f39, type: 3}
+  - path: Characters/Player/NearUpperArm.png
+    sprite: {fileID: 21300000, guid: 856d46b7e3db9214ca16a6c0c518198a, type: 3}
+  - path: Characters/Player/NearUpperLeg.png
+    sprite: {fileID: 21300000, guid: 565abee71a551a7489b1d8fde37dddfd, type: 3}
+  - path: Characters/Player/Neck.png
+    sprite: {fileID: 21300000, guid: 8dcccbbf225bbed41b36f2ddc0f5bde1, type: 3}
+  - path: Characters/Player/Pelvis.png
+    sprite: {fileID: 21300000, guid: 783a37ea3bde02546aa77798d3a5e0c5, type: 3}
+  - path: Characters/Player/Pickaxe.png
+    sprite: {fileID: 21300000, guid: 859fa1418508d57429ce3fecd64bd434, type: 3}
+  - path: Characters/Player/Torso.png
+    sprite: {fileID: 21300000, guid: 6c38a11c24e95c3448a73930ef20e0a9, type: 3}
+  - path: Characters/Player/TorsoBack.png
+    sprite: {fileID: 21300000, guid: 5e68eade25349f44fb7eab33c3c289d0, type: 3}
+  - path: Characters/Worker_01/AntennaFar.png
+    sprite: {fileID: 21300000, guid: 34b9397440046b44b9ca47895093057d, type: 3}
+  - path: Characters/Worker_01/AntennaFarBack.png
+    sprite: {fileID: 21300000, guid: 08701615e5ee5cd4f9f53a8398aab1ea, type: 3}
+  - path: Characters/Worker_01/AntennaNear.png
+    sprite: {fileID: 21300000, guid: a7f68ff74eb4084418c31d3581469591, type: 3}
+  - path: Characters/Worker_01/Backpack.png
+    sprite: {fileID: 21300000, guid: 9a4132e472d4d0d4dab475fdbacf9683, type: 3}
+  - path: Characters/Worker_01/BackpackBack.png
+    sprite: {fileID: 21300000, guid: 24400654dd8a95746b1e40d7bf872ebd, type: 3}
+  - path: Characters/Worker_01/FarBoot.png
+    sprite: {fileID: 21300000, guid: 168f6225024d55e4284f964c9c2bdf84, type: 3}
+  - path: Characters/Worker_01/FarForearm.png
+    sprite: {fileID: 21300000, guid: 35646a7a090c5b849ab1e78c5d016ff3, type: 3}
+  - path: Characters/Worker_01/FarHand.png
+    sprite: {fileID: 21300000, guid: c1ca0f3d9646dd84b8b3a2a9a326b4aa, type: 3}
+  - path: Characters/Worker_01/FarLowerLeg.png
+    sprite: {fileID: 21300000, guid: c33ba56be280a3e4da7d732d5d91c747, type: 3}
+  - path: Characters/Worker_01/FarUpperArm.png
+    sprite: {fileID: 21300000, guid: c849dec0318227e499782e9bb052351d, type: 3}
+  - path: Characters/Worker_01/FarUpperLeg.png
+    sprite: {fileID: 21300000, guid: b6255a8044fcca642b198c97d77ac844, type: 3}
+  - path: Characters/Worker_01/Head.png
+    sprite: {fileID: 21300000, guid: d9e61182169f91643bc16f04641367de, type: 3}
+  - path: Characters/Worker_01/HeadBack.png
+    sprite: {fileID: 21300000, guid: 4e27b530e349b734a989d4972f8896f7, type: 3}
+  - path: Characters/Worker_01/Helmet.png
+    sprite: {fileID: 21300000, guid: 5ce449d5f134aaa4ea7adffdcdad2962, type: 3}
+  - path: Characters/Worker_01/HelmetBack.png
+    sprite: {fileID: 21300000, guid: 56b49d32bd6d93a4da0db2d23d95f28b, type: 3}
+  - path: Characters/Worker_01/IdleReference.png
+    sprite: {fileID: 21300000, guid: 83bb9c32078d7d14c9c015d552b834d2, type: 3}
+  - path: Characters/Worker_01/NearBoot.png
+    sprite: {fileID: 21300000, guid: 3a55f74346c6caa4aaced47ef6a1fa18, type: 3}
+  - path: Characters/Worker_01/NearForearm.png
+    sprite: {fileID: 21300000, guid: be2efd1cacccd6649b05fa853cf343ab, type: 3}
+  - path: Characters/Worker_01/NearHand.png
+    sprite: {fileID: 21300000, guid: 3f921535fb1adea4f91cd9a372bfcda6, type: 3}
+  - path: Characters/Worker_01/NearLowerLeg.png
+    sprite: {fileID: 21300000, guid: a12b38a3430399c459a386da9c48926c, type: 3}
+  - path: Characters/Worker_01/NearUpperArm.png
+    sprite: {fileID: 21300000, guid: a35f6950ac2e8c14f8fce41bd852febd, type: 3}
+  - path: Characters/Worker_01/NearUpperLeg.png
+    sprite: {fileID: 21300000, guid: bc9c0959676275c4483ad4d070584656, type: 3}
+  - path: Characters/Worker_01/Neck.png
+    sprite: {fileID: 21300000, guid: d836d283aed0e334ea896e96e2a9fa71, type: 3}
+  - path: Characters/Worker_01/Pelvis.png
+    sprite: {fileID: 21300000, guid: 24cfa248edd391d46a0192c77f61db2d, type: 3}
+  - path: Characters/Worker_01/Pickaxe.png
+    sprite: {fileID: 21300000, guid: c69f24c4663474744b4e3e99d57c62f4, type: 3}
+  - path: Characters/Worker_01/Torso.png
+    sprite: {fileID: 21300000, guid: b55503d72f5789f40902b1eab17d6515, type: 3}
+  - path: Characters/Worker_01/TorsoBack.png
+    sprite: {fileID: 21300000, guid: 89b151e0e3eaaf3409f05e2d40cd9eba, type: 3}
+  - path: Characters/Worker_02/AntennaFar.png
+    sprite: {fileID: 21300000, guid: 0bd4f79e36d58bc4c8e7478273e551e5, type: 3}
+  - path: Characters/Worker_02/AntennaFarBack.png
+    sprite: {fileID: 21300000, guid: 331b9c1945295314392b136409492c35, type: 3}
+  - path: Characters/Worker_02/AntennaNear.png
+    sprite: {fileID: 21300000, guid: 795ef17a487832e49ab833831a9b59cb, type: 3}
+  - path: Characters/Worker_02/Backpack.png
+    sprite: {fileID: 21300000, guid: 922a6ca6d8206be43ac1f7e320b4794b, type: 3}
+  - path: Characters/Worker_02/BackpackBack.png
+    sprite: {fileID: 21300000, guid: c240891806d386043a19880955b48b56, type: 3}
+  - path: Characters/Worker_02/FarBoot.png
+    sprite: {fileID: 21300000, guid: 5d997dd67b316754c97525da43c10ad6, type: 3}
+  - path: Characters/Worker_02/FarForearm.png
+    sprite: {fileID: 21300000, guid: 3356e3a797ac627419a98066df9f260c, type: 3}
+  - path: Characters/Worker_02/FarHand.png
+    sprite: {fileID: 21300000, guid: 214daa75a35e55740b3fb64b893ae03e, type: 3}
+  - path: Characters/Worker_02/FarLowerLeg.png
+    sprite: {fileID: 21300000, guid: 132c80d56813d9d4584bd36344ee5a12, type: 3}
+  - path: Characters/Worker_02/FarUpperArm.png
+    sprite: {fileID: 21300000, guid: 582aa775cb544cd4ba04244b6013dd55, type: 3}
+  - path: Characters/Worker_02/FarUpperLeg.png
+    sprite: {fileID: 21300000, guid: ae76f2515dc408249890838740efd4b8, type: 3}
+  - path: Characters/Worker_02/Head.png
+    sprite: {fileID: 21300000, guid: 048bd2bda1b4f514f99e37a4f0f19534, type: 3}
+  - path: Characters/Worker_02/HeadBack.png
+    sprite: {fileID: 21300000, guid: dfd5b35ccd400a149a7c07f4908f6830, type: 3}
+  - path: Characters/Worker_02/Helmet.png
+    sprite: {fileID: 21300000, guid: d46e03073a99dad40a0c97f5c6ec3d1d, type: 3}
+  - path: Characters/Worker_02/HelmetBack.png
+    sprite: {fileID: 21300000, guid: 4b0e42307199bf64aa7c1618e803c626, type: 3}
+  - path: Characters/Worker_02/IdleReference.png
+    sprite: {fileID: 21300000, guid: 756b5162217ad374bbfd9e9ef052b62d, type: 3}
+  - path: Characters/Worker_02/NearBoot.png
+    sprite: {fileID: 21300000, guid: ca3955ced66396c4092840f58e46db8f, type: 3}
+  - path: Characters/Worker_02/NearForearm.png
+    sprite: {fileID: 21300000, guid: 15f6f727ddd73c1428022dd378bbb4b0, type: 3}
+  - path: Characters/Worker_02/NearHand.png
+    sprite: {fileID: 21300000, guid: 4aa8e32b4c4918a47b2ca6bf2413a31d, type: 3}
+  - path: Characters/Worker_02/NearLowerLeg.png
+    sprite: {fileID: 21300000, guid: 20ef3de0660eea54f91b385a894c559b, type: 3}
+  - path: Characters/Worker_02/NearUpperArm.png
+    sprite: {fileID: 21300000, guid: b087d0d4132ccef468f997b2692f6a3b, type: 3}
+  - path: Characters/Worker_02/NearUpperLeg.png
+    sprite: {fileID: 21300000, guid: 281e97b3ceb04304db09eb7149826719, type: 3}
+  - path: Characters/Worker_02/Neck.png
+    sprite: {fileID: 21300000, guid: 61bc9c98b2e2dd147aa44984dcc5e982, type: 3}
+  - path: Characters/Worker_02/Pelvis.png
+    sprite: {fileID: 21300000, guid: 126ef4cc7e6119c45814622d79b42275, type: 3}
+  - path: Characters/Worker_02/Pickaxe.png
+    sprite: {fileID: 21300000, guid: 6fba89d34e5f1e84cb2ca5e8aaca868a, type: 3}
+  - path: Characters/Worker_02/Torso.png
+    sprite: {fileID: 21300000, guid: 357a046acdca8ac4ab2b45bceaabd0fe, type: 3}
+  - path: Characters/Worker_02/TorsoBack.png
+    sprite: {fileID: 21300000, guid: 78dfe56ceea0f2d4d956ed99d2de9a4f, type: 3}
+  - path: Characters/Worker_03/AntennaFar.png
+    sprite: {fileID: 21300000, guid: cdea226b1ef3efd46a93a06338c6c571, type: 3}
+  - path: Characters/Worker_03/AntennaFarBack.png
+    sprite: {fileID: 21300000, guid: 4d6c665c709f2e2468e3fbc06612664a, type: 3}
+  - path: Characters/Worker_03/AntennaNear.png
+    sprite: {fileID: 21300000, guid: 81e5e629b32acee49a8c9bbac89f9ed8, type: 3}
+  - path: Characters/Worker_03/Backpack.png
+    sprite: {fileID: 21300000, guid: 5c407583cc0f6f64d8ce764eed6a89f2, type: 3}
+  - path: Characters/Worker_03/BackpackBack.png
+    sprite: {fileID: 21300000, guid: 1b282d56c08fd70499ff303760ca4f17, type: 3}
+  - path: Characters/Worker_03/FarBoot.png
+    sprite: {fileID: 21300000, guid: e73475af95da9134b81d421d5841526a, type: 3}
+  - path: Characters/Worker_03/FarForearm.png
+    sprite: {fileID: 21300000, guid: 59f6a2144f4d9f641add35daf4cee8c6, type: 3}
+  - path: Characters/Worker_03/FarHand.png
+    sprite: {fileID: 21300000, guid: fa56ac60fd2ad7b49983c1f18ceb18df, type: 3}
+  - path: Characters/Worker_03/FarLowerLeg.png
+    sprite: {fileID: 21300000, guid: c594509a09469c2488f691dabe4c03fa, type: 3}
+  - path: Characters/Worker_03/FarUpperArm.png
+    sprite: {fileID: 21300000, guid: 6783e64117e797941b408846e7f41712, type: 3}
+  - path: Characters/Worker_03/FarUpperLeg.png
+    sprite: {fileID: 21300000, guid: 5db76959d9a1a6c4bb71e542537c4014, type: 3}
+  - path: Characters/Worker_03/Head.png
+    sprite: {fileID: 21300000, guid: 029ed7c1faa5c4245a4073efa94cbc0a, type: 3}
+  - path: Characters/Worker_03/HeadBack.png
+    sprite: {fileID: 21300000, guid: 072840f1140aefe428b401ef83b1c07b, type: 3}
+  - path: Characters/Worker_03/Helmet.png
+    sprite: {fileID: 21300000, guid: 071ddfe817eecaf4ca95fd002468c97f, type: 3}
+  - path: Characters/Worker_03/HelmetBack.png
+    sprite: {fileID: 21300000, guid: 4235db0aacff1fa4882fc934c94f823a, type: 3}
+  - path: Characters/Worker_03/IdleReference.png
+    sprite: {fileID: 21300000, guid: 5a25819b88cdc80428c6254d7d6c5857, type: 3}
+  - path: Characters/Worker_03/NearBoot.png
+    sprite: {fileID: 21300000, guid: 81823eebb1f4d6145a9c358c5c8ba663, type: 3}
+  - path: Characters/Worker_03/NearForearm.png
+    sprite: {fileID: 21300000, guid: 1fe5930ea0faa3743bc977b9255bb5d9, type: 3}
+  - path: Characters/Worker_03/NearHand.png
+    sprite: {fileID: 21300000, guid: aabbe98d740a4314a87eb4bb3f6591c4, type: 3}
+  - path: Characters/Worker_03/NearLowerLeg.png
+    sprite: {fileID: 21300000, guid: 2dcbc6bfe4c14d242b57e887681516bf, type: 3}
+  - path: Characters/Worker_03/NearUpperArm.png
+    sprite: {fileID: 21300000, guid: 01bf394e88bfd1744b6e5c52ff3ca1e9, type: 3}
+  - path: Characters/Worker_03/NearUpperLeg.png
+    sprite: {fileID: 21300000, guid: e86568bc29c562f4eaeaedd8318b3b80, type: 3}
+  - path: Characters/Worker_03/Neck.png
+    sprite: {fileID: 21300000, guid: f4ff47c578ebe3d4ca727cd20caa65e5, type: 3}
+  - path: Characters/Worker_03/Pelvis.png
+    sprite: {fileID: 21300000, guid: 98deb7b004c7b9f4aae6b9f81516aab7, type: 3}
+  - path: Characters/Worker_03/Pickaxe.png
+    sprite: {fileID: 21300000, guid: 116684e1c135c814e9c32c1cd34e9d0b, type: 3}
+  - path: Characters/Worker_03/Torso.png
+    sprite: {fileID: 21300000, guid: 9d224f3a038630043bd0898d0c41949b, type: 3}
+  - path: Characters/Worker_03/TorsoBack.png
+    sprite: {fileID: 21300000, guid: ca31fe13ab88b2f408a38ade13a8e1b2, type: 3}
+  - path: Characters/Worker_04/AntennaFar.png
+    sprite: {fileID: 21300000, guid: 3d6a5c2695398bb4d9846fe9d5622c9a, type: 3}
+  - path: Characters/Worker_04/AntennaFarBack.png
+    sprite: {fileID: 21300000, guid: 38ee5d8839e38d04fbf02bfcefbb6e19, type: 3}
+  - path: Characters/Worker_04/AntennaNear.png
+    sprite: {fileID: 21300000, guid: b13ee2d4f3c48dd44ac6b05e8b29e640, type: 3}
+  - path: Characters/Worker_04/Backpack.png
+    sprite: {fileID: 21300000, guid: f9a5797168cc9eb40abad1c7bcb14b99, type: 3}
+  - path: Characters/Worker_04/BackpackBack.png
+    sprite: {fileID: 21300000, guid: e5af3f4558f41504b92b3c64bf8758ee, type: 3}
+  - path: Characters/Worker_04/FarBoot.png
+    sprite: {fileID: 21300000, guid: a0d46ea0603460d4baed3fe9c942b6cd, type: 3}
+  - path: Characters/Worker_04/FarForearm.png
+    sprite: {fileID: 21300000, guid: 62176a0cecae5884b94cf5fd3621e2d4, type: 3}
+  - path: Characters/Worker_04/FarHand.png
+    sprite: {fileID: 21300000, guid: 8cc1c82a38027d04fb3457f2c7446228, type: 3}
+  - path: Characters/Worker_04/FarLowerLeg.png
+    sprite: {fileID: 21300000, guid: c583b87ef67c1f641b9a78d4f6d15f51, type: 3}
+  - path: Characters/Worker_04/FarUpperArm.png
+    sprite: {fileID: 21300000, guid: 3783818a119b83848bffd658676fa576, type: 3}
+  - path: Characters/Worker_04/FarUpperLeg.png
+    sprite: {fileID: 21300000, guid: a016fde55a16f2c43950deaae3fdfe18, type: 3}
+  - path: Characters/Worker_04/Head.png
+    sprite: {fileID: 21300000, guid: 6038fd7c63d2b85469377acff21ce05b, type: 3}
+  - path: Characters/Worker_04/HeadBack.png
+    sprite: {fileID: 21300000, guid: 6c5d5d8a68a47324ea96b3152142d275, type: 3}
+  - path: Characters/Worker_04/Helmet.png
+    sprite: {fileID: 21300000, guid: dc538f94b985b8d4b9c8101fa271b150, type: 3}
+  - path: Characters/Worker_04/HelmetBack.png
+    sprite: {fileID: 21300000, guid: c9da5ce27b700c847b91f667fd9a0c62, type: 3}
+  - path: Characters/Worker_04/IdleReference.png
+    sprite: {fileID: 21300000, guid: d6a8b4dbef0605e4baf3644cdfae9257, type: 3}
+  - path: Characters/Worker_04/NearBoot.png
+    sprite: {fileID: 21300000, guid: 23af4dc69bcdfea4480446bb143d111d, type: 3}
+  - path: Characters/Worker_04/NearForearm.png
+    sprite: {fileID: 21300000, guid: a89b29bbace1d3049affc0cda619ce8c, type: 3}
+  - path: Characters/Worker_04/NearHand.png
+    sprite: {fileID: 21300000, guid: 40d84315681fac843abbd00ec8080461, type: 3}
+  - path: Characters/Worker_04/NearLowerLeg.png
+    sprite: {fileID: 21300000, guid: dbafb8c7924e6c845ba26f119eaa51ca, type: 3}
+  - path: Characters/Worker_04/NearUpperArm.png
+    sprite: {fileID: 21300000, guid: 1fed50f7466bdb049941fd277c8f5c69, type: 3}
+  - path: Characters/Worker_04/NearUpperLeg.png
+    sprite: {fileID: 21300000, guid: fbd266cbc6f099e43aa6e6fe3d29323d, type: 3}
+  - path: Characters/Worker_04/Neck.png
+    sprite: {fileID: 21300000, guid: eee0297d42b755d4c911c9ca03107f68, type: 3}
+  - path: Characters/Worker_04/Pelvis.png
+    sprite: {fileID: 21300000, guid: 64ce5a50c2b75b54e9f9464ab98841e5, type: 3}
+  - path: Characters/Worker_04/Pickaxe.png
+    sprite: {fileID: 21300000, guid: e003d577bfe0afd4980dbb7a3dae4605, type: 3}
+  - path: Characters/Worker_04/Torso.png
+    sprite: {fileID: 21300000, guid: 74601289bcaad4c43891cb95e7fcd7bb, type: 3}
+  - path: Characters/Worker_04/TorsoBack.png
+    sprite: {fileID: 21300000, guid: 9180de33407152e4bb8c1089d696004c, type: 3}
+  - path: Characters/Worker_05/AntennaFar.png
+    sprite: {fileID: 21300000, guid: 9510c230ef3a76c4786dde0fb3f2efeb, type: 3}
+  - path: Characters/Worker_05/AntennaFarBack.png
+    sprite: {fileID: 21300000, guid: 883b1fd82faa967458cbc2b1a21ae44a, type: 3}
+  - path: Characters/Worker_05/AntennaNear.png
+    sprite: {fileID: 21300000, guid: da64b4f5603f7584299cfe872b4a3382, type: 3}
+  - path: Characters/Worker_05/Backpack.png
+    sprite: {fileID: 21300000, guid: cf86eb1e9c0b0944582ae19eb6481c30, type: 3}
+  - path: Characters/Worker_05/BackpackBack.png
+    sprite: {fileID: 21300000, guid: 058009400b753584ea6aa51eef8a59f0, type: 3}
+  - path: Characters/Worker_05/FarBoot.png
+    sprite: {fileID: 21300000, guid: 851bbbf00f7fe1742bdda1becfe5178a, type: 3}
+  - path: Characters/Worker_05/FarForearm.png
+    sprite: {fileID: 21300000, guid: afae255c35ee3c14a8b0c1c9e25a5494, type: 3}
+  - path: Characters/Worker_05/FarHand.png
+    sprite: {fileID: 21300000, guid: a7974680945438b45b7eea9a200abba8, type: 3}
+  - path: Characters/Worker_05/FarLowerLeg.png
+    sprite: {fileID: 21300000, guid: e3c027efdc17f2f4caa5f54304f867ca, type: 3}
+  - path: Characters/Worker_05/FarUpperArm.png
+    sprite: {fileID: 21300000, guid: e0d301015a7ca1a4789b9a62ed2c0f0f, type: 3}
+  - path: Characters/Worker_05/FarUpperLeg.png
+    sprite: {fileID: 21300000, guid: b646081198fb74e4a884ea3bf135a48d, type: 3}
+  - path: Characters/Worker_05/Head.png
+    sprite: {fileID: 21300000, guid: b3cbe8d6a71de0f4da83812a4e23be55, type: 3}
+  - path: Characters/Worker_05/HeadBack.png
+    sprite: {fileID: 21300000, guid: 8b86cb624c1899c449952ad6cf13a5eb, type: 3}
+  - path: Characters/Worker_05/Helmet.png
+    sprite: {fileID: 21300000, guid: 314fcb45a3b4c3d438f43eead2924572, type: 3}
+  - path: Characters/Worker_05/HelmetBack.png
+    sprite: {fileID: 21300000, guid: bdcf321299bd89e40bfe6bc6565dccbc, type: 3}
+  - path: Characters/Worker_05/IdleReference.png
+    sprite: {fileID: 21300000, guid: 6e490844d8fb3df4b9c598a825761526, type: 3}
+  - path: Characters/Worker_05/NearBoot.png
+    sprite: {fileID: 21300000, guid: 3499effb1bc75374aaffdecb4862f4ec, type: 3}
+  - path: Characters/Worker_05/NearForearm.png
+    sprite: {fileID: 21300000, guid: 65e1652e94834d24d8943c3f668b75ad, type: 3}
+  - path: Characters/Worker_05/NearHand.png
+    sprite: {fileID: 21300000, guid: 69a0da433ccefcb45847719257ae30b6, type: 3}
+  - path: Characters/Worker_05/NearLowerLeg.png
+    sprite: {fileID: 21300000, guid: 8fca8e4cef5a2cf4e9d0a7749d418d5b, type: 3}
+  - path: Characters/Worker_05/NearUpperArm.png
+    sprite: {fileID: 21300000, guid: dca8510ffdd58c341a37a64f342c7798, type: 3}
+  - path: Characters/Worker_05/NearUpperLeg.png
+    sprite: {fileID: 21300000, guid: b1cf6bb884497ce4a87760e44ee7aae6, type: 3}
+  - path: Characters/Worker_05/Neck.png
+    sprite: {fileID: 21300000, guid: 29252b8d88b312841a1adcfc88024b2d, type: 3}
+  - path: Characters/Worker_05/Pelvis.png
+    sprite: {fileID: 21300000, guid: 1c12d86ccd95ea041999a376288b01fb, type: 3}
+  - path: Characters/Worker_05/Pickaxe.png
+    sprite: {fileID: 21300000, guid: 65b6d06bcbb91ba4eb19109d3e891497, type: 3}
+  - path: Characters/Worker_05/Torso.png
+    sprite: {fileID: 21300000, guid: f5383bf4d5bf46a41b98672816f12b8c, type: 3}
+  - path: Characters/Worker_05/TorsoBack.png
+    sprite: {fileID: 21300000, guid: 21e3df99062fdaa4cada18255f9425f8, type: 3}
+  - path: Characters/Worker_06/AntennaFar.png
+    sprite: {fileID: 21300000, guid: 177a6f9bde54c87438b0a04e9e04bdcb, type: 3}
+  - path: Characters/Worker_06/AntennaFarBack.png
+    sprite: {fileID: 21300000, guid: 8c820d33ab03ff640a1cb13c9be60276, type: 3}
+  - path: Characters/Worker_06/AntennaNear.png
+    sprite: {fileID: 21300000, guid: 00847cba5a4d26146811a51126feefd6, type: 3}
+  - path: Characters/Worker_06/Backpack.png
+    sprite: {fileID: 21300000, guid: 2d101e131a15ef6428393796361cef72, type: 3}
+  - path: Characters/Worker_06/BackpackBack.png
+    sprite: {fileID: 21300000, guid: a7272800c1a8e664a8ac4a0d473dc231, type: 3}
+  - path: Characters/Worker_06/FarBoot.png
+    sprite: {fileID: 21300000, guid: 0de239086c96d5d4180ca37528e5ca1b, type: 3}
+  - path: Characters/Worker_06/FarForearm.png
+    sprite: {fileID: 21300000, guid: e07acbbf900639b419bc3bf16c025811, type: 3}
+  - path: Characters/Worker_06/FarHand.png
+    sprite: {fileID: 21300000, guid: df4b5687942eb2c4bb2ab2e739349e73, type: 3}
+  - path: Characters/Worker_06/FarLowerLeg.png
+    sprite: {fileID: 21300000, guid: c526bb4f45a7b5444a60a207236150f1, type: 3}
+  - path: Characters/Worker_06/FarUpperArm.png
+    sprite: {fileID: 21300000, guid: d5b616c7056e2ab40baea8965938dd00, type: 3}
+  - path: Characters/Worker_06/FarUpperLeg.png
+    sprite: {fileID: 21300000, guid: 8a9201ab892d5b54d83b05ede744cf05, type: 3}
+  - path: Characters/Worker_06/Head.png
+    sprite: {fileID: 21300000, guid: ff37d89979e1d1e498a2d13a57c2b684, type: 3}
+  - path: Characters/Worker_06/HeadBack.png
+    sprite: {fileID: 21300000, guid: d3c6e617c9e242c49bd1668019fe7db5, type: 3}
+  - path: Characters/Worker_06/Helmet.png
+    sprite: {fileID: 21300000, guid: c462bf64c444d7348a2b0f7fec0a832f, type: 3}
+  - path: Characters/Worker_06/HelmetBack.png
+    sprite: {fileID: 21300000, guid: 293f771a32111dc48883ec7870622ce1, type: 3}
+  - path: Characters/Worker_06/IdleReference.png
+    sprite: {fileID: 21300000, guid: 90652ed65ff4ff74fbc78590dc23cb88, type: 3}
+  - path: Characters/Worker_06/NearBoot.png
+    sprite: {fileID: 21300000, guid: 2a3f4e70431ca4944aa29010e5973117, type: 3}
+  - path: Characters/Worker_06/NearForearm.png
+    sprite: {fileID: 21300000, guid: a93d05b0d7229b74eb5c079a362e3e34, type: 3}
+  - path: Characters/Worker_06/NearHand.png
+    sprite: {fileID: 21300000, guid: 5e4a175e40de76c439ee6411c56b246f, type: 3}
+  - path: Characters/Worker_06/NearLowerLeg.png
+    sprite: {fileID: 21300000, guid: 58fa1e6086face24ea1ed8f461fa0ce0, type: 3}
+  - path: Characters/Worker_06/NearUpperArm.png
+    sprite: {fileID: 21300000, guid: 898b65f1827a4c9448ce2329c58fa714, type: 3}
+  - path: Characters/Worker_06/NearUpperLeg.png
+    sprite: {fileID: 21300000, guid: 54b75bbb1f3bd5c42bea0a1842c8648f, type: 3}
+  - path: Characters/Worker_06/Neck.png
+    sprite: {fileID: 21300000, guid: c3c0b0d69f55b91498bb72348ef5406c, type: 3}
+  - path: Characters/Worker_06/Pelvis.png
+    sprite: {fileID: 21300000, guid: 9002110543edf794a9451c7cd744e5f6, type: 3}
+  - path: Characters/Worker_06/Pickaxe.png
+    sprite: {fileID: 21300000, guid: 564b279dade597e4e9274f13e95999cd, type: 3}
+  - path: Characters/Worker_06/Torso.png
+    sprite: {fileID: 21300000, guid: e854116102e985e42b8f3d1ab7e74f9c, type: 3}
+  - path: Characters/Worker_06/TorsoBack.png
+    sprite: {fileID: 21300000, guid: 0cbeee0c3f4e12242af6f500ee1c9a60, type: 3}
+  - path: Environment/Cloud.png
+    sprite: {fileID: 21300000, guid: 3f1dfe9e59938194ab3edaa6f39244c0, type: 3}
+  - path: Environment/Moon.png
+    sprite: {fileID: 21300000, guid: 49dcd4b4bf243aa428ee6baaf2beb2cb, type: 3}
+  - path: Environment/RainDrop.png
+    sprite: {fileID: 21300000, guid: 153a12838ba36584e903911608c41407, type: 3}
+  - path: Environment/Snowflake.png
+    sprite: {fileID: 21300000, guid: 2cb5efbd1599949408554e64b3298e55, type: 3}
+  - path: Environment/Star.png
+    sprite: {fileID: 21300000, guid: 4df1676b576070a4b9e0697a8e181e7e, type: 3}
+  - path: Environment/Sun.png
+    sprite: {fileID: 21300000, guid: 5d6275cbc8d6d2f41880512867c4c218, type: 3}
+  - path: Expressions/Blink.png
+    sprite: {fileID: 21300000, guid: ec47dde0368f7a94fa9b32def6773708, type: 3}
+  - path: Expressions/Focused.png
+    sprite: {fileID: 21300000, guid: 9e47c864bd1a5414284d9aa6757ada7d, type: 3}
+  - path: Expressions/Happy.png
+    sprite: {fileID: 21300000, guid: 3d286f2c18feca74db44f983ac130b72, type: 3}
+  - path: Expressions/Neutral.png
+    sprite: {fileID: 21300000, guid: dd31e7a0bf1ba524a8c95b251c77cc3c, type: 3}
+  - path: Expressions/Surprised.png
+    sprite: {fileID: 21300000, guid: 4aefd112a99100b448827e211cc5cf93, type: 3}
+  - path: Expressions/Tired.png
+    sprite: {fileID: 21300000, guid: 9e7fcd757abda0d4181380d2a1a95578, type: 3}
+  - path: FX/Dust_00.png
+    sprite: {fileID: 21300000, guid: b39d982d8f1248b458622a6442036120, type: 3}
+  - path: FX/Dust_01.png
+    sprite: {fileID: 21300000, guid: b0c706f2106b56d4c9ee705b3c0a30bc, type: 3}
+  - path: FX/Dust_02.png
+    sprite: {fileID: 21300000, guid: 11af72671c8d1eb42b474e0e712d6550, type: 3}
+  - path: FX/Dust_03.png
+    sprite: {fileID: 21300000, guid: 7829fa1f0a5ddb5428bed0522263b6db, type: 3}
+  - path: FX/Dust_04.png
+    sprite: {fileID: 21300000, guid: 0ffc8d448d899ea4d81c56c15f4b77a0, type: 3}
+  - path: FX/Dust_05.png
+    sprite: {fileID: 21300000, guid: 4877074dd7ccb9746b6b30f2862ac074, type: 3}
+  - path: FX/ImpactRing_00.png
+    sprite: {fileID: 21300000, guid: 21b71fc16f1617b458b98c6e4af1adc6, type: 3}
+  - path: FX/ImpactRing_01.png
+    sprite: {fileID: 21300000, guid: 4dfb3ff9a8606c84fa6f857d0df4666c, type: 3}
+  - path: FX/ImpactRing_02.png
+    sprite: {fileID: 21300000, guid: 3ba879267b1bcf340a0e06dc01d8f15c, type: 3}
+  - path: FX/ImpactRing_03.png
+    sprite: {fileID: 21300000, guid: 886e2b9dc1a1a7b48a65720bc7a47d5b, type: 3}
+  - path: FX/ImpactRing_04.png
+    sprite: {fileID: 21300000, guid: 27f682d917abd654395e6da2796d8459, type: 3}
+  - path: FX/OreChip_00.png
+    sprite: {fileID: 21300000, guid: 621d3e8bd8f84984eaa67f64a4c7ba43, type: 3}
+  - path: FX/OreChip_01.png
+    sprite: {fileID: 21300000, guid: ea650ce3550dd5c43b6b65e8ebe18c92, type: 3}
+  - path: FX/OreChip_02.png
+    sprite: {fileID: 21300000, guid: a3532bef5a3cd644585543dee81f5fce, type: 3}
+  - path: FX/OreChip_03.png
+    sprite: {fileID: 21300000, guid: 0fd0ec847e44c7d48b76b813d04e87d2, type: 3}
+  - path: FX/SoilChip_00.png
+    sprite: {fileID: 21300000, guid: 8fe16409c775b0446a36549ccf0421b6, type: 3}
+  - path: FX/SoilChip_01.png
+    sprite: {fileID: 21300000, guid: 001021bbe16e72a47aa05e04bbf2fe66, type: 3}
+  - path: FX/SoilChip_02.png
+    sprite: {fileID: 21300000, guid: 0760560189d0d1141b2d3f1d8d297bd1, type: 3}
+  - path: FX/SoilChip_03.png
+    sprite: {fileID: 21300000, guid: a392e95908806eb40adc28fb5b19175e, type: 3}
+  - path: FX/StoneChip_00.png
+    sprite: {fileID: 21300000, guid: 19327f8387254064097a0caf0c3180fb, type: 3}
+  - path: FX/StoneChip_01.png
+    sprite: {fileID: 21300000, guid: f30d0a1b81db7284d8db9351670988d5, type: 3}
+  - path: FX/StoneChip_02.png
+    sprite: {fileID: 21300000, guid: 35d8138ee7a873640aa0da89d18d3cb5, type: 3}
+  - path: FX/StoneChip_03.png
+    sprite: {fileID: 21300000, guid: 2fc126645e1af9d4693ea0e81c4c2dc3, type: 3}
+  - path: Portraits/Player.png
+    sprite: {fileID: 21300000, guid: 8e4f805c580f36d4d901448f705d4276, type: 3}
+  - path: Portraits/Worker_01.png
+    sprite: {fileID: 21300000, guid: bee3ea8609e55f247980c9b025113d33, type: 3}
+  - path: Portraits/Worker_02.png
+    sprite: {fileID: 21300000, guid: f3c9833ec194d0a4bad506b8dad3b763, type: 3}
+  - path: Portraits/Worker_03.png
+    sprite: {fileID: 21300000, guid: 854e22bd7936e884e81385c5b930ec1a, type: 3}
+  - path: Portraits/Worker_04.png
+    sprite: {fileID: 21300000, guid: 71aa6c1c781b5e444b6246365cb9cfbc, type: 3}
+  - path: Portraits/Worker_05.png
+    sprite: {fileID: 21300000, guid: d1067de262d893b45b56247d3502929e, type: 3}
+  - path: Portraits/Worker_06.png
+    sprite: {fileID: 21300000, guid: a8abe172a4e155d49af8db9878a568f4, type: 3}
+  - path: Props/HQ_SaleCamp.png
+    sprite: {fileID: 21300000, guid: 6432ca2084a6ae949b8c10caff7a7b59, type: 3}
+  - path: Props/LiftPlatform.png
+    sprite: {fileID: 21300000, guid: e641eb54ac184124fb505da11416f763, type: 3}
+  - path: Props/LiftPlatformForeground.png
+    sprite: {fileID: 21300000, guid: de1fe6ea06001664da1b6e0657de7ca6, type: 3}
+  - path: Props/RailEndpoint.png
+    sprite: {fileID: 21300000, guid: b144018fcc6cd9a41a2ecf4f45707338, type: 3}
+  - path: Props/RailHorizontal.png
+    sprite: {fileID: 21300000, guid: 1e4f10bbc76052c4e8d914f5362b79e2, type: 3}
+  - path: Props/RailVertical.png
+    sprite: {fileID: 21300000, guid: 8988f14b1f2aff1479cfdaf60b37e236, type: 3}
+  - path: Props/RopeSegment.png
+    sprite: {fileID: 21300000, guid: 3253d1743067b014f8c48a08fbf585e4, type: 3}
+  - path: Props/SupplyCrate.png
+    sprite: {fileID: 21300000, guid: 90157952531f0f547a2faca262e0baea, type: 3}
+  - path: Props/UndergroundOutpost.png
+    sprite: {fileID: 21300000, guid: adc9d1b4d7ceb1b4dad4ce2b59f53c55, type: 3}
+  - path: Props/UpgradeTerminal.png
+    sprite: {fileID: 21300000, guid: e773636229eb8ca4eb5e819ca7405a61, type: 3}
+  - path: Props/WorkLamp.png
+    sprite: {fileID: 21300000, guid: 334b56fd34d09164c9993b212499fed5, type: 3}
+  - path: Resources/AbyssOre.png
+    sprite: {fileID: 21300000, guid: 767ee5a286c76524ca02fe3c8625c928, type: 3}
+  - path: Resources/AncientOre.png
+    sprite: {fileID: 21300000, guid: ef6c7a290f6538a4bbf8d462833dd686, type: 3}
+  - path: Resources/Basalt.png
+    sprite: {fileID: 21300000, guid: 46e0a24522810884085aa5fd4f6f58fc, type: 3}
+  - path: Resources/Coal.png
+    sprite: {fileID: 21300000, guid: e689787c91309204ebf45268147822ad, type: 3}
+  - path: Resources/CopperOre.png
+    sprite: {fileID: 21300000, guid: 64046f059f04d7d468df406500d8e868, type: 3}
+  - path: Resources/DeepCrystal.png
+    sprite: {fileID: 21300000, guid: 886a7a5c990a6cb4b90074a361009708, type: 3}
+  - path: Resources/DiamondOre.png
+    sprite: {fileID: 21300000, guid: 202a706c848e0ff4d9cf3ce327cc6790, type: 3}
+  - path: Resources/EmeraldOre.png
+    sprite: {fileID: 21300000, guid: 1224fa1138d6aaa418e51b3c541dfecf, type: 3}
+  - path: Resources/GoldOre.png
+    sprite: {fileID: 21300000, guid: 0ca822de87c56414ca9315512ab391b2, type: 3}
+  - path: Resources/Gravel.png
+    sprite: {fileID: 21300000, guid: f64d03aa571fad349a91ee2ac5570efe, type: 3}
+  - path: Resources/IronOre.png
+    sprite: {fileID: 21300000, guid: b578d3aa9ddb7b8439a2987708653aa4, type: 3}
+  - path: Resources/Obsidian.png
+    sprite: {fileID: 21300000, guid: 1a6dbce1a6751524e99a8173efa667ab, type: 3}
+  - path: Resources/RubyOre.png
+    sprite: {fileID: 21300000, guid: c537a63814824944880a16fafdc46e0c, type: 3}
+  - path: Resources/Sand.png
+    sprite: {fileID: 21300000, guid: 91a2a8368db0cce4fbc2ef31ec227c07, type: 3}
+  - path: Resources/SilverOre.png
+    sprite: {fileID: 21300000, guid: 1f864b3fec1c33b41b66a9a499eb3175, type: 3}
+  - path: Resources/Soil.png
+    sprite: {fileID: 21300000, guid: 16d36bce8669f17468345c825c203671, type: 3}
+  - path: Resources/Stone.png
+    sprite: {fileID: 21300000, guid: f7749c679ddaadd48a2385b0bddcef65, type: 3}
+  - path: TerrainDecoration/GrassEdge.png
+    sprite: {fileID: 21300000, guid: fe73bfacddf73dc4eb1437e04a854887, type: 3}
+  - path: Tools/CartoonMiningCharge.png
+    sprite: {fileID: 21300000, guid: 76d47a88fb7ae094f9baabe78e2070da, type: 3}
+  - path: Tools/Drill.png
+    sprite: {fileID: 21300000, guid: 0d09b531ae86a5046a0391f3e7a38ddc, type: 3}
+  - path: Tools/LaserCutter.png
+    sprite: {fileID: 21300000, guid: 40d6019e31abe414f902f926b524c15d, type: 3}
+  - path: Tools/Pickaxe.png
+    sprite: {fileID: 21300000, guid: e9a6936b1ee00d44e8b1aa4c226ab223, type: 3}
+  - path: Tools/PowerDrill.png
+    sprite: {fileID: 21300000, guid: 26fde3800796a0749a75bba4427b0ab0, type: 3}
+  - path: Tools/Shovel.png
+    sprite: {fileID: 21300000, guid: 1560ca5e8f9dfc5468be365b10f5506f, type: 3}
+  - path: UI/Backpack.png
+    sprite: {fileID: 21300000, guid: 40caa4ff703db924f9b96e9003f23296, type: 3}
+  - path: UI/Call.png
+    sprite: {fileID: 21300000, guid: 4c442f9fdedd0b147a4f0f98f256be6f, type: 3}
+  - path: UI/Chat.png
+    sprite: {fileID: 21300000, guid: f1ab5f8bbf203bb4982178ae59d38a4b, type: 3}
+  - path: UI/Clock.png
+    sprite: {fileID: 21300000, guid: 0d3ec3261c0f1e54b812e161df006ae7, type: 3}
+  - path: UI/Coin.png
+    sprite: {fileID: 21300000, guid: 7f1e4bc542c501442abbfca223f088d5, type: 3}
+  - path: UI/Depth.png
+    sprite: {fileID: 21300000, guid: c204da10fe7f4724aa38dbfe4d3c6683, type: 3}
+  - path: UI/Elevator.png
+    sprite: {fileID: 21300000, guid: d43671acbad295245a9f320ad477cfbd, type: 3}
+  - path: UI/Heart.png
+    sprite: {fileID: 21300000, guid: e49b75be5a039d9419c172f2f1c13d25, type: 3}
+  - path: UI/Home.png
+    sprite: {fileID: 21300000, guid: 0b0a568c75b27c64696fc8be912373ab, type: 3}
+  - path: UI/Hunger.png
+    sprite: {fileID: 21300000, guid: 82b6f761c2e73f442bd1fce652a8a42f, type: 3}
+  - path: UI/Icons/12/locate.png
+    sprite: {fileID: 21300000, guid: 8eb5f25c32d48d44fa12465eefa73a58, type: 3}
+  - path: UI/Icons/16/all_workers.png
+    sprite: {fileID: 21300000, guid: 325a8406043044d428f787e7cf313085, type: 3}
+  - path: UI/Icons/16/auto.png
+    sprite: {fileID: 21300000, guid: ce0a2165e6a90ee4683782d54f5407ad, type: 3}
+  - path: UI/Icons/16/auto_sell.png
+    sprite: {fileID: 21300000, guid: c1fb0fc571f870847b2c2caa7fb3f9b0, type: 3}
+  - path: UI/Icons/16/backpack.png
+    sprite: {fileID: 21300000, guid: 084bf6ac16631b549bef7c5aede7b760, type: 3}
+  - path: UI/Icons/16/boot.png
+    sprite: {fileID: 21300000, guid: 7404e13a61a4dfd4bbcb31cd075c080b, type: 3}
+  - path: UI/Icons/16/bridge.png
+    sprite: {fileID: 21300000, guid: fbc336238d410a241bcf2de1c0223e54, type: 3}
+  - path: UI/Icons/16/build.png
+    sprite: {fileID: 21300000, guid: 49498dbed9b88a74b806dfdc5c663c0a, type: 3}
+  - path: UI/Icons/16/call.png
+    sprite: {fileID: 21300000, guid: d56153e85e3c5374ab759b78cc061dc1, type: 3}
+  - path: UI/Icons/16/capacity.png
+    sprite: {fileID: 21300000, guid: 01a8cdd660ef66d47be0be37d3dfd819, type: 3}
+  - path: UI/Icons/16/check.png
+    sprite: {fileID: 21300000, guid: 03591c9612457d048bb1ad976dc75167, type: 3}
+  - path: UI/Icons/16/chevron_down.png
+    sprite: {fileID: 21300000, guid: 1b6c6ed61badffd468b56356ac0850ad, type: 3}
+  - path: UI/Icons/16/chevron_right.png
+    sprite: {fileID: 21300000, guid: f1c088c177329a3448c24d8ee8f48449, type: 3}
+  - path: UI/Icons/16/clock.png
+    sprite: {fileID: 21300000, guid: fbc1fc94a80886042afd70d93b8cb08c, type: 3}
+  - path: UI/Icons/16/close.png
+    sprite: {fileID: 21300000, guid: d8cad4483a70a1d42a8391f66852fceb, type: 3}
+  - path: UI/Icons/16/cloud.png
+    sprite: {fileID: 21300000, guid: 1aad0231712da7c4181574773d39aac2, type: 3}
+  - path: UI/Icons/16/coin.png
+    sprite: {fileID: 21300000, guid: 4c646cc38d5c35c45b6338c204631df5, type: 3}
+  - path: UI/Icons/16/crew.png
+    sprite: {fileID: 21300000, guid: c9baa4c195b49064d97d8fc885a3b78a, type: 3}
+  - path: UI/Icons/16/demolish.png
+    sprite: {fileID: 21300000, guid: fd5c840d723c86a44af620073e49c32d, type: 3}
+  - path: UI/Icons/16/depth.png
+    sprite: {fileID: 21300000, guid: ff4f1b1a07a62f146b6e235f08fd0f01, type: 3}
+  - path: UI/Icons/16/diamond.png
+    sprite: {fileID: 21300000, guid: fb7a97d298d50f943ba6b6e3a07eae36, type: 3}
+  - path: UI/Icons/16/dig_power.png
+    sprite: {fileID: 21300000, guid: 7e6b03645abfd35438290b427bbfefb8, type: 3}
+  - path: UI/Icons/16/dig_range.png
+    sprite: {fileID: 21300000, guid: 842d32dc31f491940a5b680fdd0afe21, type: 3}
+  - path: UI/Icons/16/dig_speed.png
+    sprite: {fileID: 21300000, guid: 9ddb75af55baeed48bd2406a8ac90f17, type: 3}
+  - path: UI/Icons/16/dismiss.png
+    sprite: {fileID: 21300000, guid: ab3d1232b29ead84f97ea83b8f0e2d29, type: 3}
+  - path: UI/Icons/16/drill.png
+    sprite: {fileID: 21300000, guid: fe67531d7b6edb748be4e0d171197b12, type: 3}
+  - path: UI/Icons/16/dynamite.png
+    sprite: {fileID: 21300000, guid: 8d65bd6765261484997fbe720928f4a5, type: 3}
+  - path: UI/Icons/16/edge_arrow.png
+    sprite: {fileID: 21300000, guid: bf90a88e67a339b49a97f189e82d5bb6, type: 3}
+  - path: UI/Icons/16/edge_arrow_0.png
+    sprite: {fileID: 21300000, guid: 82ac3a4f4ec2ede478189bb6fdf05eac, type: 3}
+  - path: UI/Icons/16/edge_arrow_135.png
+    sprite: {fileID: 21300000, guid: 17e9e9f466de2d449929217666b48413, type: 3}
+  - path: UI/Icons/16/edge_arrow_180.png
+    sprite: {fileID: 21300000, guid: 4b91fac9becfa974ba42ee3b7029831a, type: 3}
+  - path: UI/Icons/16/edge_arrow_225.png
+    sprite: {fileID: 21300000, guid: b517159afba5b5b44b7e8e91bbe6d16a, type: 3}
+  - path: UI/Icons/16/edge_arrow_270.png
+    sprite: {fileID: 21300000, guid: 17d29f6fb308470409ebed34fc61cbcc, type: 3}
+  - path: UI/Icons/16/edge_arrow_315.png
+    sprite: {fileID: 21300000, guid: fc9d36f873c6e8448a94d6f51ba4d396, type: 3}
+  - path: UI/Icons/16/edge_arrow_45.png
+    sprite: {fileID: 21300000, guid: 93852497f0c4e184792ee213b44a86af, type: 3}
+  - path: UI/Icons/16/edge_arrow_90.png
+    sprite: {fileID: 21300000, guid: f4182543154591f42994020765ba6e53, type: 3}
+  - path: UI/Icons/16/exit.png
+    sprite: {fileID: 21300000, guid: 1d9a4769e85f5a24e8069b7b82c047db, type: 3}
+  - path: UI/Icons/16/eye.png
+    sprite: {fileID: 21300000, guid: 27fd4d8c165d0a5448720f3b994715c5, type: 3}
+  - path: UI/Icons/16/eye_off.png
+    sprite: {fileID: 21300000, guid: 66ce29229f5a7b94a85331e227b4749e, type: 3}
+  - path: UI/Icons/16/facility.png
+    sprite: {fileID: 21300000, guid: 8bc65f0736658ea4a9988a17eb42b43a, type: 3}
+  - path: UI/Icons/16/fit.png
+    sprite: {fileID: 21300000, guid: 68e4a2ea685897b4c94c0964aabf50b7, type: 3}
+  - path: UI/Icons/16/fog.png
+    sprite: {fileID: 21300000, guid: 9672e493225f0954eab6b511ef44e777, type: 3}
+  - path: UI/Icons/16/goal.png
+    sprite: {fileID: 21300000, guid: 390536e3130837648b98c708e879b3fd, type: 3}
+  - path: UI/Icons/16/heart.png
+    sprite: {fileID: 21300000, guid: 578d3f029ac948d43b7346b707d954ac, type: 3}
+  - path: UI/Icons/16/helmet.png
+    sprite: {fileID: 21300000, guid: 555efd3a7cbe83b459236374a3ed7487, type: 3}
+  - path: UI/Icons/16/help.png
+    sprite: {fileID: 21300000, guid: b4fcefd2cb474b04eaa7d84b77a023b8, type: 3}
+  - path: UI/Icons/16/hold.png
+    sprite: {fileID: 21300000, guid: 77328c2da9767e84cae7d85b95f3cc3b, type: 3}
+  - path: UI/Icons/16/idle.png
+    sprite: {fileID: 21300000, guid: 07d37fc8f30286248b90ff676b2679e1, type: 3}
+  - path: UI/Icons/16/info.png
+    sprite: {fileID: 21300000, guid: 769f51f3882393f46b5f83e5b93740fe, type: 3}
+  - path: UI/Icons/16/lamp.png
+    sprite: {fileID: 21300000, guid: 6d1935a28a7ea984698a80fd9ec7aaae, type: 3}
+  - path: UI/Icons/16/laser.png
+    sprite: {fileID: 21300000, guid: d2cc829ba612a344d9588e930eb681d5, type: 3}
+  - path: UI/Icons/16/ledge.png
+    sprite: {fileID: 21300000, guid: ef7ae4fcdc47e694a8fa14d4b799ab37, type: 3}
+  - path: UI/Icons/16/length.png
+    sprite: {fileID: 21300000, guid: 7b3b69a99b84a5040b193dea125b8921, type: 3}
+  - path: UI/Icons/16/lift.png
+    sprite: {fileID: 21300000, guid: bcc6ad674a3b4fb40a79e967aaa75aca, type: 3}
+  - path: UI/Icons/16/lift_speed.png
+    sprite: {fileID: 21300000, guid: 2d8861ec023ab0841ac4dde596173454, type: 3}
+  - path: UI/Icons/16/locate.png
+    sprite: {fileID: 21300000, guid: 741227c95765eb04cb94d68dca5840f0, type: 3}
+  - path: UI/Icons/16/lock.png
+    sprite: {fileID: 21300000, guid: 6bea799be1d14d947bd376735d807754, type: 3}
+  - path: UI/Icons/16/log.png
+    sprite: {fileID: 21300000, guid: 4c0d9d2ed3e81534c82d9fbbff4c1773, type: 3}
+  - path: UI/Icons/16/map.png
+    sprite: {fileID: 21300000, guid: f59592349adee754b966c327074d6b8f, type: 3}
+  - path: UI/Icons/16/menu.png
+    sprite: {fileID: 21300000, guid: d0983e9c2befaa144bb23df3a0427c85, type: 3}
+  - path: UI/Icons/16/miner.png
+    sprite: {fileID: 21300000, guid: cca9d5f0c247bdb4e87870891778f57b, type: 3}
+  - path: UI/Icons/16/minus.png
+    sprite: {fileID: 21300000, guid: a12dfcc17dae77c4b86137b0c70e41c6, type: 3}
+  - path: UI/Icons/16/moon.png
+    sprite: {fileID: 21300000, guid: 50628e84d28e3de46a1290c2d5b4e0db, type: 3}
+  - path: UI/Icons/16/mouse_body.png
+    sprite: {fileID: 21300000, guid: 307760a4a58584446b6dc4cd08049d50, type: 3}
+  - path: UI/Icons/16/mouse_drag.png
+    sprite: {fileID: 21300000, guid: a2c23fd8c5266774aa65768d65c3594d, type: 3}
+  - path: UI/Icons/16/mouse_fill_left.png
+    sprite: {fileID: 21300000, guid: f6b0728b130f08d49afe20067f86bae5, type: 3}
+  - path: UI/Icons/16/mouse_fill_right.png
+    sprite: {fileID: 21300000, guid: 43bf1ebd1972c894196b77ff0f2911d5, type: 3}
+  - path: UI/Icons/16/mouse_left.png
+    sprite: {fileID: 21300000, guid: 751a1cad8382a3649ac8d039c81d523b, type: 3}
+  - path: UI/Icons/16/mouse_right.png
+    sprite: {fileID: 21300000, guid: 46ac0c4eed29f8e449b21aa92e43e52a, type: 3}
+  - path: UI/Icons/16/mouse_wheel.png
+    sprite: {fileID: 21300000, guid: b0c5b6438abeabd49aa7cff60e772a38, type: 3}
+  - path: UI/Icons/16/outpost.png
+    sprite: {fileID: 21300000, guid: b9082f43423537841aa277c0c10c8d6b, type: 3}
+  - path: UI/Icons/16/pause.png
+    sprite: {fileID: 21300000, guid: 7a257c098e7e0e545ba2118d6e14a6df, type: 3}
+  - path: UI/Icons/16/pickaxe.png
+    sprite: {fileID: 21300000, guid: 239193af9880fb14a9e1d0060ebca74e, type: 3}
+  - path: UI/Icons/16/place.png
+    sprite: {fileID: 21300000, guid: d1f7c8e0e6609224a85e31c3f025abc4, type: 3}
+  - path: UI/Icons/16/play.png
+    sprite: {fileID: 21300000, guid: ba1b0a3bbbb5f784d9b0c254d3a16bfe, type: 3}
+  - path: UI/Icons/16/plus.png
+    sprite: {fileID: 21300000, guid: 7954efe52ef689f44a4f0e73495b2371, type: 3}
+  - path: UI/Icons/16/radio_off.png
+    sprite: {fileID: 21300000, guid: a8fb04165a880684e9352fda0aad27bd, type: 3}
+  - path: UI/Icons/16/radio_on.png
+    sprite: {fileID: 21300000, guid: 63c9ab7d0bf64ad499951f63c576602e, type: 3}
+  - path: UI/Icons/16/rain.png
+    sprite: {fileID: 21300000, guid: 094481f15dce4974282b640d77bc03f5, type: 3}
+  - path: UI/Icons/16/recall.png
+    sprite: {fileID: 21300000, guid: 21f22e7d972306a4da71433f098d11ed, type: 3}
+  - path: UI/Icons/16/recruit.png
+    sprite: {fileID: 21300000, guid: 85bfdf5ef0784d44d985f8b828964f05, type: 3}
+  - path: UI/Icons/16/reject.png
+    sprite: {fileID: 21300000, guid: 49a087ab95632f04dbded3d18cbadcbb, type: 3}
+  - path: UI/Icons/16/restart.png
+    sprite: {fileID: 21300000, guid: b1c141ada626bd743ad81de840b3483c, type: 3}
+  - path: UI/Icons/16/save.png
+    sprite: {fileID: 21300000, guid: 10e97b0e8a14a424e9edd55ee0ea58ee, type: 3}
+  - path: UI/Icons/16/search.png
+    sprite: {fileID: 21300000, guid: d7f569cb6a32be64b86ceb01ef14c222, type: 3}
+  - path: UI/Icons/16/sell.png
+    sprite: {fileID: 21300000, guid: 049d7ce7eb508b04b8170206581c8d32, type: 3}
+  - path: UI/Icons/16/settings.png
+    sprite: {fileID: 21300000, guid: 5d71230a8360a9d439358942498c5a41, type: 3}
+  - path: UI/Icons/16/sign_sell.png
+    sprite: {fileID: 21300000, guid: 9443de98625fd4b4daa4a86a2ae983e1, type: 3}
+  - path: UI/Icons/16/sign_upgrade.png
+    sprite: {fileID: 21300000, guid: cb32a8970c0f95f4383c886f06270a89, type: 3}
+  - path: UI/Icons/16/snow.png
+    sprite: {fileID: 21300000, guid: 829a55ac7d41b6d4d8cd586f226d9161, type: 3}
+  - path: UI/Icons/16/speed.png
+    sprite: {fileID: 21300000, guid: fec0e93bb6371f14bb39770f3cc0f4c8, type: 3}
+  - path: UI/Icons/16/stamina_regen.png
+    sprite: {fileID: 21300000, guid: 344c571d2f07f5d46b3223ceeb69e1ee, type: 3}
+  - path: UI/Icons/16/stop.png
+    sprite: {fileID: 21300000, guid: 89bc5764e47988e408a53340a06f2a1f, type: 3}
+  - path: UI/Icons/16/sun.png
+    sprite: {fileID: 21300000, guid: f5cc7ea22be8eba4da375efa98e56b5b, type: 3}
+  - path: UI/Icons/16/swap.png
+    sprite: {fileID: 21300000, guid: c1f7020a21c6720498add21605d8c453, type: 3}
+  - path: UI/Icons/16/talent.png
+    sprite: {fileID: 21300000, guid: 96ea3f5c097184640b485a56ae55c8b0, type: 3}
+  - path: UI/Icons/16/team.png
+    sprite: {fileID: 21300000, guid: ffc12667334ea114daa6269c6a7c450a, type: 3}
+  - path: UI/Icons/16/tool_area.png
+    sprite: {fileID: 21300000, guid: aeef86328b750b64a82f6c513d4e90d1, type: 3}
+  - path: UI/Icons/16/tool_select.png
+    sprite: {fileID: 21300000, guid: 9af11ab14aae36846a6ef44fe912ef46, type: 3}
+  - path: UI/Icons/16/upgrade.png
+    sprite: {fileID: 21300000, guid: decfd4273a617e74aa185780150aff81, type: 3}
+  - path: UI/Icons/16/walking.png
+    sprite: {fileID: 21300000, guid: 74d9d55ce94c4244ab4a695da3f60e2d, type: 3}
+  - path: UI/Icons/16/warning.png
+    sprite: {fileID: 21300000, guid: c620c7e4fb489d64688f43362c116a8d, type: 3}
+  - path: UI/Icons/16/zone_clear.png
+    sprite: {fileID: 21300000, guid: c709986b0674b7b4ea4e0432988e5bdf, type: 3}
+  - path: UI/Icons/20/all_workers.png
+    sprite: {fileID: 21300000, guid: 5613d5df0c1cc6448b839fdf8a23d7d4, type: 3}
+  - path: UI/Icons/20/auto.png
+    sprite: {fileID: 21300000, guid: 7efd9ed2da06cbf4295da0da57ab192c, type: 3}
+  - path: UI/Icons/20/auto_sell.png
+    sprite: {fileID: 21300000, guid: f153b3e6f4a9e284096ad939384e3fc7, type: 3}
+  - path: UI/Icons/20/backpack.png
+    sprite: {fileID: 21300000, guid: b55c41d00c2c0674a817c0d7f98749b9, type: 3}
+  - path: UI/Icons/20/boot.png
+    sprite: {fileID: 21300000, guid: bde7f1201d807d8479fb9e4afe0851ee, type: 3}
+  - path: UI/Icons/20/bridge.png
+    sprite: {fileID: 21300000, guid: e5ad68b74c8691643ac51d3fc642400c, type: 3}
+  - path: UI/Icons/20/build.png
+    sprite: {fileID: 21300000, guid: fb947bfbebd423b4bb67f1564770b4dd, type: 3}
+  - path: UI/Icons/20/call.png
+    sprite: {fileID: 21300000, guid: ebe7b126dc3fab44ab7b86049f56b5d8, type: 3}
+  - path: UI/Icons/20/capacity.png
+    sprite: {fileID: 21300000, guid: 04ad28c4160e62346a8cc3fa254256d8, type: 3}
+  - path: UI/Icons/20/check.png
+    sprite: {fileID: 21300000, guid: 5afda97c33008644db34957045397fce, type: 3}
+  - path: UI/Icons/20/chevron_down.png
+    sprite: {fileID: 21300000, guid: 53520575ac897d943b10b14d9127190d, type: 3}
+  - path: UI/Icons/20/chevron_right.png
+    sprite: {fileID: 21300000, guid: a823cccfae9159c40afece33e0f9e796, type: 3}
+  - path: UI/Icons/20/clock.png
+    sprite: {fileID: 21300000, guid: 56e3c532543d71c4c84903b046fd2e6e, type: 3}
+  - path: UI/Icons/20/close.png
+    sprite: {fileID: 21300000, guid: 2d78ba6ec8ebc3f4a844f865107b9ad3, type: 3}
+  - path: UI/Icons/20/cloud.png
+    sprite: {fileID: 21300000, guid: 65b977584ffa7eb4daf793aa2b05016a, type: 3}
+  - path: UI/Icons/20/coin.png
+    sprite: {fileID: 21300000, guid: 48468f98c24f58247b72c99604768d31, type: 3}
+  - path: UI/Icons/20/crew.png
+    sprite: {fileID: 21300000, guid: 4b21fc436fd1e9044bcdea0f39cdfd5b, type: 3}
+  - path: UI/Icons/20/demolish.png
+    sprite: {fileID: 21300000, guid: dc46df69f3b5a2b46814bb1da1a157fd, type: 3}
+  - path: UI/Icons/20/depth.png
+    sprite: {fileID: 21300000, guid: 95f4b6f5c261a7c4a9d70025f4c7273e, type: 3}
+  - path: UI/Icons/20/diamond.png
+    sprite: {fileID: 21300000, guid: e8d9ba3cf971dc246825db12d33de02a, type: 3}
+  - path: UI/Icons/20/dig_power.png
+    sprite: {fileID: 21300000, guid: 1b6a792a1a728fc4cbb7ef4604da3ca1, type: 3}
+  - path: UI/Icons/20/dig_range.png
+    sprite: {fileID: 21300000, guid: 73d5d785875b04443888611b67f552ff, type: 3}
+  - path: UI/Icons/20/dig_speed.png
+    sprite: {fileID: 21300000, guid: a2e6646958239854ea1b2123a6884c5d, type: 3}
+  - path: UI/Icons/20/dismiss.png
+    sprite: {fileID: 21300000, guid: 98a52474d2beedf44ab5cd30ff2303ad, type: 3}
+  - path: UI/Icons/20/drill.png
+    sprite: {fileID: 21300000, guid: 7e36afe79d2500b4db275025939a880a, type: 3}
+  - path: UI/Icons/20/dynamite.png
+    sprite: {fileID: 21300000, guid: f8dbfb3dbf375fb41974549e7542e350, type: 3}
+  - path: UI/Icons/20/edge_arrow.png
+    sprite: {fileID: 21300000, guid: ed5e035688e0f27468e087c05ae2f908, type: 3}
+  - path: UI/Icons/20/edge_arrow_0.png
+    sprite: {fileID: 21300000, guid: 0423ab24181a6f34080f183979afdf0e, type: 3}
+  - path: UI/Icons/20/edge_arrow_135.png
+    sprite: {fileID: 21300000, guid: eccabc8273ea7384589640e168b875b2, type: 3}
+  - path: UI/Icons/20/edge_arrow_180.png
+    sprite: {fileID: 21300000, guid: 8dfc4190df8320d4c9de73cc8ba0d6b8, type: 3}
+  - path: UI/Icons/20/edge_arrow_225.png
+    sprite: {fileID: 21300000, guid: d020006fb0c426043b50965e35a7ccc9, type: 3}
+  - path: UI/Icons/20/edge_arrow_270.png
+    sprite: {fileID: 21300000, guid: 8f277b088b141a84c89ce68d31a70bbe, type: 3}
+  - path: UI/Icons/20/edge_arrow_315.png
+    sprite: {fileID: 21300000, guid: 2b7c96737473dfa4283a49f0dc5c1b25, type: 3}
+  - path: UI/Icons/20/edge_arrow_45.png
+    sprite: {fileID: 21300000, guid: a712bd19cd2435744a632bca454fe97a, type: 3}
+  - path: UI/Icons/20/edge_arrow_90.png
+    sprite: {fileID: 21300000, guid: a56c48ee1ba61a347948d2f4a63c09be, type: 3}
+  - path: UI/Icons/20/exit.png
+    sprite: {fileID: 21300000, guid: dc01c6ec8ac1ed14780507cecd82c92d, type: 3}
+  - path: UI/Icons/20/eye.png
+    sprite: {fileID: 21300000, guid: c340d0b05aa615a4b9fe1681b64d4fdb, type: 3}
+  - path: UI/Icons/20/eye_off.png
+    sprite: {fileID: 21300000, guid: 9e296134f9418e844a00616b88c9be63, type: 3}
+  - path: UI/Icons/20/facility.png
+    sprite: {fileID: 21300000, guid: e735e565bbc7a0e4a9666ff9ba1a651c, type: 3}
+  - path: UI/Icons/20/fit.png
+    sprite: {fileID: 21300000, guid: 20bbd6e1dba6a7b49a48843977a4dd2f, type: 3}
+  - path: UI/Icons/20/fog.png
+    sprite: {fileID: 21300000, guid: 73272edebacf90b43ac6fb6587bad617, type: 3}
+  - path: UI/Icons/20/goal.png
+    sprite: {fileID: 21300000, guid: a2f41c7a253eb2241b8b9cb85bdcd4ff, type: 3}
+  - path: UI/Icons/20/heart.png
+    sprite: {fileID: 21300000, guid: 311d397dac7c6534180b2f7ef0545340, type: 3}
+  - path: UI/Icons/20/helmet.png
+    sprite: {fileID: 21300000, guid: f1467268eb47e064a986a11b2cc9fc5f, type: 3}
+  - path: UI/Icons/20/help.png
+    sprite: {fileID: 21300000, guid: c22ef9f248c6f274291b37e3725a115f, type: 3}
+  - path: UI/Icons/20/hold.png
+    sprite: {fileID: 21300000, guid: fc329b7e83c5f4e469796f7f4478d54e, type: 3}
+  - path: UI/Icons/20/idle.png
+    sprite: {fileID: 21300000, guid: 7aa4e065f36cc11439dd7e9f801b4021, type: 3}
+  - path: UI/Icons/20/info.png
+    sprite: {fileID: 21300000, guid: 49a268a0f377d1e4c8a5ede810c60d45, type: 3}
+  - path: UI/Icons/20/lamp.png
+    sprite: {fileID: 21300000, guid: b887c9ce2beaa5e488745c871d41d97c, type: 3}
+  - path: UI/Icons/20/laser.png
+    sprite: {fileID: 21300000, guid: fe5242571b52483458edf6ffe0c70c06, type: 3}
+  - path: UI/Icons/20/ledge.png
+    sprite: {fileID: 21300000, guid: 165eb2e08a070334db28f096949c5d0a, type: 3}
+  - path: UI/Icons/20/length.png
+    sprite: {fileID: 21300000, guid: ecc7ac1c9d5d4d9418bf76d6d13147be, type: 3}
+  - path: UI/Icons/20/lift.png
+    sprite: {fileID: 21300000, guid: ba20af7ec959caf458de7f3e658b0eba, type: 3}
+  - path: UI/Icons/20/lift_speed.png
+    sprite: {fileID: 21300000, guid: 2549f6315208eef438c224072b6b7325, type: 3}
+  - path: UI/Icons/20/locate.png
+    sprite: {fileID: 21300000, guid: 16419879aff4d9b459a6f26a4a24c626, type: 3}
+  - path: UI/Icons/20/lock.png
+    sprite: {fileID: 21300000, guid: 5d8728aba13c9e3448c0f125e2fe2f7d, type: 3}
+  - path: UI/Icons/20/log.png
+    sprite: {fileID: 21300000, guid: bd2ff3f21baee2c468625b69a2813b7b, type: 3}
+  - path: UI/Icons/20/map.png
+    sprite: {fileID: 21300000, guid: cd9cac7b57fd44e4c8c83e631d2d4de6, type: 3}
+  - path: UI/Icons/20/menu.png
+    sprite: {fileID: 21300000, guid: 19b5680901a55094f89f0712ec51667e, type: 3}
+  - path: UI/Icons/20/miner.png
+    sprite: {fileID: 21300000, guid: c96dcf0aec1808043bfb2f8837f5fea2, type: 3}
+  - path: UI/Icons/20/minus.png
+    sprite: {fileID: 21300000, guid: f4b1284f10a231340833d521c181b292, type: 3}
+  - path: UI/Icons/20/moon.png
+    sprite: {fileID: 21300000, guid: 9d94f34e758c60b46bd5c917e4e5c46e, type: 3}
+  - path: UI/Icons/20/mouse_body.png
+    sprite: {fileID: 21300000, guid: b1611ef0927da224ebcee486efbb6544, type: 3}
+  - path: UI/Icons/20/mouse_drag.png
+    sprite: {fileID: 21300000, guid: aed509a8f717d4d4c8e70bbc387c6b94, type: 3}
+  - path: UI/Icons/20/mouse_fill_left.png
+    sprite: {fileID: 21300000, guid: 47df78800a445ff49890cc6285e00534, type: 3}
+  - path: UI/Icons/20/mouse_fill_right.png
+    sprite: {fileID: 21300000, guid: b9f7ae5a04c420942a384dede3dd91cd, type: 3}
+  - path: UI/Icons/20/mouse_left.png
+    sprite: {fileID: 21300000, guid: ad6d3a35fd1fad346aaf70dca7ef4b17, type: 3}
+  - path: UI/Icons/20/mouse_right.png
+    sprite: {fileID: 21300000, guid: 99d25803b1ff21545b6a5c1d6c4be883, type: 3}
+  - path: UI/Icons/20/mouse_wheel.png
+    sprite: {fileID: 21300000, guid: e6706ba1ccec90346b35d35451e573a9, type: 3}
+  - path: UI/Icons/20/outpost.png
+    sprite: {fileID: 21300000, guid: 3d4eb55fb057b9c4bb7d8946fa92e151, type: 3}
+  - path: UI/Icons/20/pause.png
+    sprite: {fileID: 21300000, guid: dfc0ad954704c4e47abe296e88c0815d, type: 3}
+  - path: UI/Icons/20/pickaxe.png
+    sprite: {fileID: 21300000, guid: 77eb09a4e79b65f428ed6874cb06627a, type: 3}
+  - path: UI/Icons/20/place.png
+    sprite: {fileID: 21300000, guid: b4849ae2947b94b4199aff104d6d6401, type: 3}
+  - path: UI/Icons/20/play.png
+    sprite: {fileID: 21300000, guid: c7d8fa6ddd23bbf418d9494f0fc5f1ca, type: 3}
+  - path: UI/Icons/20/plus.png
+    sprite: {fileID: 21300000, guid: c91e4f041691ace4c9dac1fdc57b948c, type: 3}
+  - path: UI/Icons/20/radio_off.png
+    sprite: {fileID: 21300000, guid: 777044756ab2a8142bdd86043a696604, type: 3}
+  - path: UI/Icons/20/radio_on.png
+    sprite: {fileID: 21300000, guid: 9d7ab0d0d94eb7648a07d13771f858a6, type: 3}
+  - path: UI/Icons/20/rain.png
+    sprite: {fileID: 21300000, guid: 72e1823963f64ca428a7f8ea0b1fc8d4, type: 3}
+  - path: UI/Icons/20/recall.png
+    sprite: {fileID: 21300000, guid: 05e3b9011d4ba114c89e134693dcaf18, type: 3}
+  - path: UI/Icons/20/recruit.png
+    sprite: {fileID: 21300000, guid: a25d7d25724b68646aacc5b7f77a6b17, type: 3}
+  - path: UI/Icons/20/reject.png
+    sprite: {fileID: 21300000, guid: 20004227ace03614492dacb7894ae2d6, type: 3}
+  - path: UI/Icons/20/restart.png
+    sprite: {fileID: 21300000, guid: 552e692c37906ec44ac711b660910f01, type: 3}
+  - path: UI/Icons/20/save.png
+    sprite: {fileID: 21300000, guid: 89735a6383b9dc84b8ebb5fe8e4513bc, type: 3}
+  - path: UI/Icons/20/search.png
+    sprite: {fileID: 21300000, guid: 516e3efbef387e84fa840a895670a3db, type: 3}
+  - path: UI/Icons/20/sell.png
+    sprite: {fileID: 21300000, guid: 3f7a404beedb8184fab60793f15ea9fb, type: 3}
+  - path: UI/Icons/20/settings.png
+    sprite: {fileID: 21300000, guid: 2d5d292b1b73cef4ebadfb5b571ef23d, type: 3}
+  - path: UI/Icons/20/sign_sell.png
+    sprite: {fileID: 21300000, guid: 772c62ea3f575b04080ec3e5815433ae, type: 3}
+  - path: UI/Icons/20/sign_upgrade.png
+    sprite: {fileID: 21300000, guid: b93df4d1a2cbe42448a420c942194e3d, type: 3}
+  - path: UI/Icons/20/snow.png
+    sprite: {fileID: 21300000, guid: 54a0025c549752d4f9235c84b0904753, type: 3}
+  - path: UI/Icons/20/speed.png
+    sprite: {fileID: 21300000, guid: 414d9182ed5d70e4ba988b4d59078529, type: 3}
+  - path: UI/Icons/20/stamina_regen.png
+    sprite: {fileID: 21300000, guid: e425c46b5c48edb40941133e0a5a8546, type: 3}
+  - path: UI/Icons/20/stop.png
+    sprite: {fileID: 21300000, guid: c71c3193e20326f43afd1ed1e6d1dd12, type: 3}
+  - path: UI/Icons/20/sun.png
+    sprite: {fileID: 21300000, guid: 90dac47346f91384989d839277f154f6, type: 3}
+  - path: UI/Icons/20/swap.png
+    sprite: {fileID: 21300000, guid: adf74020b13d7cb469b0fd11020d51dd, type: 3}
+  - path: UI/Icons/20/talent.png
+    sprite: {fileID: 21300000, guid: 39bf3a998ba4cb74da1d27f6ed3f3f6e, type: 3}
+  - path: UI/Icons/20/team.png
+    sprite: {fileID: 21300000, guid: 9654fcb7da4d4a34286f177ea46c09f5, type: 3}
+  - path: UI/Icons/20/tool_area.png
+    sprite: {fileID: 21300000, guid: a02e12bddaeeb50458045a2ec6aa7738, type: 3}
+  - path: UI/Icons/20/tool_select.png
+    sprite: {fileID: 21300000, guid: a104ff9119ddaea46bbdffb5330efa2f, type: 3}
+  - path: UI/Icons/20/upgrade.png
+    sprite: {fileID: 21300000, guid: 184415d837203da4eade1e0a27928c7e, type: 3}
+  - path: UI/Icons/20/walking.png
+    sprite: {fileID: 21300000, guid: 4f84f7b75739666499cd6488168a4ffe, type: 3}
+  - path: UI/Icons/20/warning.png
+    sprite: {fileID: 21300000, guid: ef0aa3dbb6c5f7b42813a07aa5d5f2d4, type: 3}
+  - path: UI/Icons/20/zone_clear.png
+    sprite: {fileID: 21300000, guid: 03ebac8bcb05e444fafb809cc6439f73, type: 3}
+  - path: UI/Icons/24/all_workers.png
+    sprite: {fileID: 21300000, guid: a0d3992d7b6d83248aad63a846a1cc31, type: 3}
+  - path: UI/Icons/24/auto.png
+    sprite: {fileID: 21300000, guid: 45b94f8c08fd18b4eaa2259a3c8d67b4, type: 3}
+  - path: UI/Icons/24/auto_sell.png
+    sprite: {fileID: 21300000, guid: ab455ad9aa0d50d4a8663a50614023e0, type: 3}
+  - path: UI/Icons/24/backpack.png
+    sprite: {fileID: 21300000, guid: 88a9d77cc26e5394bb3a815b3d859517, type: 3}
+  - path: UI/Icons/24/boot.png
+    sprite: {fileID: 21300000, guid: 06298bcbbf7f1a042bf15603cd4b6123, type: 3}
+  - path: UI/Icons/24/bridge.png
+    sprite: {fileID: 21300000, guid: 72e7f1f53e1d8e94f89f2a7c0d67d29f, type: 3}
+  - path: UI/Icons/24/build.png
+    sprite: {fileID: 21300000, guid: 98f65d3b9ffcb864f902c045482b519b, type: 3}
+  - path: UI/Icons/24/call.png
+    sprite: {fileID: 21300000, guid: 083375c80661b5f4abc3b69e2c0647d8, type: 3}
+  - path: UI/Icons/24/capacity.png
+    sprite: {fileID: 21300000, guid: 6f97662a04abe28458c47c22b0a62586, type: 3}
+  - path: UI/Icons/24/check.png
+    sprite: {fileID: 21300000, guid: 1a93292e4144fa940bcd43b02ab37553, type: 3}
+  - path: UI/Icons/24/chevron_down.png
+    sprite: {fileID: 21300000, guid: 5be436b701b19664d9ff4e3473466105, type: 3}
+  - path: UI/Icons/24/chevron_right.png
+    sprite: {fileID: 21300000, guid: b199f49c0e5ba6543a91faf5f0795e6a, type: 3}
+  - path: UI/Icons/24/clock.png
+    sprite: {fileID: 21300000, guid: 1c602f679c3e48a4db757afb41de6b67, type: 3}
+  - path: UI/Icons/24/close.png
+    sprite: {fileID: 21300000, guid: cdc992667a0ab354e8d6ac8dd8089669, type: 3}
+  - path: UI/Icons/24/cloud.png
+    sprite: {fileID: 21300000, guid: a8c2ce7b8624918478c7fc1f6ea46f9a, type: 3}
+  - path: UI/Icons/24/coin.png
+    sprite: {fileID: 21300000, guid: 1f98e82ac8891aa458bca2ce96c586a9, type: 3}
+  - path: UI/Icons/24/crew.png
+    sprite: {fileID: 21300000, guid: c5f6a4077e9e7f94398ab76b4f818804, type: 3}
+  - path: UI/Icons/24/demolish.png
+    sprite: {fileID: 21300000, guid: e3193b775903e6447979e5e75fbe3833, type: 3}
+  - path: UI/Icons/24/depth.png
+    sprite: {fileID: 21300000, guid: 6f6189d8fd47f81458f6af551698198c, type: 3}
+  - path: UI/Icons/24/diamond.png
+    sprite: {fileID: 21300000, guid: ff3ace35a3f2d184f9f54bcabacf9748, type: 3}
+  - path: UI/Icons/24/dig_power.png
+    sprite: {fileID: 21300000, guid: 65c905d69a72cdd44b9952bf5343af16, type: 3}
+  - path: UI/Icons/24/dig_range.png
+    sprite: {fileID: 21300000, guid: a60f027a87298f04db361f314a24e92d, type: 3}
+  - path: UI/Icons/24/dig_speed.png
+    sprite: {fileID: 21300000, guid: 0402a03ec0018894787b85bbdea2455a, type: 3}
+  - path: UI/Icons/24/dismiss.png
+    sprite: {fileID: 21300000, guid: 1386d1c2aa2e67248b12e292b6862d6d, type: 3}
+  - path: UI/Icons/24/drill.png
+    sprite: {fileID: 21300000, guid: 50b73ec94b0a06e4f8a75d46c80b382a, type: 3}
+  - path: UI/Icons/24/dynamite.png
+    sprite: {fileID: 21300000, guid: f7e5605e11fa6d3459e4124d7e8b6e3b, type: 3}
+  - path: UI/Icons/24/edge_arrow.png
+    sprite: {fileID: 21300000, guid: 9c95963e979cb2646b7460ac38117ff5, type: 3}
+  - path: UI/Icons/24/edge_arrow_0.png
+    sprite: {fileID: 21300000, guid: 5e61aeef8539d4045b4579379b6bc29f, type: 3}
+  - path: UI/Icons/24/edge_arrow_135.png
+    sprite: {fileID: 21300000, guid: d9b4c9033db563146b9947c0bd2ba180, type: 3}
+  - path: UI/Icons/24/edge_arrow_180.png
+    sprite: {fileID: 21300000, guid: 5e797909d76f4104b80bf287262f9c82, type: 3}
+  - path: UI/Icons/24/edge_arrow_225.png
+    sprite: {fileID: 21300000, guid: 7904f89c22700414eb4b0f66031d74b3, type: 3}
+  - path: UI/Icons/24/edge_arrow_270.png
+    sprite: {fileID: 21300000, guid: fd6a7f82c31947e4cba0b73a6e925a06, type: 3}
+  - path: UI/Icons/24/edge_arrow_315.png
+    sprite: {fileID: 21300000, guid: 15c4fecd9cc894f4bb77e90c32ffe4bb, type: 3}
+  - path: UI/Icons/24/edge_arrow_45.png
+    sprite: {fileID: 21300000, guid: 33d919ea05577c64ca040b95dcf72e45, type: 3}
+  - path: UI/Icons/24/edge_arrow_90.png
+    sprite: {fileID: 21300000, guid: d9b86194406a56e46bf387b5f180e64c, type: 3}
+  - path: UI/Icons/24/exit.png
+    sprite: {fileID: 21300000, guid: b976936e0fc2a754199d0f55e4e9b814, type: 3}
+  - path: UI/Icons/24/eye.png
+    sprite: {fileID: 21300000, guid: fd23cef9d90c6384783f50470caff28f, type: 3}
+  - path: UI/Icons/24/eye_off.png
+    sprite: {fileID: 21300000, guid: 2291d32d86b6ae549b93bc420fc48173, type: 3}
+  - path: UI/Icons/24/facility.png
+    sprite: {fileID: 21300000, guid: 4e476ed97bf1ad744bae69f4e960b249, type: 3}
+  - path: UI/Icons/24/fit.png
+    sprite: {fileID: 21300000, guid: 73621235c160ace4ab59d22ee19c3acc, type: 3}
+  - path: UI/Icons/24/fog.png
+    sprite: {fileID: 21300000, guid: 99e94130fbe93d9438a5ef403f827090, type: 3}
+  - path: UI/Icons/24/goal.png
+    sprite: {fileID: 21300000, guid: d264907b836472943a733623435810c3, type: 3}
+  - path: UI/Icons/24/heart.png
+    sprite: {fileID: 21300000, guid: 4ed94af4599b232488b37abc4da6448f, type: 3}
+  - path: UI/Icons/24/helmet.png
+    sprite: {fileID: 21300000, guid: 31589a181a1a44d4790018390410f04c, type: 3}
+  - path: UI/Icons/24/help.png
+    sprite: {fileID: 21300000, guid: c65d2478ee57bfe4c81f57f084a27943, type: 3}
+  - path: UI/Icons/24/hold.png
+    sprite: {fileID: 21300000, guid: a9f33b9673f2db845972a4ebcf830eed, type: 3}
+  - path: UI/Icons/24/idle.png
+    sprite: {fileID: 21300000, guid: a9cee96a3d34b5540af0b788ceba8f4b, type: 3}
+  - path: UI/Icons/24/info.png
+    sprite: {fileID: 21300000, guid: a45c19d5bb8269143b7ee971032d55fb, type: 3}
+  - path: UI/Icons/24/lamp.png
+    sprite: {fileID: 21300000, guid: 8c0916bd4c5c1d8408ac43773c55ae4b, type: 3}
+  - path: UI/Icons/24/laser.png
+    sprite: {fileID: 21300000, guid: 13229af7720a5044daebe8bc30fa502a, type: 3}
+  - path: UI/Icons/24/ledge.png
+    sprite: {fileID: 21300000, guid: fb7087c002e58f646b83bd8216eec1d3, type: 3}
+  - path: UI/Icons/24/length.png
+    sprite: {fileID: 21300000, guid: cdef5caa61668744ead3da794754ff14, type: 3}
+  - path: UI/Icons/24/lift.png
+    sprite: {fileID: 21300000, guid: 51da5261ffb147a41b4bbd0b7eebcfdd, type: 3}
+  - path: UI/Icons/24/lift_speed.png
+    sprite: {fileID: 21300000, guid: 06b4381638f51a14e8f78035155731bf, type: 3}
+  - path: UI/Icons/24/locate.png
+    sprite: {fileID: 21300000, guid: 270a1dfe1d5367b43b939fc10af86156, type: 3}
+  - path: UI/Icons/24/lock.png
+    sprite: {fileID: 21300000, guid: fd11de2cbfc7cd14da48446e7f4d1bb0, type: 3}
+  - path: UI/Icons/24/log.png
+    sprite: {fileID: 21300000, guid: e714f0787c79b8d46bfbbe718b8207ae, type: 3}
+  - path: UI/Icons/24/map.png
+    sprite: {fileID: 21300000, guid: ddf02cad377f3d8429395da8a61e231b, type: 3}
+  - path: UI/Icons/24/menu.png
+    sprite: {fileID: 21300000, guid: 84414b9a4862402408f50cfa66d7fcfe, type: 3}
+  - path: UI/Icons/24/miner.png
+    sprite: {fileID: 21300000, guid: f63b67f0936eed0428ec993e7dc93592, type: 3}
+  - path: UI/Icons/24/minus.png
+    sprite: {fileID: 21300000, guid: 87a3c6cc59af2ca46aed4cfe3ba24e98, type: 3}
+  - path: UI/Icons/24/moon.png
+    sprite: {fileID: 21300000, guid: da982fa0249af3e4abc1fcd08710d67e, type: 3}
+  - path: UI/Icons/24/mouse_body.png
+    sprite: {fileID: 21300000, guid: 01bacc77300a93a46bb8272c450d75e2, type: 3}
+  - path: UI/Icons/24/mouse_drag.png
+    sprite: {fileID: 21300000, guid: a103c8e0bdece2349964e5253de5a3d3, type: 3}
+  - path: UI/Icons/24/mouse_fill_left.png
+    sprite: {fileID: 21300000, guid: a4951911137d7d14298d85fcf774e28d, type: 3}
+  - path: UI/Icons/24/mouse_fill_right.png
+    sprite: {fileID: 21300000, guid: c1f82ff08c49e1e4292c3815bc065e06, type: 3}
+  - path: UI/Icons/24/mouse_left.png
+    sprite: {fileID: 21300000, guid: 2a5013c490e33674a9055e6790059de4, type: 3}
+  - path: UI/Icons/24/mouse_right.png
+    sprite: {fileID: 21300000, guid: d8dc9a078bcbcc945889c3a818d0d800, type: 3}
+  - path: UI/Icons/24/mouse_wheel.png
+    sprite: {fileID: 21300000, guid: 14fcde2680b1d3646a166ad54156cc7c, type: 3}
+  - path: UI/Icons/24/outpost.png
+    sprite: {fileID: 21300000, guid: 0d4f17e6c59bace42b9115593c87636c, type: 3}
+  - path: UI/Icons/24/pause.png
+    sprite: {fileID: 21300000, guid: e77224822d533004a90ee4e62b04eaac, type: 3}
+  - path: UI/Icons/24/pickaxe.png
+    sprite: {fileID: 21300000, guid: 416715241f2f164418339823aeee4748, type: 3}
+  - path: UI/Icons/24/place.png
+    sprite: {fileID: 21300000, guid: f48c98fe423da7f43a0117075d2f8c98, type: 3}
+  - path: UI/Icons/24/play.png
+    sprite: {fileID: 21300000, guid: 4f6366d645375134496e86564d35590b, type: 3}
+  - path: UI/Icons/24/plus.png
+    sprite: {fileID: 21300000, guid: 761246bd4d95f2f49a8b31d53dffe553, type: 3}
+  - path: UI/Icons/24/radio_off.png
+    sprite: {fileID: 21300000, guid: 52f870165fced32458f9fbf23f086616, type: 3}
+  - path: UI/Icons/24/radio_on.png
+    sprite: {fileID: 21300000, guid: cd5429ea1d6e1584286cdf55e058a466, type: 3}
+  - path: UI/Icons/24/rain.png
+    sprite: {fileID: 21300000, guid: 74fb3d9bf82b23b4c9beef3f553a3b92, type: 3}
+  - path: UI/Icons/24/recall.png
+    sprite: {fileID: 21300000, guid: 6deb0bb947af871489192ca8599a109e, type: 3}
+  - path: UI/Icons/24/recruit.png
+    sprite: {fileID: 21300000, guid: ad50ce306822eea4280808da39b5b347, type: 3}
+  - path: UI/Icons/24/reject.png
+    sprite: {fileID: 21300000, guid: 7e7e655a5b651ff48b29f96dfb635213, type: 3}
+  - path: UI/Icons/24/restart.png
+    sprite: {fileID: 21300000, guid: a00223cdb580a954aa988da5686072f4, type: 3}
+  - path: UI/Icons/24/save.png
+    sprite: {fileID: 21300000, guid: 819797dcd84844d4ca7f73f743e7bd65, type: 3}
+  - path: UI/Icons/24/search.png
+    sprite: {fileID: 21300000, guid: d624a86d9b8f02444b0a09827e2f2211, type: 3}
+  - path: UI/Icons/24/sell.png
+    sprite: {fileID: 21300000, guid: 2bf0241c95379c74388839d30eeb094a, type: 3}
+  - path: UI/Icons/24/settings.png
+    sprite: {fileID: 21300000, guid: 68281b0528498f4409a48638c735efb7, type: 3}
+  - path: UI/Icons/24/sign_sell.png
+    sprite: {fileID: 21300000, guid: 2742d32f312693341b5a7fb03f382ad6, type: 3}
+  - path: UI/Icons/24/sign_upgrade.png
+    sprite: {fileID: 21300000, guid: 6d9e010a4fdcd084f88bd8f340114c44, type: 3}
+  - path: UI/Icons/24/snow.png
+    sprite: {fileID: 21300000, guid: 89f0939e44b0fb34c8baf018f5b2e580, type: 3}
+  - path: UI/Icons/24/speed.png
+    sprite: {fileID: 21300000, guid: f9b26626b794782478e8a27a1f01c286, type: 3}
+  - path: UI/Icons/24/stamina_regen.png
+    sprite: {fileID: 21300000, guid: ef052eeeab4f90846bd6ba4e4b42705d, type: 3}
+  - path: UI/Icons/24/stop.png
+    sprite: {fileID: 21300000, guid: 3b7ab1c2135a92048b1716c265c60d6f, type: 3}
+  - path: UI/Icons/24/sun.png
+    sprite: {fileID: 21300000, guid: 0ee6a6d23d5eedd498a0e864b5e3c65a, type: 3}
+  - path: UI/Icons/24/swap.png
+    sprite: {fileID: 21300000, guid: a55e611e06a6c39428adf5b64423f8e1, type: 3}
+  - path: UI/Icons/24/talent.png
+    sprite: {fileID: 21300000, guid: 9609c6411826f284eb089a3e8f5abdc1, type: 3}
+  - path: UI/Icons/24/team.png
+    sprite: {fileID: 21300000, guid: fb11006f4a2a9324f9e2ff241dfefb19, type: 3}
+  - path: UI/Icons/24/tool_area.png
+    sprite: {fileID: 21300000, guid: 120d4a3155d7e03448908677af29afc5, type: 3}
+  - path: UI/Icons/24/tool_select.png
+    sprite: {fileID: 21300000, guid: 2a350417175a89248991def9d987a4e3, type: 3}
+  - path: UI/Icons/24/upgrade.png
+    sprite: {fileID: 21300000, guid: 810144137c7d59e4ba090ecdaa4fa6e4, type: 3}
+  - path: UI/Icons/24/walking.png
+    sprite: {fileID: 21300000, guid: fbb8b86ba76a91e479d98719b8f3b5e9, type: 3}
+  - path: UI/Icons/24/warning.png
+    sprite: {fileID: 21300000, guid: 250ef41d42d37a441989df681635ef20, type: 3}
+  - path: UI/Icons/24/zone_clear.png
+    sprite: {fileID: 21300000, guid: 66b34b02a935c52468713b67bef2e9cf, type: 3}
+  - path: UI/Icons/32/check.png
+    sprite: {fileID: 21300000, guid: 9effedb89911b374290f6980d70a9bb1, type: 3}
+  - path: UI/Icons/32/mouse_body.png
+    sprite: {fileID: 21300000, guid: bcb783b87d97a9448bcb14762d60a35e, type: 3}
+  - path: UI/Icons/32/mouse_fill_left.png
+    sprite: {fileID: 21300000, guid: d9e154cd4da945549a50ebd4a587fb01, type: 3}
+  - path: UI/Icons/32/mouse_fill_right.png
+    sprite: {fileID: 21300000, guid: 8b3e9dd86cc1b1e44befc86f1e4236d9, type: 3}
+  - path: UI/Icons/32/mouse_wheel.png
+    sprite: {fileID: 21300000, guid: 3f5eff3ddb8d3e1479f38c8174645aef, type: 3}
+  - path: UI/Icons/all_workers.png
+    sprite: {fileID: 21300000, guid: 9d09257ca2751d5428ef5695294a8691, type: 3}
+  - path: UI/Icons/auto.png
+    sprite: {fileID: 21300000, guid: 96f9da56445da67488afd2a8af8346d2, type: 3}
+  - path: UI/Icons/auto_sell.png
+    sprite: {fileID: 21300000, guid: 909420fab59f07a459229d6345d6174d, type: 3}
+  - path: UI/Icons/backpack.png
+    sprite: {fileID: 21300000, guid: 3a178b04044f47c47835064bd4972be1, type: 3}
+  - path: UI/Icons/boot.png
+    sprite: {fileID: 21300000, guid: 8861f7f535f6a7e478a630abdf8e07c7, type: 3}
+  - path: UI/Icons/bridge.png
+    sprite: {fileID: 21300000, guid: 6f7b35946300afc40a98ce40c1320663, type: 3}
+  - path: UI/Icons/build.png
+    sprite: {fileID: 21300000, guid: 0d2d0f5da17251a49a0215eccddde80e, type: 3}
+  - path: UI/Icons/call.png
+    sprite: {fileID: 21300000, guid: f3e892b69bdf7054f9acfa96a8df9765, type: 3}
+  - path: UI/Icons/capacity.png
+    sprite: {fileID: 21300000, guid: ea74efe503a5ae24ebbd33e1d34e71e9, type: 3}
+  - path: UI/Icons/check.png
+    sprite: {fileID: 21300000, guid: 7f04d29b7efa10d4eb4da54c565de9fa, type: 3}
+  - path: UI/Icons/chevron_down.png
+    sprite: {fileID: 21300000, guid: e941b0c52d12f9f41816097d9ffc2ec9, type: 3}
+  - path: UI/Icons/chevron_right.png
+    sprite: {fileID: 21300000, guid: 98cc90bea3850084fbf08c21664b052f, type: 3}
+  - path: UI/Icons/clock.png
+    sprite: {fileID: 21300000, guid: 5e23d25a6878adf48a8d89c06ee92a1f, type: 3}
+  - path: UI/Icons/close.png
+    sprite: {fileID: 21300000, guid: c0bb9f0879e87c6498fee7b639920bec, type: 3}
+  - path: UI/Icons/cloud.png
+    sprite: {fileID: 21300000, guid: 22fa20522d050af41a7e54a4d9b53891, type: 3}
+  - path: UI/Icons/coin.png
+    sprite: {fileID: 21300000, guid: 321ea97a901122a4e880f1e282352fea, type: 3}
+  - path: UI/Icons/crew.png
+    sprite: {fileID: 21300000, guid: 93799b40e3ceb264588826823edc92f1, type: 3}
+  - path: UI/Icons/demolish.png
+    sprite: {fileID: 21300000, guid: df3edaedc5649c846b82402d15ce840a, type: 3}
+  - path: UI/Icons/depth.png
+    sprite: {fileID: 21300000, guid: 79975c4b539d2f344a32204dc033d086, type: 3}
+  - path: UI/Icons/diamond.png
+    sprite: {fileID: 21300000, guid: 9edfc72dac5d68f44acd8440289a6366, type: 3}
+  - path: UI/Icons/dig_power.png
+    sprite: {fileID: 21300000, guid: 5072f0cf468dfc84a8623d176251fbac, type: 3}
+  - path: UI/Icons/dig_range.png
+    sprite: {fileID: 21300000, guid: 6e7a26e38ccd29c4f9c1ba44d6830a2d, type: 3}
+  - path: UI/Icons/dig_speed.png
+    sprite: {fileID: 21300000, guid: b20ec0278f6a00345b2064342bd6191a, type: 3}
+  - path: UI/Icons/dismiss.png
+    sprite: {fileID: 21300000, guid: fed777b42d4f9724cb526db7214fd3a1, type: 3}
+  - path: UI/Icons/drill.png
+    sprite: {fileID: 21300000, guid: 27835d525f7ba98408d9a7afe78b0389, type: 3}
+  - path: UI/Icons/dynamite.png
+    sprite: {fileID: 21300000, guid: 6b694c79b9287f24bae163c5faf15139, type: 3}
+  - path: UI/Icons/edge_arrow.png
+    sprite: {fileID: 21300000, guid: c5d17d6e8fdd93c4eac0767fdc1e2be0, type: 3}
+  - path: UI/Icons/edge_arrow_0.png
+    sprite: {fileID: 21300000, guid: fdfe2382ff33b844892026c4e3963871, type: 3}
+  - path: UI/Icons/edge_arrow_135.png
+    sprite: {fileID: 21300000, guid: 45442734bcd767c409c058d446d6170d, type: 3}
+  - path: UI/Icons/edge_arrow_180.png
+    sprite: {fileID: 21300000, guid: 53eecf0e52b5dc54cb229c0ed737648b, type: 3}
+  - path: UI/Icons/edge_arrow_225.png
+    sprite: {fileID: 21300000, guid: ad04523ca37951d4d8dfff97befd5eb4, type: 3}
+  - path: UI/Icons/edge_arrow_270.png
+    sprite: {fileID: 21300000, guid: 13e3bacc43ed72e449870011132821b2, type: 3}
+  - path: UI/Icons/edge_arrow_315.png
+    sprite: {fileID: 21300000, guid: 634f7ef2981c068459eee58b0761179e, type: 3}
+  - path: UI/Icons/edge_arrow_45.png
+    sprite: {fileID: 21300000, guid: bfd400b4da1898e4b982487fc908b7da, type: 3}
+  - path: UI/Icons/edge_arrow_90.png
+    sprite: {fileID: 21300000, guid: d3575f26297d84e43b71e005ea3877ac, type: 3}
+  - path: UI/Icons/exit.png
+    sprite: {fileID: 21300000, guid: 99f341f32fddf2341bd6ca5646ae1771, type: 3}
+  - path: UI/Icons/eye.png
+    sprite: {fileID: 21300000, guid: 0ecd94bb516898e4183fc49e257b2471, type: 3}
+  - path: UI/Icons/eye_off.png
+    sprite: {fileID: 21300000, guid: 6c2b86aea719bf245992473a17b0a3a9, type: 3}
+  - path: UI/Icons/facility.png
+    sprite: {fileID: 21300000, guid: a5819a8793e858542bb06661c9aebe95, type: 3}
+  - path: UI/Icons/fit.png
+    sprite: {fileID: 21300000, guid: 2f19e1e8d6511674a8e4b418324caf80, type: 3}
+  - path: UI/Icons/fog.png
+    sprite: {fileID: 21300000, guid: 23bc3c406a2a2de45ac487715deab386, type: 3}
+  - path: UI/Icons/goal.png
+    sprite: {fileID: 21300000, guid: d631fc0a6db5b304c8a40934c36c0a3f, type: 3}
+  - path: UI/Icons/heart.png
+    sprite: {fileID: 21300000, guid: ff1fd5a8ddbb6f64fa8f79b96fc41a18, type: 3}
+  - path: UI/Icons/helmet.png
+    sprite: {fileID: 21300000, guid: d64ad95b30ec3e2419be0b78b48b2160, type: 3}
+  - path: UI/Icons/help.png
+    sprite: {fileID: 21300000, guid: 40b168851925442499be99e30b740eb9, type: 3}
+  - path: UI/Icons/hold.png
+    sprite: {fileID: 21300000, guid: d465600e1fd07a741bc279445aa1f259, type: 3}
+  - path: UI/Icons/idle.png
+    sprite: {fileID: 21300000, guid: 9eb4dab4f106d5f4583645f5ec0f6504, type: 3}
+  - path: UI/Icons/info.png
+    sprite: {fileID: 21300000, guid: 277aea6081fa32c44b0a239169bd6455, type: 3}
+  - path: UI/Icons/lamp.png
+    sprite: {fileID: 21300000, guid: 2c3462664b05ab64bafce7a8b8e8007c, type: 3}
+  - path: UI/Icons/laser.png
+    sprite: {fileID: 21300000, guid: 3daa43312ee8fc84e90b207bbc9c7cd3, type: 3}
+  - path: UI/Icons/ledge.png
+    sprite: {fileID: 21300000, guid: 5b0021f05a9011f4fb01c64835db5462, type: 3}
+  - path: UI/Icons/length.png
+    sprite: {fileID: 21300000, guid: 658a95970a4c24549ab5e9d54e7b790e, type: 3}
+  - path: UI/Icons/lift.png
+    sprite: {fileID: 21300000, guid: d7ed49988d0091e4fb6e17fa418e1205, type: 3}
+  - path: UI/Icons/lift_speed.png
+    sprite: {fileID: 21300000, guid: e17d5256f2fdd3541814a3c31699bdb0, type: 3}
+  - path: UI/Icons/locate.png
+    sprite: {fileID: 21300000, guid: a959dce48bce7064ba40f9d672777dbc, type: 3}
+  - path: UI/Icons/lock.png
+    sprite: {fileID: 21300000, guid: 05a933f226f92a946b8fccf64d2efe35, type: 3}
+  - path: UI/Icons/log.png
+    sprite: {fileID: 21300000, guid: 912d0f69dcdb7114dbd900a8dcc31ed2, type: 3}
+  - path: UI/Icons/map.png
+    sprite: {fileID: 21300000, guid: a4b27676a5aa0c94a89178b6a90ebaa3, type: 3}
+  - path: UI/Icons/menu.png
+    sprite: {fileID: 21300000, guid: 50068983aebd5984f86ba59e2bf4ef64, type: 3}
+  - path: UI/Icons/miner.png
+    sprite: {fileID: 21300000, guid: da0b3a5684a7d634a8f53b993ebbc880, type: 3}
+  - path: UI/Icons/minus.png
+    sprite: {fileID: 21300000, guid: cf2e401459ad8314298fc4b1004b1cbf, type: 3}
+  - path: UI/Icons/moon.png
+    sprite: {fileID: 21300000, guid: 0832fe8d35a1c8d458257cb57111f802, type: 3}
+  - path: UI/Icons/mouse_body.png
+    sprite: {fileID: 21300000, guid: a01d7e10404548a44b774e8eeed51086, type: 3}
+  - path: UI/Icons/mouse_drag.png
+    sprite: {fileID: 21300000, guid: 3b5ba21897004754ba42780f6ed7db6c, type: 3}
+  - path: UI/Icons/mouse_fill_left.png
+    sprite: {fileID: 21300000, guid: 7067c0f9728810242a51b0b8a61d107a, type: 3}
+  - path: UI/Icons/mouse_fill_right.png
+    sprite: {fileID: 21300000, guid: 8079cfee84911da45bcc182345f572c8, type: 3}
+  - path: UI/Icons/mouse_left.png
+    sprite: {fileID: 21300000, guid: bc768d8a6efd974449bd1fe34d3650c6, type: 3}
+  - path: UI/Icons/mouse_right.png
+    sprite: {fileID: 21300000, guid: 498eadd6a3402764398ed0c4eb32d6f2, type: 3}
+  - path: UI/Icons/mouse_wheel.png
+    sprite: {fileID: 21300000, guid: cb8dccc873877904790d83d65b8524dd, type: 3}
+  - path: UI/Icons/outpost.png
+    sprite: {fileID: 21300000, guid: 0b834b6fad16fd44c8b7cf8b9a729c02, type: 3}
+  - path: UI/Icons/pause.png
+    sprite: {fileID: 21300000, guid: da9cc7ec7bf4ef544810f7cfbc92e5fc, type: 3}
+  - path: UI/Icons/pickaxe.png
+    sprite: {fileID: 21300000, guid: 666f9ac5a357f554299804984dc480d3, type: 3}
+  - path: UI/Icons/place.png
+    sprite: {fileID: 21300000, guid: bce5b53e2529816488351d31ac2cc008, type: 3}
+  - path: UI/Icons/play.png
+    sprite: {fileID: 21300000, guid: f282298c54844544a8d24277fe8d3dab, type: 3}
+  - path: UI/Icons/plus.png
+    sprite: {fileID: 21300000, guid: e081e76352075e54fb670bbeab0c143f, type: 3}
+  - path: UI/Icons/radio_off.png
+    sprite: {fileID: 21300000, guid: 92069693362982847a9add1d49d3f87f, type: 3}
+  - path: UI/Icons/radio_on.png
+    sprite: {fileID: 21300000, guid: 3d1f0794a7792dd4e9a77024b068d955, type: 3}
+  - path: UI/Icons/rain.png
+    sprite: {fileID: 21300000, guid: 545420e54b5f5f649bf92d37af220914, type: 3}
+  - path: UI/Icons/recall.png
+    sprite: {fileID: 21300000, guid: d8c2f5e36b07ec74194a880f2af6e90a, type: 3}
+  - path: UI/Icons/recruit.png
+    sprite: {fileID: 21300000, guid: 5bfff95d405b8e94eab37b300c80d33e, type: 3}
+  - path: UI/Icons/reject.png
+    sprite: {fileID: 21300000, guid: c179c1466073f13479873dc8932f5774, type: 3}
+  - path: UI/Icons/restart.png
+    sprite: {fileID: 21300000, guid: c542f6bf0a56b9c4f8a1fd7ff6daf6de, type: 3}
+  - path: UI/Icons/save.png
+    sprite: {fileID: 21300000, guid: b5384a495083de4498c7cc103df45c9a, type: 3}
+  - path: UI/Icons/search.png
+    sprite: {fileID: 21300000, guid: c5010543aec35e5409ea4de69d44205e, type: 3}
+  - path: UI/Icons/sell.png
+    sprite: {fileID: 21300000, guid: febb6d7ab8b13084690034cfeecdda4d, type: 3}
+  - path: UI/Icons/settings.png
+    sprite: {fileID: 21300000, guid: 08ae70240f3eb3e4da1a592a6f9f844a, type: 3}
+  - path: UI/Icons/sign_sell.png
+    sprite: {fileID: 21300000, guid: caadaa1c00b43834eb69a0c44aec169e, type: 3}
+  - path: UI/Icons/sign_upgrade.png
+    sprite: {fileID: 21300000, guid: ab5476703bacbf24abf57dfe3ce44e37, type: 3}
+  - path: UI/Icons/snow.png
+    sprite: {fileID: 21300000, guid: f226de2c329d3e8429ad9e7c301e23ff, type: 3}
+  - path: UI/Icons/speed.png
+    sprite: {fileID: 21300000, guid: 6cd0e85ed75f6cb4ab67b96d676c2544, type: 3}
+  - path: UI/Icons/stamina_regen.png
+    sprite: {fileID: 21300000, guid: 4bbfeaa52aaf1ed4496f9988363eb42e, type: 3}
+  - path: UI/Icons/stop.png
+    sprite: {fileID: 21300000, guid: d7ed14d5e4ad44841b725e85745b7ec0, type: 3}
+  - path: UI/Icons/sun.png
+    sprite: {fileID: 21300000, guid: 31477473bbce5774d9b05feba41c3600, type: 3}
+  - path: UI/Icons/swap.png
+    sprite: {fileID: 21300000, guid: 5fef2e3c3fd0f954bb59bbf7e7d94eb8, type: 3}
+  - path: UI/Icons/talent.png
+    sprite: {fileID: 21300000, guid: 0b09af73478b9b049a779aa39c1536ff, type: 3}
+  - path: UI/Icons/team.png
+    sprite: {fileID: 21300000, guid: f47ad6503088ddd4b924aa5913c9524a, type: 3}
+  - path: UI/Icons/tool_area.png
+    sprite: {fileID: 21300000, guid: 2f4d45050248c2c4db175ab6d310ea9f, type: 3}
+  - path: UI/Icons/tool_select.png
+    sprite: {fileID: 21300000, guid: 779d82c854947124ab01a6b64059b692, type: 3}
+  - path: UI/Icons/upgrade.png
+    sprite: {fileID: 21300000, guid: d2cf6570746d7574fb0c7714823e6dff, type: 3}
+  - path: UI/Icons/walking.png
+    sprite: {fileID: 21300000, guid: ef0595aba4ba34d4cbe8dbc9d0f8c811, type: 3}
+  - path: UI/Icons/warning.png
+    sprite: {fileID: 21300000, guid: 3d58cbf666f440f49b65d96a4f00a376, type: 3}
+  - path: UI/Icons/zone_clear.png
+    sprite: {fileID: 21300000, guid: 4cfbca6c9326f334b9675badcaaf4044, type: 3}
+  - path: UI/Map.png
+    sprite: {fileID: 21300000, guid: 11c75bd157be6284cac3f38c3de4de0c, type: 3}
+  - path: UI/Moon.png
+    sprite: {fileID: 21300000, guid: 078fbc55c1ef9d64d8620f7031fab548, type: 3}
+  - path: UI/Pause.png
+    sprite: {fileID: 21300000, guid: a482cb876519b244b8d48d00efc65308, type: 3}
+  - path: UI/Pickaxe.png
+    sprite: {fileID: 21300000, guid: 84dd4f4e8dd11584f978ecb747a638ef, type: 3}
+  - path: UI/Play.png
+    sprite: {fileID: 21300000, guid: 1db1016641fd3594fa542ff543ec3ede, type: 3}
+  - path: UI/Recruit.png
+    sprite: {fileID: 21300000, guid: 5c9d4364060c9ac47883e43d325862d6, type: 3}
+  - path: UI/Sell.png
+    sprite: {fileID: 21300000, guid: 16254ba420e8f4d4b9a4f7e1d9a8c94a, type: 3}
+  - path: UI/Settings.png
+    sprite: {fileID: 21300000, guid: 9b6ff24892a75394e992cc936da9ef23, type: 3}
+  - path: UI/SpeechBubble.png
+    sprite: {fileID: 21300000, guid: 5b5537944ebbb614695cd708627077ce, type: 3}
+  - path: UI/Speed.png
+    sprite: {fileID: 21300000, guid: 49d1bb9ae367d2046975f2f89323dd17, type: 3}
+  - path: UI/Stamina.png
+    sprite: {fileID: 21300000, guid: c2016e3027747e04695455c07f4f97ea, type: 3}
+  - path: UI/Sun.png
+    sprite: {fileID: 21300000, guid: 9692dbeb1bdb1494f973023c77071e00, type: 3}
+  - path: UI/Team.png
+    sprite: {fileID: 21300000, guid: f52e4230d51b1ef479991b21bfc78527, type: 3}
+  - path: UI/Thirst.png
+    sprite: {fileID: 21300000, guid: a73ba4a6d4ef3c6438f4862a27a6772b, type: 3}
+  - path: UI/Upgrade.png
+    sprite: {fileID: 21300000, guid: b75ed609d71cf74419d4a8eadca5068c, type: 3}
+  - path: UIComponents/Button.png
+    sprite: {fileID: 21300000, guid: 8cd42f6a9ccecfd418e633ad2c0b1102, type: 3}
+  - path: UIComponents/Check.png
+    sprite: {fileID: 21300000, guid: 70439090b2e083144ba89f1b69e16c16, type: 3}
+  - path: UIComponents/ChevronDown.png
+    sprite: {fileID: 21300000, guid: 8513e889bba705544b5dc09c4db086af, type: 3}
+  - path: UIComponents/Circle.png
+    sprite: {fileID: 21300000, guid: 917970e5da0ecfb4087687cfb4e949c6, type: 3}
+  - path: UIComponents/Close.png
+    sprite: {fileID: 21300000, guid: 80d7e20947781ec42a6fff01cbb9a97d, type: 3}
+  - path: UIComponents/Crane.png
+    sprite: {fileID: 21300000, guid: c06ea5252f9344346a98d5fa67468a3e, type: 3}
+  - path: UIComponents/Dash.png
+    sprite: {fileID: 21300000, guid: ec9720adafb73464a966cd54c4ef8919, type: 3}
+  - path: UIComponents/Diamond.png
+    sprite: {fileID: 21300000, guid: 16c49185a733da744b8030a043c104b7, type: 3}
+  - path: UIComponents/Dot6.png
+    sprite: {fileID: 21300000, guid: 207f0575e7d6e774f911e028c2821d2a, type: 3}
+  - path: UIComponents/EdgeFrame.png
+    sprite: {fileID: 21300000, guid: 429ea3d6fa79793428a9b558bd75ac58, type: 3}
+  - path: UIComponents/Facility.png
+    sprite: {fileID: 21300000, guid: 956cec4852b007a4b9b7c5ecc7764e0d, type: 3}
+  - path: UIComponents/Fit.png
+    sprite: {fileID: 21300000, guid: b807821206db3234ebf190eb0c8c2a2f, type: 3}
+  - path: UIComponents/Heart.png
+    sprite: {fileID: 21300000, guid: 07a647b40783afe4bafa3284d7c56cba, type: 3}
+  - path: UIComponents/Hold.png
+    sprite: {fileID: 21300000, guid: 3ea8aa78fa3620d469f41af7d27e70ef, type: 3}
+  - path: UIComponents/Lift.png
+    sprite: {fileID: 21300000, guid: 1534e67a4f83ee04f90010740b7bc135, type: 3}
+  - path: UIComponents/Lock.png
+    sprite: {fileID: 21300000, guid: d6c0383d91937224497437ae1cc5eafd, type: 3}
+  - path: UIComponents/Miner.png
+    sprite: {fileID: 21300000, guid: 3309e43033d579748b97f502443d32c9, type: 3}
+  - path: UIComponents/MouseBody.png
+    sprite: {fileID: 21300000, guid: ac6d6eeb3e0dd8f439a2f86a6632a5c8, type: 3}
+  - path: UIComponents/MouseFillLeft.png
+    sprite: {fileID: 21300000, guid: ae3c226e44b928f448572864d09aa3e7, type: 3}
+  - path: UIComponents/MouseFillRight.png
+    sprite: {fileID: 21300000, guid: 40a762531e69944409ac89388b84fdf0, type: 3}
+  - path: UIComponents/MouseWheel.png
+    sprite: {fileID: 21300000, guid: 2916654c07722bd4885c6ae06199d10c, type: 3}
+  - path: UIComponents/Panel.png
+    sprite: {fileID: 21300000, guid: 87ff53d64555f0e4d81a192fd25ee04c, type: 3}
+  - path: UIComponents/Pill.png
+    sprite: {fileID: 21300000, guid: e7ff58e96d440fb41a222fee583e4c96, type: 3}
+  - path: UIComponents/Q12.png
+    sprite: {fileID: 21300000, guid: 44819d8e1f0d6ac45a7f2e93f2b0e260, type: 3}
+  - path: UIComponents/Q12Line.png
+    sprite: {fileID: 21300000, guid: 79c5d5b417eb1cc4f9d9bb6f160bc761, type: 3}
+  - path: UIComponents/Q8.png
+    sprite: {fileID: 21300000, guid: de1425697b2474f4e9b7a5c886a62c03, type: 3}
+  - path: UIComponents/Q8Line.png
+    sprite: {fileID: 21300000, guid: 9f8f0cb062ca70d488118bcefffc1605, type: 3}
+  - path: UIComponents/R12.png
+    sprite: {fileID: 21300000, guid: 3d008caaa6581e8418dffc3920da14bd, type: 3}
+  - path: UIComponents/R12Line.png
+    sprite: {fileID: 21300000, guid: 279be6a3b45b7f9428a9ba0acf4cf6d5, type: 3}
+  - path: UIComponents/R4.png
+    sprite: {fileID: 21300000, guid: 46112b2745b25b8408ed67b970dce739, type: 3}
+  - path: UIComponents/R4Ring.png
+    sprite: {fileID: 21300000, guid: 3ccf5e90ba8f59e49a88b0584922d799, type: 3}
+  - path: UIComponents/R8.png
+    sprite: {fileID: 21300000, guid: d0662d6e0eaaccb428f001fc34884519, type: 3}
+  - path: UIComponents/R8Cut.png
+    sprite: {fileID: 21300000, guid: 67bf329127ad32f4aa47ea3a63170a27, type: 3}
+  - path: UIComponents/R8Line.png
+    sprite: {fileID: 21300000, guid: c47c45dbeb1b2414f8a6fbe9e0af54a3, type: 3}
+  - path: UIComponents/Reject.png
+    sprite: {fileID: 21300000, guid: e92acd660e5ead947b0275178fc40af1, type: 3}
+  - path: UIComponents/Ring40.png
+    sprite: {fileID: 21300000, guid: 2a8e840f89e33cd4799102ff96eea5a7, type: 3}
+  - path: UIComponents/Ring44.png
+    sprite: {fileID: 21300000, guid: 4756409c86588584bacb5aaeed5cc577, type: 3}
+  - path: UIComponents/Ring56.png
+    sprite: {fileID: 21300000, guid: 3f2f2c91ae43926428d449582238f02e, type: 3}
+  - path: UIComponents/Ring88.png
+    sprite: {fileID: 21300000, guid: 999824e651692054c8038efb9a036a0f, type: 3}
+  - path: UIComponents/Sell.png
+    sprite: {fileID: 21300000, guid: 99ce04afaf7874b41a441c22dbac0395, type: 3}
+  - path: UIComponents/Shadow12.png
+    sprite: {fileID: 21300000, guid: 93471a2bad240e1449a9fdd2e31165b8, type: 3}
+  - path: UIComponents/Swap.png
+    sprite: {fileID: 21300000, guid: cc8e05fec07ec9e4f94b5ff1ea484a53, type: 3}
+  - path: UIComponents/Team.png
+    sprite: {fileID: 21300000, guid: 1d777b1ceef7bcd4b860878360a8673f, type: 3}
+  - path: UIComponents/Wordmark.png
+    sprite: {fileID: 21300000, guid: f42c74e0c4f042a45aab70676a7a80f4, type: 3}
+  - path: WorldPolish/Cloud_Soft.png
+    sprite: {fileID: 21300000, guid: 88938b57d5b0b7040af14c2a90120394, type: 3}
+  - path: WorldPolish/HQ_SaleCamp.png
+    sprite: {fileID: 21300000, guid: 9765985c9e4dc9f49826676f07c0cde7, type: 3}
+  - path: WorldPolish/LiftPlatform_Open.png
+    sprite: {fileID: 21300000, guid: 848007c54887d3e4f81db1d035d57df4, type: 3}
+  - path: WorldPolish/UndergroundOutpost.png
+    sprite: {fileID: 21300000, guid: 52a82f7aea1184944928c186be10dac4, type: 3}
+  - path: WorldPolish/UpgradeTerminal.png
+    sprite: {fileID: 21300000, guid: fc208071c5f4f6b4ab6437234246776d, type: 3}
+  - path: WorldPolish/WorkLamp.png
+    sprite: {fileID: 21300000, guid: e9ba5e27b8c6ec14a90c9c9cf1c7a018, type: 3}
+  textures:
+  - path: Terrain/AbyssOre_01.png
+    texture: {fileID: 2800000, guid: ff3f27c4ef8d42b47bb4246245b096f9, type: 3}
+  - path: Terrain/AbyssOre_02.png
+    texture: {fileID: 2800000, guid: 92a4b8e0ac475504291e2aa348e4f2be, type: 3}
+  - path: Terrain/Amethyst_01.png
+    texture: {fileID: 2800000, guid: 2e03ccf3ca3e2354ba5330888f670271, type: 3}
+  - path: Terrain/Amethyst_02.png
+    texture: {fileID: 2800000, guid: 5c7eb038e8af86d4989a397290203a27, type: 3}
+  - path: Terrain/AncientOre_01.png
+    texture: {fileID: 2800000, guid: e7e66812ad4a51b44a1fcfdf17ad82f0, type: 3}
+  - path: Terrain/AncientOre_02.png
+    texture: {fileID: 2800000, guid: 86a4bbe4cda07bb45bbbd079ca661dea, type: 3}
+  - path: Terrain/Basalt_01.png
+    texture: {fileID: 2800000, guid: 7139e2616d3233e48b76d9383e3e5041, type: 3}
+  - path: Terrain/Basalt_02.png
+    texture: {fileID: 2800000, guid: 3b8c044072714db4ba3691c4133d2d18, type: 3}
+  - path: Terrain/Bridge_01.png
+    texture: {fileID: 2800000, guid: d8c7418d04d8bd447a48c8a646183015, type: 3}
+  - path: Terrain/Bridge_02.png
+    texture: {fileID: 2800000, guid: 4656f660b85e6ab47a8c998d775b290c, type: 3}
+  - path: Terrain/Coal_01.png
+    texture: {fileID: 2800000, guid: d04c7b625aaaa7e47938fc26eed45bc7, type: 3}
+  - path: Terrain/Coal_02.png
+    texture: {fileID: 2800000, guid: 9f1efe8840f33764eb008015dd6d6c00, type: 3}
+  - path: Terrain/CopperOre_01.png
+    texture: {fileID: 2800000, guid: 9fb838ac10e74c647893f11c8281b6fd, type: 3}
+  - path: Terrain/CopperOre_02.png
+    texture: {fileID: 2800000, guid: dd16fe93940b9d341839d495a33c1f67, type: 3}
+  - path: Terrain/CrudeOil_01.png
+    texture: {fileID: 2800000, guid: fb18695c9d4eea14d863e2cba53cf818, type: 3}
+  - path: Terrain/CrudeOil_02.png
+    texture: {fileID: 2800000, guid: 03d1f219cb07d4542ac0e67d12ef1f50, type: 3}
+  - path: Terrain/DeepCrystal_01.png
+    texture: {fileID: 2800000, guid: 86f790741969b304e9dee6cbcddc86d8, type: 3}
+  - path: Terrain/DeepCrystal_02.png
+    texture: {fileID: 2800000, guid: da6b256ca8a2cac4e838aae5099415e9, type: 3}
+  - path: Terrain/DiamondOre_01.png
+    texture: {fileID: 2800000, guid: 1c21a55f2d2b49044ae9d732a635ea72, type: 3}
+  - path: Terrain/DiamondOre_02.png
+    texture: {fileID: 2800000, guid: 92d699b6c50f1fd40a70c58c026ac5af, type: 3}
+  - path: Terrain/EmeraldOre_01.png
+    texture: {fileID: 2800000, guid: 7025d152a490d0c4a82414152b40d3b3, type: 3}
+  - path: Terrain/EmeraldOre_02.png
+    texture: {fileID: 2800000, guid: 34aa8cce455f1bd428e8c7bc40f68455, type: 3}
+  - path: Terrain/GoldOre_01.png
+    texture: {fileID: 2800000, guid: 5acadea7987386b41aa97691e382d33e, type: 3}
+  - path: Terrain/GoldOre_02.png
+    texture: {fileID: 2800000, guid: 2fa7adc3347ef2a41854bc55b33cbce0, type: 3}
+  - path: Terrain/Granite_01.png
+    texture: {fileID: 2800000, guid: a2cf3c1c496e0204cb475471ac37b760, type: 3}
+  - path: Terrain/Granite_02.png
+    texture: {fileID: 2800000, guid: 282bfbe5bffbac3449e99b868698024e, type: 3}
+  - path: Terrain/Gravel_01.png
+    texture: {fileID: 2800000, guid: a3257982d7f593e4da17d7b37e26af7d, type: 3}
+  - path: Terrain/Gravel_02.png
+    texture: {fileID: 2800000, guid: 9f00b575e83d3394eb75fde620da6f25, type: 3}
+  - path: Terrain/IronOre_01.png
+    texture: {fileID: 2800000, guid: c5a0846affc554440938a7775f4465b8, type: 3}
+  - path: Terrain/IronOre_02.png
+    texture: {fileID: 2800000, guid: 7d53f02a1b613a445987c3a596e4570c, type: 3}
+  - path: Terrain/Magma_01.png
+    texture: {fileID: 2800000, guid: 4c6c73e6c9e736c4ab9839be01866d4c, type: 3}
+  - path: Terrain/Magma_02.png
+    texture: {fileID: 2800000, guid: 0cbc2192606a1b146a587387cd6b983b, type: 3}
+  - path: Terrain/Obsidian_01.png
+    texture: {fileID: 2800000, guid: f977e847e095849449498ab51cdca1cd, type: 3}
+  - path: Terrain/Obsidian_02.png
+    texture: {fileID: 2800000, guid: 5975971f258b8bd4885dfcf3c325beb7, type: 3}
+  - path: Terrain/OilShale_01.png
+    texture: {fileID: 2800000, guid: 6ef5638f93353ae4fac44d58ee51477a, type: 3}
+  - path: Terrain/OilShale_02.png
+    texture: {fileID: 2800000, guid: 475d9dec1a3efd0499a383238415b814, type: 3}
+  - path: Terrain/Quartz_01.png
+    texture: {fileID: 2800000, guid: 8e0d6fdaacaee2c488cb61fe7f6b6e49, type: 3}
+  - path: Terrain/Quartz_02.png
+    texture: {fileID: 2800000, guid: d2b3277af4b66a34bbc681d2b29e01f1, type: 3}
+  - path: Terrain/RubyOre_01.png
+    texture: {fileID: 2800000, guid: e2febc5cc162a654da821c49227ad797, type: 3}
+  - path: Terrain/RubyOre_02.png
+    texture: {fileID: 2800000, guid: 6b05cd069c3b9b64a88257cf1fec8321, type: 3}
+  - path: Terrain/Sand_01.png
+    texture: {fileID: 2800000, guid: 13b8670e1b6180749b4af661400c060e, type: 3}
+  - path: Terrain/Sand_02.png
+    texture: {fileID: 2800000, guid: 523ab02f883baed4396012373d35a120, type: 3}
+  - path: Terrain/SilverOre_01.png
+    texture: {fileID: 2800000, guid: 91b45de476c5a714e8680c6f7a2cfed1, type: 3}
+  - path: Terrain/SilverOre_02.png
+    texture: {fileID: 2800000, guid: ead9df8f7996d9146b2275a7ae0e07a3, type: 3}
+  - path: Terrain/Soil_01.png
+    texture: {fileID: 2800000, guid: 3f0c189113a748948a7e5ae1b8775fdb, type: 3}
+  - path: Terrain/Soil_02.png
+    texture: {fileID: 2800000, guid: 68d43008ea02a7748b7ad056789e4d19, type: 3}
+  - path: Terrain/Stone_01.png
+    texture: {fileID: 2800000, guid: ed6c4ad2045e12b48916691b5c831a61, type: 3}
+  - path: Terrain/Stone_02.png
+    texture: {fileID: 2800000, guid: 97a6b93e4104815468637eec04709704, type: 3}
+  - path: TerrainDecoration/CaveBackdrop.png
+    texture: {fileID: 2800000, guid: e5be7a2f6f38f6e4ebae2a920b0229b6, type: 3}
+  characterPrefabs:
+  - {fileID: 675267630128619328, guid: 74e9fc5a6363bfd4196fa504717f7a65, type: 3}
+  - {fileID: 7554877117290775970, guid: 0854dc0bbb23d2a468c8afcb4134d2c3, type: 3}
+  - {fileID: 2550087395613745211, guid: dcdb5aa94b2c4ca448eaa1c6cb0723ff, type: 3}
+  - {fileID: 3516687247840942133, guid: 3cccd6427ad157d4a8db15f3214e2598, type: 3}
+  - {fileID: 7410685908422840221, guid: 79b324cd6d4deed4f9ecdc18fb8b928f, type: 3}
+  - {fileID: 1475192544715624693, guid: caef0d1879035e44683b16512ac52c8e, type: 3}
+  - {fileID: 1195243521358053994, guid: 82cf2510ed2931f499e15759a929eaaa, type: 3}
+  spriteLitMaterial: {fileID: 2100000, guid: a97c105638bdf8b4a8650670310a4cd3, type: 2}
+  spriteUnlitMaterial: {fileID: 2100000, guid: 9dfc825aed78fcd4ba02077103263b40, type: 2}
+  uiFont: {fileID: 12800000, guid: d3fd5648ce274134a4d0fb008af953c9, type: 3}

@@ -1,0 +1,7 @@
+{
+  "tools": [
+    { "id": "pickaxe", "nameKey": "tool.pickaxe", "sprite": "", "shape": "Square",
+      "sizes": [1, 3, 5, 7, 9, 13, 17, 25, 33, 49, 65, 97, 129, 193, 257],
+      "widths": [], "powerBonus": 0, "rateMultiplier": 1.0, "unlockUpgrade": "", "crewUsable": true }
+  ]
+}
