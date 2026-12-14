@@ -87,6 +87,37 @@ namespace DeepMine.Tests
         }
 
         [Test]
+        public void EachStageChargesTheConfiguredProgressionPriceExactlyOnce()
+        {
+            long[] dollars = {
+                2_000, 300_000, 1_500_000, 2_000_000, 3_500_000, 6_000_000,
+                10_000_000, 16_000_000, 28_000_000, 50_000_000, 90_000_000,
+                160_000_000, 320_000_000, 700_000_000, 1_500_000_000, 3_000_000_000,
+                6_000_000_000, 12_000_000_000, 18_000_000_000, 22_000_000_000, 28_000_000_000
+            };
+            GameWorld w = TestWorlds.New();
+            w.StagePhase = StagePhase.Hub;
+            w.StageCleared = true;
+            Assert.AreEqual(dollars.Length, w.Stage.unlockCents.Length);
+            for (int i = 0; i < dollars.Length; i++)
+            {
+                int stage = i + 2;
+                w.StageNumber = stage - 1;
+                long cents = dollars[i] * 100L;
+                Assert.AreEqual(cents, w.StageUnlockCost(stage), "price of stage " + stage);
+                w.Wallet.Set(cents - 1, 0, 0);
+                Assert.IsFalse(w.UnlockNextStage(), "one cent short for stage " + stage);
+                w.Wallet.Earn(1);
+                Assert.IsTrue(w.UnlockNextStage(), "pay for stage " + stage);
+                Assert.AreEqual(stage, w.StageUnlocked);
+                Assert.IsTrue(w.Wallet.BalanceCents.IsZero, "charge for stage " + stage);
+                w.Wallet.Earn(cents);
+                Assert.IsFalse(w.UnlockNextStage(), "already unlocked stage " + stage);
+                Assert.IsTrue(w.Wallet.BalanceCents == cents);
+            }
+        }
+
+        [Test]
         public void TheNextStageOpensOnlyForItsPriceAndUntilThenTheDigStaysOnThisStage()
         {
             GameWorld w = TestWorlds.New();
