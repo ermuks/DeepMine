@@ -176,7 +176,7 @@ namespace DeepMine.Tests
         public void EachStageChargesTheConfiguredProgressionPriceExactlyOnce()
         {
             long[] dollars = {
-                150, 1_500, 12_000, 150_000, 1_500_000,
+                150, 800, 12_000, 150_000, 1_500_000,
                 35_000_000, 450_000_000, 1_000_000_000, 1_400_000_000, 1_600_000_000,
                 1_800_000_000, 1_900_000_000, 2_000_000_000, 2_100_000_000, 2_200_000_000,
                 2_250_000_000, 2_300_000_000, 2_350_000_000, 2_400_000_000, 2_450_000_000,
@@ -207,6 +207,24 @@ namespace DeepMine.Tests
                 Assert.IsFalse(w.UnlockNextStage(), "already unlocked stage " + stage);
                 Assert.IsTrue(w.Wallet.BalanceCents == cents);
             }
+        }
+
+        [Test]
+        public void StageThreeEntryLeavesRoomForTheFirstBackpack()
+        {
+            // Round the low end of the measured 5–16 m solo receipts down to $2,300.
+            // The player arrives with range 2 and buys access before upgrading equipment.
+            GameWorld w = TestWorlds.New();
+            w.StageNumber = w.StageUnlocked = 2;
+            w.StageCleared = true;
+            w.StagePhase = StagePhase.Hub;
+            w.Upgrades.SetLevel("player.range", 2);
+            w.Wallet.Set(230_000L, 0, 0);
+            Assert.IsTrue(w.UnlockNextStage());
+            for (int level = 3; level <= 5; level++)
+                Assert.IsTrue(w.Upgrades.TryBuy("player.range"), "range " + level);
+            Assert.IsTrue(w.Upgrades.TryBuy("player.backpack"));
+            Assert.AreEqual(7000, w.Upgrades.Value("player.backpack"));
         }
 
         [Test]
