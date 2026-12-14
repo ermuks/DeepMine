@@ -2,33 +2,10 @@ using UnityEngine;
 
 namespace DeepMine
 {
-    // Coordinates count from the soles, right-facing. Only the swing needs a larger canvas.
-    // The helmet and boots never rotate through fractional pixels.
+    // Pixel art shared by the static UI portrait and the world rig’s local sprites.
     internal struct MinerDots
     {
         internal const int Width = 20, Height = 28;
-        internal struct Pose
-        {
-            internal Vector2Int Head, Hip, NearFoot, FarFoot, NearHand, FarHand, NearElbow, FarElbow;
-            internal Vector2Int Socket, Corner, Tip;
-            internal bool Back, Tool, Behind, Blink;
-            internal int Sway;
-
-            internal bool Same(in Pose p)
-            {
-                return Head == p.Head && Hip == p.Hip && NearFoot == p.NearFoot && FarFoot == p.FarFoot &&
-                       NearHand == p.NearHand && FarHand == p.FarHand && NearElbow == p.NearElbow &&
-                       FarElbow == p.FarElbow && Socket == p.Socket && Corner == p.Corner && Tip == p.Tip &&
-                       Back == p.Back && Tool == p.Tool && Behind == p.Behind && Blink == p.Blink && Sway == p.Sway;
-            }
-        }
-
-        internal static readonly Pose Standing = new Pose {
-            Head = new Vector2Int(0, 11), Hip = new Vector2Int(0, 4),
-            NearFoot = new Vector2Int(3, 1), FarFoot = new Vector2Int(-3, 1),
-            NearHand = new Vector2Int(4, 5), FarHand = new Vector2Int(-5, 5),
-            NearElbow = new Vector2Int(4, 7), FarElbow = new Vector2Int(-5, 7)
-        };
 
         // Dark, midtone, sunlit. The player has a blue bib and a red neckerchief.
         private static readonly int[,] Cloth = {
@@ -109,15 +86,8 @@ namespace DeepMine
             }
         }
 
-        private void Head(in Pose p)
+        private void Cap(int x, int y, bool back)
         {
-            int x = p.Head.x, y = p.Head.y;
-            // The two antennae have different bends and a single copper glint at each tip.
-            int bend = p.Back ? -1 : 1;
-            Line(new Vector2Int(x - 4, y + 11), new Vector2Int(x - 4 + bend + p.Sway, y + 14), 'a');
-            Row(x - 4 + bend + p.Sway, y + 15, "bc");
-            Line(new Vector2Int(x + 3, y + 11), new Vector2Int(x + 5 + p.Sway, y + 14), 'a');
-            Row(x + 5 + p.Sway, y + 14, "cb");
             // Cap, band and brim.
             Row(x - 4, y + 11, "oyyyyyyo");
             Row(x - 6, y + 10, "oyhwhhyyyyyo");
@@ -127,13 +97,7 @@ namespace DeepMine
             Row(x - 8, y + 6, "obbbbbbbbbbbbbbo");
             Row(x - 9, y + 5, "oyyhhhyyyyyyyyyyyo");
             Row(x - 8, y + 4, "bbssssssssssssbb");
-            if (p.Back)
-            {
-                Row(x - 2, y + 6, "chhc");
-                Row(x - 7, y + 3, "smlllmmmmmmmms");
-                Row(x - 7, y + 2, "smllmmmmmmmmms");
-                Row(x - 6, y + 1, "smmmmmmmmmms");
-            }
+            if (back) Row(x - 2, y + 6, "chhc");
             else
             {
                 Row(x + 1, y + 10, ".aaa");
@@ -141,16 +105,28 @@ namespace DeepMine
                 Row(x + 1, y + 8, "awwwa");
                 Row(x + 1, y + 7, "ahwwa");
                 Row(x + 1, y + 6, ".aaa");
-                Row(x - 7, y + 3, p.Blink ? "smlllmmmmmmmms" : "smllmwwmmmwwms");
+            }
+        }
+
+        private void Face(int x, int y, bool back, bool blink)
+        {
+            if (back)
+            {
+                Row(x - 7, y + 3, "smlllmmmmmmmms");
+                Row(x - 7, y + 2, "smllmmmmmmmmms");
+                Row(x - 6, y + 1, "smmmmmmmmmms");
+            }
+            else
+            {
+                Row(x - 7, y + 3, blink ? "smlllmmmmmmmms" : "smllmwwmmmwwms");
                 Row(x - 7, y + 2, "smlmmwwmmmwwms");
-                Row(x - 6, y + 1, p.Blink ? "smmmmmmmmmms" : "smmmwwmmmwws");
+                Row(x - 6, y + 1, blink ? "smmmmmmmmmms" : "smmmwwmmmwws");
             }
             Row(x - 5, y, "ssmmmmmmms");
         }
 
-        private void Boot(Vector2Int foot, Vector2Int hip, bool back)
+        private void Sole(Vector2Int foot, bool back)
         {
-            Line(foot, hip, '1', true);
             Row(foot.x - 2, foot.y + 1, back ? ".bbb" : ".bdc");
             Row(foot.x - 2, foot.y, "abbb");
         }
@@ -170,37 +146,9 @@ namespace DeepMine
             Row(hand.x - 1, hand.y - 1, "baa");
         }
 
-        private void Pick(in Pose p)
+        private void Pack(int cx, int cy, bool back)
         {
-            Vector2Int grip = p.NearHand;
-            Vector2Int tail = new Vector2Int(Mathf.RoundToInt((grip.x - p.Socket.x) * .36f),
-                Mathf.RoundToInt((grip.y - p.Socket.y) * .36f));
-            Line(grip + tail, grip, 'b');
-            Line(grip, p.Socket, 'd');
-            Vector2Int ridge = new Vector2Int((p.Tip.x + p.Corner.x + 2 * p.Socket.x) / 4,
-                (p.Tip.y + p.Corner.y + 2 * p.Socket.y) / 4);
-            Vector2Int high = p.Socket + new Vector2Int(Mathf.Clamp(p.Socket.x - grip.x, -1, 1),
-                Mathf.Clamp(p.Socket.y - grip.y, -1, 1));
-            Line(p.Corner, ridge, 't');
-            Line(ridge, p.Tip, 'v');
-            Line(p.Socket, high, 'v');
-            Line(p.Corner, high, 'i');
-            Line(high, p.Tip, 'v');
-            Dot(high.x, high.y, 'i');
-            Dot(p.Socket.x, p.Socket.y, 't');
-            Dot(p.Tip.x, p.Tip.y, 'i');
-        }
-
-        internal void Draw(in Pose p)
-        {
-            int x = p.Hip.x, y = p.Hip.y;
-            int cx = (p.Hip.x + p.Head.x) / 2, cy = p.Head.y - 2;
-            Vector2Int near = new Vector2Int(cx + 4, cy);
-            Vector2Int far = new Vector2Int(cx - 4, cy);
-            if (p.Tool && p.Behind) Pick(p);
-            Boot(p.FarFoot, new Vector2Int(x - 2, y), p.Back);
-            Boot(p.NearFoot, new Vector2Int(x + 3, y), p.Back);
-            if (!p.Back)
+            if (!back)
             {
                 Row(cx - 8, cy, "ccaa");
                 Row(cx - 8, cy - 1, "dcaa");
@@ -209,19 +157,7 @@ namespace DeepMine
                 Row(cx - 8, cy - 4, "aaaa");
                 Line(new Vector2Int(cx - 6, cy), new Vector2Int(cx - 6, cy - 3), 's');
             }
-            Arm(far, p.FarElbow, p.FarHand);
-            Arm(near, p.NearElbow, p.NearHand);
-            if (p.Back || p.Behind) { Glove(p.FarHand); Glove(p.NearHand); }
-            Line(p.Hip, p.Head, '1', true);
-            Row(x - 3, y - 1, "111111");
-            Row(x - 3, y, "aaahba");
-            for (int py = y + 1; py < cy - 3; ++py) Row(x - 3, py, "122222");
-            Row(cx - 3, cy - 3, "122222");
-            Row(cx - 3, cy - 2, "1h33h2");
-            Row(cx - 3, cy - 1, "13oo31");
-            Row(cx - 3, cy, "brrrrb");
-            Row(cx - 2, cy + 1, "aaaa");
-            if (p.Back)
+            else
             {
                 Row(cx - 3, cy, "cddddc");
                 Row(cx - 3, cy - 1, "bccccb");
@@ -229,13 +165,127 @@ namespace DeepMine
                 Row(cx - 3, cy - 3, "bccccb");
                 Row(cx - 3, cy - 4, "bbbbbb");
             }
-            Head(p);
-            if (p.Tool && !p.Behind) Pick(p);
-            if (!p.Back && !p.Behind)
+        }
+
+        private void Bib(int cx, int cy)
+        {
+            Row(cx - 3, cy - 3, "122222");
+            Row(cx - 3, cy - 2, "1h33h2");
+            Row(cx - 3, cy - 1, "13oo31");
+            Row(cx - 3, cy, "brrrrb");
+            Row(cx - 2, cy + 1, "aaaa");
+        }
+
+        // Adjacent pieces overlap here. A second outline would hide the eyes, scarf or belt.
+        private void ClearSeam(int x, int y, int count)
+        {
+            System.Array.Clear(img, (oy + y) * width + ox + x, count);
+        }
+
+        // Each drawing is made once, in the joint's own axes. The return value is the
+        // position of the joint pivot relative to the drawing origin, in texels.
+        internal Vector2 DrawPart(RigJoint joint, bool back, bool blink)
+        {
+            switch (joint)
             {
-                Glove(p.FarHand);
-                Glove(p.NearHand);
+                case RigJoint.Head:
+                    Face(0, 0, back, blink);
+                    ClearSeam(-3, -1, 6);
+                    return new Vector2(0, -1.6f);
+                case RigJoint.Helmet:
+                    Cap(0, -6, back);
+                    ClearSeam(-6, -3, 12);
+                    break;
+                case RigJoint.AntennaFar:
+                    int bend = back ? -1 : 1;
+                    Line(Vector2Int.zero, new Vector2Int(bend, 3), 'a');
+                    Row(bend, 4, "bc");
+                    return new Vector2(.5f, .2f);
+                case RigJoint.AntennaNear:
+                    Line(Vector2Int.zero, new Vector2Int(2, 3), 'a');
+                    Row(2, 3, "cb");
+                    return new Vector2(.1f, .2f);
+                case RigJoint.Backpack:
+                    Pack(back ? 0 : 4, 1, back);
+                    break;
+                case RigJoint.Torso:
+                    Bib(0, 5);
+                    Row(-3, 1, "122222");
+                    ClearSeam(-3, 0, 6);
+                    break;
+                case RigJoint.Pelvis:
+                    Row(-3, -1, "111111");
+                    Row(-3, 0, "aaahba");
+                    break;
+                case RigJoint.Neck:
+                    // Tuck the neck under the chin so a fractional turn cannot expose sky.
+                    Row(-3, 0, "aaaaaa");
+                    Row(-3, 1, "ssssss");
+                    Row(-3, 2, "ssssss");
+                    break;
+                case RigJoint.FarUpperArm:
+                case RigJoint.NearUpperArm:
+                    int side = joint == RigJoint.NearUpperArm ? 1 : -1;
+                    Line(Vector2Int.zero, new Vector2Int(2 * side, -2), 'o', true);
+                    Row(-1, 0, "hy");
+                    return new Vector2(0, .5f);
+                case RigJoint.NearForearm:
+                case RigJoint.FarForearm:
+                case RigJoint.NearUpperLeg:
+                case RigJoint.FarUpperLeg:
+                case RigJoint.NearLowerLeg:
+                case RigJoint.FarLowerLeg:
+                    Row(-1, 0, "11");
+                    Row(-1, -1, "11");
+                    break;
+                case RigJoint.FarBoot:
+                case RigJoint.NearBoot:
+                    Sole(Vector2Int.zero, back);
+                    return new Vector2(joint == RigJoint.NearBoot ? -.45f : .45f, .2f);
+                case RigJoint.FarHand:
+                case RigJoint.NearHand:
+                    Glove(Vector2Int.zero);
+                    return new Vector2(.5f, .5f);
+                case RigJoint.Pickaxe:
+                    // Grip at the hand. Align the centre of the final blade texel with
+                    // the same local tip the mining solver uses for every angle.
+                    Line(new Vector2Int(-2, -2), Vector2Int.zero, 'b');
+                    Line(Vector2Int.zero, new Vector2Int(5, 5), 'd');
+                    Row(2, 7, "iiv");
+                    Row(3, 6, "tviv");
+                    Row(4, 5, "ttviv");
+                    Row(6, 4, "tvv");
+                    Row(7, 3, "tv");
+                    Row(8, 2, "vv");
+                    Dot(9, 1, 'i');
+                    return new Vector2(9.5f, 1.5f) - CharacterVisualRig.ToolTip * MinerPartAtlas.Ppu;
             }
+            return Vector2.zero;
+        }
+
+        internal void DrawPortrait()
+        {
+            Vector2Int near = new Vector2Int(4, 5), far = new Vector2Int(-5, 5);
+            Line(new Vector2Int(-3, 1), new Vector2Int(-2, 4), '1', true);
+            Sole(new Vector2Int(-3, 1), false);
+            Line(new Vector2Int(3, 1), new Vector2Int(3, 4), '1', true);
+            Sole(new Vector2Int(3, 1), false);
+            Pack(0, 9, false);
+            Arm(new Vector2Int(-4, 9), new Vector2Int(-5, 7), far);
+            Arm(new Vector2Int(4, 9), new Vector2Int(4, 7), near);
+            Line(new Vector2Int(0, 4), new Vector2Int(0, 11), '1', true);
+            Row(-3, 3, "111111");
+            Row(-3, 4, "aaahba");
+            Row(-3, 5, "122222");
+            Bib(0, 9);
+            Line(new Vector2Int(-4, 22), new Vector2Int(-3, 25), 'a');
+            Row(-3, 26, "bc");
+            Line(new Vector2Int(3, 22), new Vector2Int(5, 25), 'a');
+            Row(5, 25, "cb");
+            Cap(0, 11, false);
+            Face(0, 11, false, false);
+            Glove(far);
+            Glove(near);
         }
     }
 }

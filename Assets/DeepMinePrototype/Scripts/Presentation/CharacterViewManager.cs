@@ -36,7 +36,7 @@ namespace DeepMine
         private DeepMineCatalog catalog;
         private readonly Dictionary<int, AnimRuntime> runtimes = new Dictionary<int, AnimRuntime>();
         private readonly Stack<CharacterVisualRig>[] pools = new Stack<CharacterVisualRig>[7];
-        private readonly MinerFrameAtlas frames = new MinerFrameAtlas();
+        private MinerPartAtlas parts;
         private readonly List<int> removeScratch = new List<int>();
         private readonly List<Light2D> lamps = new List<Light2D>();
         private Transform root;
@@ -111,8 +111,8 @@ namespace DeepMine
                 go = Instantiate(prefab, root);
             }
             CharacterVisualRig rig = go.GetComponent<CharacterVisualRig>();
-            rig.OnPixelGrid = true;
-            rig.UseDots(frames, variant);
+            if (parts == null) parts = new MinerPartAtlas();
+            rig.UseDots(parts, variant);
             RenderMaterials.ApplyLit(rig);
             float scale = world.Defs.Balance.VisualScale;
             go.transform.localScale = new Vector3(scale, scale, 1f);
@@ -164,13 +164,12 @@ namespace DeepMine
         {
             RenderAllocProbe.Begin();
             TickViews(dt);
-            frames.Flush();
             RenderAllocProbe.End(RenderAllocProbe.Characters);
         }
 
         private void OnDestroy()
         {
-            frames.Dispose();
+            parts?.Dispose();
         }
 
         private void TickViews(float dt)
@@ -234,11 +233,17 @@ namespace DeepMine
             a.Visible = inView && visibleSoFar < MaxVisible && !a.StageHidden;
             if (!a.Visible)
             { return 0; }
+            // Between sim ticks, advance the gait with the interpolated feet. Use the same
+            // distance to seed a newly visible rig so it cannot start with a backwards step.
+            double alpha = RenderView.StepAlpha;
+            double distance = m.DistanceTravelled;
+            if (alpha < 1.0 && !double.IsNaN(a.DrawFromDistance))
+                distance = a.DrawFromDistance + (distance - a.DrawFromDistance) * alpha;
             AnimRuntime rt;
             if (!runtimes.TryGetValue(a.Id, out rt))
             {
                 rt = new AnimRuntime();
-                rt.LastDistance = m.DistanceTravelled;
+                rt.LastDistance = distance;
                 rt.Throws = a.Throws;
                 runtimes[a.Id] = rt;
             }
@@ -293,8 +298,8 @@ namespace DeepMine
                 state = AnimState.Throw;
             }
             a.Anim = state;
-            double moved = m.DistanceTravelled - rt.LastDistance;
-            rt.LastDistance = m.DistanceTravelled;
+            double moved = distance - rt.LastDistance;
+            rt.LastDistance = distance;
             // On the frame one cycle (each hand once) covers 40 cm: four of its 10 cm bars.
             // Walking, two steps cover 80 cm: the legs are short, so they step often.
             float stride = state == AnimState.Ladder ? 0.4f : state == AnimState.Climb ? 0.5f : 0.8f;
@@ -308,21 +313,21 @@ namespace DeepMine
             {
                 // One timeline: a large-area job takes over at the impact without a jump, then repeats the use at the
                 // tool's own pace until it is done.
-                float f = a.SwingTime / Math.Max(0.01f, a.SwingDuration);
+                // Interpolate before wrapping so a repeated swing never runs backwards through its clip.
+                float elapsed = alpha < 1.0 ? Mathf.Lerp(a.DrawFromSwingTime, a.SwingTime, (float)alpha) : a.SwingTime;
+                float f = elapsed / Math.Max(0.01f, a.SwingDuration);
                 swing = a.Job != null ? f % 1f : Mathf.Clamp01(f);
             }
             rt.RootX = rootX;
             rt.RootY = rootY;
-            // The feet on a whole screen pixel of the world grid: every body and the ground step together.
-            rt.Rig.transform.localPosition = RenderView.Snap(rootX, rootY, 0f);
+            // Use the same interpolated foot position for drawing and aiming at the cell.
+            rt.Rig.transform.localPosition = origin.ToUnity(rootX, rootY, 0f);
             if (a.StageOut != rt.Down)
             {
                 // Stage rules: out of the dig, lying where it fell.
                 rt.Down = a.StageOut;
                 rt.Rig.transform.localRotation = rt.Down ? Quaternion.Euler(0f, 0f, 90f) : Quaternion.identity;
             }
-            double drawnX = RenderView.SnapMeters(rootX);
-            double drawnY = RenderView.SnapMeters(rootY);
             Vector2 strike = Vector2.zero;
             if (throwing)
             {
@@ -334,8 +339,8 @@ namespace DeepMine
                 // Struck cell centre relative to the feet, facing-local (the rig is flipped at its Visual root).
                 // The rig works in art metres (drawn 1.8 m tall) and is shown scaled down to the body height.
                 float inv = 1f / world.Defs.Balance.VisualScale;
-                strike = new Vector2((float)(((a.SwingTargetX + 0.5) * WorldConstants.CellSize - drawnX) * (m.Facing >= 0 ? 1 : -1)) * inv,
-                    (float)((a.SwingTargetY + 0.5) * WorldConstants.CellSize - drawnY) * inv);
+                strike = new Vector2((float)(((a.SwingTargetX + 0.5) * WorldConstants.CellSize - rootX) * (m.Facing >= 0 ? 1 : -1)) * inv,
+                    (float)((a.SwingTargetY + 0.5) * WorldConstants.CellSize - rootY) * inv);
             }
             rt.Rig.Pose(state, m.Facing, rt.Cycle, rt.Time, swing, world.Defs.Balance.swingImpactFraction, strike);
             if (a.IsPlayer)
@@ -362,12 +367,10 @@ namespace DeepMine
             if (HeadlampsEnabled && m.Y < -0.6 && lampUsed < MaxHeadlamps)
             {
                 Light2D lamp = GetLamp(lampUsed++);
-                // The lamp sits on the front of the helmet (33 px forward, 21 px up from the helmet joint in the art).
-                // Seen from behind, on the frame, it shines from the middle of the helmet: the wall ahead is what it lights.
+                // Follow the lamp's texel centre through the helmet's turn, scale and facing.
                 Transform helmet = rt.Rig.Joint(RigJoint.Helmet);
-                float vs = world.Defs.Balance.VisualScale;
-                float lampX = state == AnimState.Ladder ? 0f : 0.33f * vs * m.Facing;
-                lamp.transform.position = helmet != null ? helmet.position + new Vector3(lampX, 0.21f * vs, 0f) : rt.Rig.transform.position + new Vector3(0f, 1.0f, 0f);
+                Vector3 bulb = state == AnimState.Ladder ? new Vector3(0f, .5f) : new Vector3(3.5f, 2.5f);
+                lamp.transform.position = helmet.TransformPoint(bulb / MinerPartAtlas.Ppu);
                 lamp.enabled = true;
             }
             return 1;
@@ -491,7 +494,7 @@ namespace DeepMine
             double rootX;
             double rootY;
             RenderView.RootOf(world.Player, world, out rootX, out rootY);
-            arriveRing.transform.position = RenderView.Snap(rootX, rootY, 0f);
+            arriveRing.transform.position = origin.ToUnity(rootX, rootY, 0f);
             arriveRing.transform.localScale = new Vector3(unitsPerPixel, unitsPerPixel, 1f);
         }
 

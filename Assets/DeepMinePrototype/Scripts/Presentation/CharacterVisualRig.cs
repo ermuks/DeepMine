@@ -123,13 +123,16 @@ namespace DeepMine
         public const float ThrowWind = 0.28f;
         private int toolOrder;
         private bool toolOrderKnown;
-        /// <summary>World rigs only (CharacterViewManager sets it): pose changes smaller than a screen pixel are not shown.</summary>
+        /// <summary>Optional whole-pixel pose hold for legacy rigs without articulated dot art.</summary>
         public bool OnPixelGrid;
         private MinerDotView dots;
 
-        internal void UseDots(MinerFrameAtlas atlas, int variant)
+        internal void UseDots(MinerPartAtlas atlas, int variant)
         {
-            if (dots == null) dots = new MinerDotView(this, atlas, variant);
+            if (dots != null) return;
+            dots = new MinerDotView(this, atlas, variant);
+            defaultTool = toolRenderer.sprite;
+            ComputeReach();
         }
         /// <summary>Rig metres from each joint's pivot to the farthest texel that joint turns (its sprite and all below it).</summary>
         private float[] reach;
@@ -406,9 +409,10 @@ namespace DeepMine
                 {
                     GameObject go = new GameObject("Copy");
                     go.transform.SetParent(root, false);
-                    // The composite's pivot is the ground line. A copy below it would
-                    // paint a white stripe under the boots even on unobstructed ground.
-                    int dy = dots == null ? RingDy[k] : Mathf.Max(0, RingDy[k]);
+                    // Only the soles sit on the ground. Other parts turn in their own axes.
+                    bool boot = dots != null && (source.transform == Joint(RigJoint.NearBoot)
+                        || source.transform == Joint(RigJoint.FarBoot));
+                    int dy = boot ? Mathf.Max(0, RingDy[k]) : RingDy[k];
                     go.transform.localPosition = new Vector3(RingDx[k] * px, dy * px, 0f);
                     SpriteRenderer copy = go.AddComponent<SpriteRenderer>();
                     copy.sprite = source.sprite;
@@ -948,7 +952,7 @@ namespace DeepMine
             if (PixelCapture.RestPose)
             {
                 HoldRest(facing);
-                dots?.Update(AnimState.Idle, facing, 0);
+                dots?.UpdateEyes(AnimState.Idle, 0);
                 return;
             }
             if (PixelCapture.IdlePose)
@@ -996,8 +1000,9 @@ namespace DeepMine
             {
                 PoseFromClips(state, cycle, time, swing, impactAt, strike, dt, snap);
             }
-            bool onGrid = OnPixelGrid && PoseOnPixels && RigPixels > 0.0 && BodyPixels >= 1.0;
-            if (!onGrid)
+            // The art has a texel grid. The bones are continuous even at the smallest zoom.
+            bool onGrid = dots == null && OnPixelGrid && PoseOnPixels && RigPixels > 0.0 && BodyPixels >= 1.0;
+            if (dots == null && !onGrid)
             {
                 if (SquashInPixelSteps && BodyPixels >= 1.0)
                 {
@@ -1044,7 +1049,7 @@ namespace DeepMine
                 toolBehind = behind;
                 toolRenderer.sortingOrder = behind ? RigSortOrder.ToolBehindHead : toolOrder;
             }
-            dots?.Update(state, facing, time);
+            dots?.UpdateEyes(state, time);
         }
 
         /// <summary>
@@ -1353,6 +1358,15 @@ namespace DeepMine
             int[] active = lib.Active;
             jointMoves = lib.JointMoves;
             RigClipLibrary.SampleAdd(e, ClipTime(state, e, cycle, time, swing), 1f, chWant, active);
+            if (ownTool)
+            {
+                // The pick sprite's pivot is the grip. Old clips also offset the picture
+                // from the hand, which would let a rigid handle slide through the glove.
+                int grip = RigClipLibrary.ChX(RigJoint.Pickaxe);
+                chWant[grip] = chWant[grip + 1] = 0f;
+                if (state == AnimState.Mine && e.hasTarget && e.target.y > .55f)
+                    AimRaisedPick(e, active, swing, impactAt, strike);
+            }
             if (e.state != (int)AnimState.Mine && e.state != (int)AnimState.Build && e.style == RigClipLibrary.StyleOwnPickaxe && !ownTool)
             {
                 // Standing and walking clips hold the rig's own pickaxe: another tool is held at its own carry angle.
@@ -1405,6 +1419,41 @@ namespace DeepMine
             System.Array.Copy(chShown, RigClipLibrary.ChJoints, jointPose, 0, JointValues);
             clipPose = true;
             behindWanted = chShown[RigClipLibrary.ChToolBehind] > 0.5f;
+        }
+
+        // Apply a smooth angular correction around impact. Solve from the authored
+        // contact pose, not each moving frame, so the wind-up keeps its original arc.
+        private void AimRaisedPick(RigClipLibrary.Entry clip, int[] active, float swing, float impact, Vector2 target)
+        {
+            float weight = Ease(Mathf.InverseLerp(impact - .16f, impact, swing))
+                         * Ease(Mathf.InverseLerp(impact + .37f, impact + .09f, swing));
+            if (weight <= 0f) return;
+            System.Array.Clear(chB, 0, chB.Length);
+            RigClipLibrary.SampleAdd(clip, impact, 1f, chB, active);
+            Vector2 Position(RigJoint joint)
+            {
+                int i = RigClipLibrary.ChX(joint);
+                return Rest(joint) + new Vector2(chB[i], chB[i + 1]);
+            }
+            float Turn(RigJoint joint) => chB[RigClipLibrary.ChTurn(joint)];
+            float hip = Turn(RigJoint.Pelvis), torso = hip + Turn(RigJoint.Torso);
+            Vector2 shoulder = Position(RigJoint.Pelvis) + Rotate(Position(RigJoint.Torso), hip)
+                + Rotate(Position(RigJoint.NearUpperArm), torso);
+            Vector2 goal = new Vector2(target.x / chB[RigClipLibrary.ChScaleX],
+                target.y / chB[RigClipLibrary.ChScaleY]) - shoulder;
+            float fore = Turn(RigJoint.NearForearm);
+            Vector2 arm = Position(RigJoint.NearForearm) + Rotate(Position(RigJoint.NearHand), fore);
+            float a = arm.magnitude, b = ToolTip.magnitude;
+            if (a < .0001f || goal.sqrMagnitude < 1e-8f) return;
+            float d = Mathf.Clamp(goal.magnitude, Mathf.Abs(a - b) + .0001f, a + b - .0001f);
+            float cos = (a * a + d * d - b * b) / (2f * a * d);
+            float aim = Deg(goal) - Mathf.Acos(Mathf.Clamp(cos, -1f, 1f)) * Mathf.Rad2Deg;
+            float turn = torso + Turn(RigJoint.NearUpperArm);
+            float upperDelta = Mathf.DeltaAngle(turn + Deg(arm), aim);
+            float wrist = turn + upperDelta + fore + Turn(RigJoint.NearHand) + Turn(RigJoint.Pickaxe);
+            Vector2 blade = goal.normalized * d - Dir(aim) * a;
+            chWant[RigClipLibrary.ChTurn(RigJoint.NearUpperArm)] += upperDelta * weight;
+            chWant[RigClipLibrary.ChTurn(RigJoint.Pickaxe)] += Mathf.DeltaAngle(wrist + Deg(ToolTip), Deg(blade)) * weight;
         }
 
         /// <summary>Where in the clip (0..1): the step cycle for walking and climbing, the swing for work, else the clock.</summary>
@@ -1562,6 +1611,12 @@ namespace DeepMine
                 {
                     // Seen from behind the pack hangs centred on the back, wherever the clip puts it.
                     dx = backPackDx;
+                }
+                else if (joint == RigJoint.Backpack && dots != null)
+                {
+                    // The authored front clip centres the old wide pack. The compact
+                    // side-view drawing pivots at the shoulder strap instead.
+                    dx += Rest(joint).x;
                 }
                 if ((m & 1) != 0 || joint == RigJoint.Backpack)
                 {

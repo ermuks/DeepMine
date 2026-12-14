@@ -952,13 +952,37 @@ namespace DeepMine
             const double baseX = 60.0;
             const double baseY = 30.0;
             Transform root = new GameObject("PoseSheet").transform;
-            var frames = new MinerFrameAtlas();
+            var parts = new MinerPartAtlas();
             Texture2D dot = new Texture2D(1, 1);
             dot.SetPixel(0, 0, Color.white);
             dot.Apply();
             Sprite dotSprite = Sprite.Create(dot, new Rect(0f, 0f, 1f, 1f), new Vector2(0.5f, 0.5f), 1f);
             float scale = w.Defs.Balance.VisualScale;
             int page = 0;
+            // Optional close-up loop. Render both complete rigs through the actual player
+            // camera so texture sampling, facing, layering and fractional poses are visible.
+            if (GameBootstrap.HasArg("-dmMotionFrames") && ViewSize.Offscreen)
+            {
+                var walk = Instantiate(host.Catalog.characterPrefabs[2], root).GetComponent<CharacterVisualRig>();
+                var dig = Instantiate(host.Catalog.characterPrefabs[0], root).GetComponent<CharacterVisualRig>();
+                walk.UseDots(parts, 2);
+                dig.UseDots(parts, 0);
+                RenderMaterials.ApplyLit(walk);
+                RenderMaterials.ApplyLit(dig);
+                walk.transform.localScale = dig.transform.localScale = new Vector3(scale, scale, 1f);
+                walk.transform.position = GameBootstrap.Origin.ToUnity(baseX - 1.06, baseY - .65, 0f);
+                dig.transform.position = GameBootstrap.Origin.ToUnity(baseX + .87, baseY - .65, 0f);
+                host.CameraCtl.LookAt(baseX, baseY);
+                yield return WaitReal(.4f);
+                for (int i = 0; i < 60; i++)
+                {
+                    float u = i / 60f;
+                    walk.Pose(AnimState.Walk, 1, u * 2f, i * .02f, 0f, impact, Vector2.zero);
+                    dig.Pose(AnimState.Mine, 1, 0f, i * .02f, u, impact, new Vector2(.4f, -.005f));
+                    ViewSize.Capture(Path.Combine(outDir, "motion", i.ToString("00") + ".png"));
+                    yield return null;
+                }
+            }
             for (int start = 0; start < cells.Count; start += 10)
             {
                 for (int i = root.childCount - 1; i >= 0; i--)
@@ -972,7 +996,7 @@ namespace DeepMine
                     int row = (i - start) / 5;
                     GameObject go = Instantiate(host.Catalog.characterPrefabs[c.Variant], root);
                     CharacterVisualRig rig = go.GetComponent<CharacterVisualRig>();
-                    rig.UseDots(frames, c.Variant);
+                    rig.UseDots(parts, c.Variant);
                     RenderMaterials.ApplyLit(rig);
                     go.transform.localScale = new Vector3(scale, scale, 1f);
                     go.transform.position = GameBootstrap.Origin.ToUnity(baseX + (col - 2) * 1.8, baseY + (row == 0 ? 0.35 : -1.85), 0f);
@@ -1018,7 +1042,6 @@ namespace DeepMine
                             .Append(impactMiss.ToString("0.0000", CultureInfo.InvariantCulture)).Append(',').Append((impactMiss * RenderView.PixelsPerMeter).ToString("0.00", CultureInfo.InvariantCulture)).Append('\n');
                     }
                 }
-                frames.Flush();
                 host.CameraCtl.LookAt(baseX, baseY);
                 yield return WaitReal(0.4f);
                 yield return Shot(outDir, "pose_" + page.ToString("00") + ".png");
@@ -1033,6 +1056,7 @@ namespace DeepMine
             {
                 GameObject go = Instantiate(host.Catalog.characterPrefabs[0], root);
                 CharacterVisualRig rig = go.GetComponent<CharacterVisualRig>();
+                rig.UseDots(parts, 0);
                 go.transform.localScale = new Vector3(scale, scale, 1f);
                 go.transform.position = GameBootstrap.Origin.ToUnity(baseX, baseY, 0f);
                 Vector2 point = rig.SwingTip;
@@ -1053,14 +1077,14 @@ namespace DeepMine
                     rig.Pose(AnimState.Mine, 1, 0f, 0.4f, impact, impact, strike / scale);
                     float miss = Vector2.Distance(held.TransformPoint(point), go.transform.position + new Vector3(strike.x, strike.y, 0f));
                     rim.Append(rimTools[t] ?? "pickaxe").Append(',').Append(deg).Append(',').Append(strike.x.ToString("0.###", CultureInfo.InvariantCulture)).Append(',').Append(strike.y.ToString("0.###", CultureInfo.InvariantCulture)).Append(',')
-                        .Append(miss.ToString("0.0000", CultureInfo.InvariantCulture)).Append(',').Append((miss * MinerFrameAtlas.Ppu / scale).ToString("0.00", CultureInfo.InvariantCulture)).Append(',')
+                        .Append(miss.ToString("0.0000", CultureInfo.InvariantCulture)).Append(',').Append((miss * MinerPartAtlas.Ppu / scale).ToString("0.00", CultureInfo.InvariantCulture)).Append(',')
                         .Append((pelvis.position.y - restY).ToString("0.0000", CultureInfo.InvariantCulture)).Append('\n');
                 }
                 Destroy(go);
             }
             File.WriteAllText(Path.Combine(outDir, "reach.csv"), rim.ToString());
             File.WriteAllText(Path.Combine(outDir, "tips.csv"), tips.ToString());
-            frames.Dispose();
+            parts.Dispose();
             Application.Quit();
         }
 

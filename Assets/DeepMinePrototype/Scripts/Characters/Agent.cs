@@ -1502,6 +1502,18 @@ namespace DeepMine
         public Backpack Backpack;
         public readonly AgentMotor Motor = new AgentMotor();
 
+        // Presentation only. Keep the unwrapped gait and swing clocks from the same step as the feet.
+        internal double DrawFromDistance = double.NaN;
+        internal float DrawFromSwingTime;
+
+        internal void CaptureDrawState()
+        {
+            Motor.DrawFromX = Motor.X;
+            Motor.DrawFromY = Motor.Y;
+            DrawFromDistance = Motor.DistanceTravelled;
+            DrawFromSwingTime = SwingTime;
+        }
+
         public float WalkSpeed = 1.1111111f;
         public float ClimbSpeed = 0.6666667f;
         public float MineRate = 1f;
@@ -1626,6 +1638,8 @@ namespace DeepMine
         {
             IsSwinging = true;
             SwingTime = 0f;
+            // A new swing can begin on the step that ended the previous one.
+            DrawFromSwingTime = 0f;
             ImpactDone = false;
             SwingTargetX = targetX;
             SwingTargetY = targetY;

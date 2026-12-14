@@ -13,7 +13,8 @@ function Get-SourceRevision {
 }
 function Invoke-GameProcess([string]$Path, [string]$Arguments, [string]$Log) {
     $argsLine = $Arguments + ' -logFile "' + $Log + '"'
-    $process = Start-Process -FilePath $Path -ArgumentList $argsLine -WindowStyle Hidden -PassThru -Wait
+    $process = Start-Process -FilePath $Path -ArgumentList $argsLine -WindowStyle Hidden -PassThru
+    $process.WaitForExit()
     if ($process.ExitCode -ne 0) { throw "$Path exited with $($process.ExitCode). See $Log" }
 }
 $revision = Get-SourceRevision
@@ -61,11 +62,18 @@ try {
     Write-Host "Checked $($tables.Count) tables and $($clips.Count) audio clip names."
     if ($Verify) {
         $tests = 'AiJumpRouteTests;AudioBankTests;CeilingDropTests;ControlSchemeTests;DigCommandTests;FrameEverywhereTests;GoalFieldTests;HierarchyTests;JumpPhysicsTests;JumpRouteCostTests;MovementMotorTests;NavigationTests;PlayerCommandTests;PortraitTests;RecruitTierTests;RouteReuseTests;SkillWebTests;StageDigAimTests;StageMovementSpeedTests;StageRulesTests;UiBPanelTests;UiCDeviceSettingsTests;UiCSystemPanelTests;UiCTutorialTests'
+        $tests += ';MiningPoseTests;RenderViewTests;PixelGridTests;FollowLockTests;OcclusionWiringTests;FollowCameraTests'
         $testArgs = $editor + ' -runTests -testPlatform EditMode -testFilter "' + $tests + '" -testResults "' + $val + '/EditMode.xml"'
         Invoke-GameProcess $Unity $testArgs "$val/editor.log"
         $result = ([xml](Get-Content -Raw -LiteralPath "$val/EditMode.xml")).'test-run'
         if ($result.result -ne 'Passed' -or [int]$result.passed -lt 1) { throw 'Check EditMode.xml' }
         Write-Host "Passed $($result.passed) edit mode tests."
+        $motion = 'CameraStaysOnTheGridWhileTheWalkingMinerMovesThroughFractionalPixels;SwingMovesTheSamePickSpriteThroughFractionalAngles'
+        $motionArgs = $editor + ' -runTests -testPlatform PlayMode -testFilter "' + $motion + '" -testResults "' + $val + '/Motion.xml"'
+        Invoke-GameProcess $Unity $motionArgs "$val/motion.log"
+        $motionResult = ([xml](Get-Content -Raw -LiteralPath "$val/Motion.xml")).'test-run'
+        if ($motionResult.result -ne 'Passed' -or [int]$motionResult.passed -ne 2) { throw 'Check Motion.xml' }
+        Write-Host 'Passed both play mode motion tests.'
         $play = '-batchmode -dmOffscreen 1600x900 -dmNewGame -dmNoMenu -dmPixelReview -dmShaftReview -dmSoundReview -dmMaterialReview'
         $play += ' -dmChangeShots "' + $val + '" -dmSaveDir "' + $work + '/Save"'
         Invoke-GameProcess "$stage/DeepMine.exe" $play "$val/player.log"

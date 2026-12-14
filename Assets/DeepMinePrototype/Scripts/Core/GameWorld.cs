@@ -444,14 +444,11 @@ namespace DeepMine
             if (dt <= 0f)
             { return; }
             FrameCount++;
-            // For drawing between two sim steps (RenderView.RootOf): where every body stood before this one.
-            Player.Motor.DrawFromX = Player.Motor.X;
-            Player.Motor.DrawFromY = Player.Motor.Y;
+            // The root and the animation sample the same pair of simulation steps.
+            Player.CaptureDrawState();
             for (int i = 0; i < Crew.Workers.Count; i++)
             {
-                AgentMotor m = Crew.Workers[i].Motor;
-                m.DrawFromX = m.X;
-                m.DrawFromY = m.Y;
+                Crew.Workers[i].CaptureDrawState();
             }
             if (Clock.SimTime >= crewHardCheckAt)
             {

@@ -9,9 +9,7 @@ using UnityEngine.TestTools;
 namespace DeepMine.Tests
 {
     /// <summary>
-    /// The pixel grid in the running scene (DESIGN.md 14.2). These read back what the code placed, so they check that the
-    /// implementation is consistent (camera and bodies on the grid, nothing moved after placement); whether the picture is
-    /// right is judged from captures, not here (critique X2).
+    /// Read back the terrain camera's pixel grid and the independent, continuous character positions in the running scene.
     /// </summary>
     public class PixelRenderPlayTests
     {
@@ -33,46 +31,123 @@ namespace DeepMine.Tests
         }
 
         [UnityTest]
-        public IEnumerator CameraAndBodiesStayOnTheGridWhileWalking()
+        public IEnumerator CameraStaysOnTheGridWhileTheWalkingMinerMovesThroughFractionalPixels()
         {
-            yield return Boot();
-            GameBootstrap host = GameBootstrap.Instance;
-            GameWorld w = host.World;
-            CameraController cam = host.CameraCtl;
-            cam.ZoomIndex = 3;
-            cam.Following = true;
-            for (int i = 0; i < 60; i++)
+            bool testMode = GameBootstrap.TestMode;
+            bool fixedStep = GameBootstrap.FixedStep;
+            int fixedHz = GameBootstrap.FixedStepHz;
+            float uiStep = UiTime.FixedStep;
+            try
             {
-                yield return null;
-            }
-            int lateBefore = RenderView.LateResolves;
-            w.Player.IssueMove(w, w.Player.Motor.X + 3.0, w.Player.Motor.Y + 0.5);
-            double worstCam = 0;
-            double worstRig = 0;
-            int checkedRigs = 0;
-            for (int i = 0; i < 90; i++)
-            {
-                yield return null;
-                WorldOrigin o = GameBootstrap.Origin;
-                double ppm = cam.PixelsPerCell * (double)WorldConstants.PixelsPerUnit;
-                Vector3 c = cam.Cam.transform.position;
-                worstCam = System.Math.Max(worstCam, Off((c.x + o.OriginMetersX) * ppm - PixelGrid.Phase(ViewSize.Width) - PixelGrid.Beta));
-                worstCam = System.Math.Max(worstCam, Off((c.y + o.OriginMetersY) * ppm - PixelGrid.Phase(ViewSize.Height) - PixelGrid.Beta));
-                Vector3 root;
-                double sx;
-                double sy;
-                if (host.Characters.TryGetRig(w.Player.Id, out root, out sx, out sy))
+                yield return Boot();
+                GameBootstrap host = GameBootstrap.Instance;
+                GameWorld w = host.World;
+                host.CloseMainMenu();
+                if (host.IsPaused) host.TogglePause();
+                if (w.StagePhase == StagePhase.Hub) w.StartStage();
+                Assert.AreEqual(StagePhase.Running, w.StagePhase);
+                // Keep the sample interval independent of how fast the test runner renders.
+                GameBootstrap.FixedStep = true;
+                GameBootstrap.FixedStepHz = 60;
+                UiTime.FixedStep = 1f / 60f;
+                CameraController cam = host.CameraCtl;
+                cam.ZoomIndex = 3;
+                cam.Following = true;
+                for (int i = 0; i < 60; i++) yield return null;
+
+                int lateBefore = RenderView.LateResolves;
+                double startX = w.Player.Motor.X;
+                w.Player.IssueMove(w, startX + 3.0, w.Player.Motor.Y + 0.5);
+                double worstCam = 0;
+                double worstRig = 0;
+                double previousX = startX;
+                int fractionalSteps = 0;
+                for (int i = 0; i < 90; i++)
                 {
-                    checkedRigs++;
-                    worstRig = System.Math.Max(worstRig, Off((root.x + o.OriginMetersX) * ppm));
-                    worstRig = System.Math.Max(worstRig, Off((root.y + o.OriginMetersY) * ppm));
+                    yield return null;
+                    WorldOrigin o = GameBootstrap.Origin;
+                    double ppm = cam.PixelsPerCell * (double)WorldConstants.PixelsPerUnit;
+                    Vector3 c = cam.Cam.transform.position;
+                    worstCam = System.Math.Max(worstCam, Off((c.x + o.OriginMetersX) * ppm - PixelGrid.Phase(ViewSize.Width) - PixelGrid.Beta));
+                    worstCam = System.Math.Max(worstCam, Off((c.y + o.OriginMetersY) * ppm - PixelGrid.Phase(ViewSize.Height) - PixelGrid.Beta));
+                    Assert.IsTrue(host.Characters.TryGetRig(w.Player.Id, out Vector3 root, out double sx, out double sy),
+                        "the followed miner is visible");
+                    Vector3 expected = o.ToUnity(sx, sy, 0f);
+                    worstRig = System.Math.Max(worstRig, Vector3.Distance(root, expected) * ppm);
+                    if (sx > previousX && Off((root.x + o.OriginMetersX) * ppm) > 0.1)
+                        fractionalSteps++;
+                    previousX = sx;
                 }
+                Assert.Greater(previousX - startX, 1.0, "the move command produced a walk");
+                Assert.Greater(fractionalSteps, 3, "multiple moving frames retained subpixel positions");
+                Assert.LessOrEqual(worstCam, Tolerance, "render camera on whole pixels (plus phase and bias)");
+                Assert.LessOrEqual(worstRig, Tolerance, "the rendered root follows the continuous world position");
+                Assert.AreEqual(lateBefore, RenderView.LateResolves, "nothing moved the grid after it was drawn on");
             }
-            GameBootstrap.TestMode = false;
-            Assert.Greater(checkedRigs, 0, "my miner was drawn");
-            Assert.LessOrEqual(worstCam, Tolerance, "render camera on whole pixels (plus phase and bias)");
-            Assert.LessOrEqual(worstRig, Tolerance, "rig root on whole pixels");
-            Assert.AreEqual(lateBefore, RenderView.LateResolves, "nothing moved the grid after it was drawn on");
+            finally
+            {
+                UiTime.FixedStep = uiStep;
+                GameBootstrap.FixedStepHz = fixedHz;
+                GameBootstrap.FixedStep = fixedStep;
+                GameBootstrap.TestMode = testMode;
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator SwingMovesTheSamePickSpriteThroughFractionalAngles()
+        {
+            bool testMode = GameBootstrap.TestMode;
+            try
+            {
+                yield return Boot();
+                var host = GameBootstrap.Instance;
+                host.CloseMainMenu();
+                yield return null;
+                var rig = Object.FindAnyObjectByType<CharacterVisualRig>();
+                Assert.IsNotNull(rig);
+                rig.ResetPose();
+                rig.SetTool(null);
+                SpriteRenderer visible = rig.toolRenderer;
+                Assert.IsFalse(visible.forceRenderingOff);
+                Assert.AreSame(rig.Joint(RigJoint.Pickaxe), visible.transform);
+                var art = visible.sprite;
+                var texture = art.texture;
+                uint version = texture.updateCount;
+                Assert.IsFalse(texture.isReadable, "CPU pose drawing must be disabled");
+                // The tip is three texels above the tail, inside the outline and clear guard.
+                Vector2 tip = (new Vector2(art.rect.width - 2.5f, 5.5f) - art.pivot) / art.pixelsPerUnit;
+                Assert.Less(Vector2.Distance(tip, rig.SwingTip), .0001f);
+                foreach (int facing in new[] { 1, -1 })
+                {
+                    int smallTurns = 0;
+                    var previous = Quaternion.identity;
+                    for (int i = 0; i <= 720; ++i)
+                    {
+                        float t = i / 720f;
+                        rig.Pose(AnimState.Mine, facing, 0f, t, t, .55f,
+                            facing > 0 ? new Vector2(.72f, .38f) : new Vector2(.4f, 1.1f));
+                        Assert.AreSame(art, visible.sprite);
+                        Assert.IsTrue(visible.enabled);
+                        Assert.Less(Vector3.Distance(visible.transform.position, rig.Joint(RigJoint.NearHand).position),
+                            .0001f, "the grip must follow the near hand");
+                        Quaternion angle = visible.transform.rotation;
+                        float change = Quaternion.Angle(previous, angle);
+                        if (i != 0 && change > .06f && change < .9f) smallTurns++;
+                        previous = angle;
+                    }
+                    Assert.Greater(smallTurns, 10, "the tool turns by fractions of a degree");
+                }
+                rig.Pose(AnimState.Ladder, 1, 0, 1.1f, 0, .55f, Vector2.zero);
+                Assert.IsFalse(visible.enabled);
+                rig.Pose(AnimState.Walk, 1, 0, 1.2f, 0, .55f, Vector2.zero);
+                Assert.IsTrue(visible.enabled);
+                Assert.AreSame(art, visible.sprite);
+                Assert.AreEqual(version, texture.updateCount);
+            }
+            finally
+            {
+                GameBootstrap.TestMode = testMode;
+            }
         }
 
         [UnityTest]

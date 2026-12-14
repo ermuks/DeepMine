@@ -55,7 +55,7 @@ namespace DeepMine
             t.SetPixels32(Raster(variant));
             t.Apply(false, true);
             Sprite s = Sprite.Create(t, new Rect(0, 0, t.width, t.height), new Vector2(.5f, 0),
-                MinerFrameAtlas.Ppu, 0, SpriteMeshType.FullRect);
+            MinerPartAtlas.Ppu, 0, SpriteMeshType.FullRect);
             s.name = t.name;
             return cache[variant] = s;
         }
@@ -65,7 +65,7 @@ namespace DeepMine
             if ((uint)id >= 7) throw new System.ArgumentOutOfRangeException(nameof(id));
             var pixels = new Color32[MinerDots.Width * MinerDots.Height];
             var miner = new MinerDots(pixels, MinerDots.Width, MinerDots.Width / 2, 0, id);
-            miner.Draw(MinerDots.Standing);
+            miner.DrawPortrait();
             return pixels;
         }
     }
