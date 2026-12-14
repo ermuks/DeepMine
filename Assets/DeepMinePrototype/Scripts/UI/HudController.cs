@@ -84,8 +84,6 @@ namespace DeepMine
         /// <summary>Height of the chip row along the top edge: a window never starts above its lower edge.</summary>
         public const float ToolbarHeight = ChipHeight;
         private const float ChipHeight = 40f;
-        /// <summary>Zoom (screen pixels per 1 cm cell) under which per-strike numbers give way to totals per area.</summary>
-        private const float AggregateBelowPixelsPerCell = 1f;
         private const float BubblesBelowPixelsPerCell = 0.75f;
 
         private IGameUiHost host;
@@ -252,7 +250,7 @@ namespace DeepMine
             UiKit.Stretch(worldLayer, 0, 0, 0, 0);
             // Its own canvas: labels that move every frame re-batch only themselves, not the HUD blocks.
             UiKit.OwnCanvas(worldLayer, false);
-            BuildWorldPieces();
+            MineArt.SpeechSprites(out bubbleBody, out bubbleTail);
             BuildModeFrame();
             chrome = UiKit.Rect("Chrome", root);
             UiKit.Stretch(chrome, 0, 0, 0, 0);
@@ -460,7 +458,6 @@ namespace DeepMine
                 UpdateBubbles(dt);
             }
             UpdateFloats(dt);
-            UpdateBadges(dt);
             if (world)
             {
                 UpdatePlaces(dt);

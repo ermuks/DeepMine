@@ -42,7 +42,7 @@ namespace DeepMine
     /// <summary>
     /// What the game says in passing. One event, one channel: a number that floats up where it happened, a badge on
     /// the rail, or a toast above the tool switch (at most three, the same subject updated in place instead of
-    /// stacked). Also the labels that live in the world: speech bubbles and the per-area totals when zoomed out.
+    /// stacked). Also handles speech bubbles in the world.
     /// </summary>
     public sealed partial class HudController
     {
@@ -86,7 +86,7 @@ namespace DeepMine
         private const float SaleSwayPerSecond = 0.8f;
         private const float SaleFadeFrom = 0.35f;
         private const int MaxSalePoints = 8;
-        private const int MaxBadges = 5;
+        private const float WorkerFloatMinPixelsPerCell = 1f;
         private const float ToastHeight = 42f;
         /// <summary>Two lines (a host sentence split at " · ", or a long one wrapped): critique round 4, T1.</summary>
         private const float ToastTallHeight = 66f;
@@ -223,15 +223,6 @@ namespace DeepMine
             public float PlateX;
         }
 
-        private sealed class Badge
-        {
-            public RectTransform Rt;
-            public Text Text;
-            public double X;
-            public double Y;
-            public bool Active;
-        }
-
         private readonly Toast[] toasts = new Toast[MaxToasts];
         private RectTransform toastRoot;
         private readonly Dictionary<string, int> toastPolicy = new Dictionary<string, int>();
@@ -255,40 +246,10 @@ namespace DeepMine
         private readonly Dictionary<int, float> workerFloatAt = new Dictionary<int, float>();
         private readonly SaleSum[] saleSums = new SaleSum[MaxSalePoints];
         private int saleSumsUsed;
-        private readonly Badge[] badges = new Badge[MaxBadges];
-        private readonly Dictionary<long, float> production = new Dictionary<long, float>();
-        private readonly List<KeyValuePair<long, float>> productionScratch = new List<KeyValuePair<long, float>>();
-        private Comparison<KeyValuePair<long, float>> byProduction;
-        private float badgeTimer;
-        private double badgeSimStart;
-        private float bucketPixelsPerCell = -1f;
-        private double bucketW = 1.0;
-        private double bucketH = 1.0;
         private Sprite bubbleBody;
         private Sprite bubbleTail;
 
         // ------------------------------------------------------------------ build
-
-        private void BuildWorldPieces()
-        {
-            MineArt.SpeechSprites(out bubbleBody, out bubbleTail);
-            byProduction = (a, b) => b.Value.CompareTo(a.Value);
-            for (int i = 0; i < MaxBadges; i++)
-            {
-                Badge b = new Badge();
-                Image bg = UiKit.Pill("Production", worldLayer, Theme.Ink800);
-                bg.raycastTarget = false;
-                b.Rt = bg.rectTransform;
-                b.Rt.anchorMin = Vector2.zero;
-                b.Rt.anchorMax = Vector2.zero;
-                b.Rt.sizeDelta = new Vector2(132f, 32f);
-                b.Text = UiKit.Lift(UiKit.Bold(bg.transform, "", Theme.F15, Theme.Positive, TextAnchor.MiddleCenter));
-                b.Text.horizontalOverflow = HorizontalWrapMode.Overflow;
-                UiKit.Stretch(b.Text.rectTransform, 0, 0, 0, 0);
-                bg.gameObject.SetActive(false);
-                badges[i] = b;
-            }
-        }
 
         private void BuildToasts()
         {
@@ -352,11 +313,6 @@ namespace DeepMine
         }
 
         // ------------------------------------------------------------------ events
-
-        private bool Aggregated
-        {
-            get { return host.CameraCtl.PixelsPerCell < AggregateBelowPixelsPerCell; }
-        }
 
         /// <summary>Height above the feet where speech bubbles and floating texts sit: just over the helmet.</summary>
         private double AboveHead
@@ -486,13 +442,8 @@ namespace DeepMine
 
         private void OnStruck(Agent a, MiningShape shape, StrikeResult r)
         {
-            bool aggregated = Aggregated;
-            if (aggregated && r.Removed > 0 && chromeVisible && a.Visible)
-            {
-                // Zoomed out, a number per strike is noise: the mass goes into the total of its part of the screen.
-                AddProduction((shape.CenterX + 0.5) * WorldConstants.CellSize, (shape.CenterY + 0.5) * WorldConstants.CellSize, r.MassAdded);
-            }
-            if (!a.Visible || (aggregated && !a.IsPlayer))
+            // At wide zoom, keep the player's feedback without crowding the mine with crew numbers.
+            if (!a.Visible || (!a.IsPlayer && host.CameraCtl.PixelsPerCell < WorkerFloatMinPixelsPerCell))
             { return; }
             double x = (shape.CenterX + 0.5) * WorldConstants.CellSize;
             double y = (shape.CenterY + 0.5) * WorldConstants.CellSize;
@@ -603,26 +554,6 @@ namespace DeepMine
             { return; }
             floatShownAt[key] = UiTime.Now;
             SpawnFloat(x, y, loc.T(key), Theme.Danger, 1.6f);
-        }
-
-        private void AddProduction(double x, double y, long grams)
-        {
-            float ppc = host.CameraCtl.PixelsPerCell;
-            if (ppc != bucketPixelsPerCell)
-            {
-                // An area is about 340 x 220 screen pixels at any zoom.
-                bucketPixelsPerCell = ppc;
-                bucketW = 340.0 / (ppc * WorldConstants.PixelsPerUnit);
-                bucketH = 220.0 / (ppc * WorldConstants.PixelsPerUnit);
-                production.Clear();
-                badgeSimStart = w.Clock.SimTime;
-            }
-            long bx = (long)Math.Floor(x / bucketW);
-            long by = (long)Math.Floor(y / bucketH);
-            long key = (bx << 32) ^ (by & 0xFFFFFFFFL);
-            float sum;
-            production.TryGetValue(key, out sum);
-            production[key] = sum + grams;
         }
 
         private void OnLine(DialogueLine line)
@@ -1644,70 +1575,6 @@ namespace DeepMine
                         f.PlateEdge.canvasRenderer.SetAlpha(alpha);
                     }
                 }
-            }
-        }
-
-        /// <summary>
-        /// Zoomed out: once a second the busiest areas on screen get one "+12.8 kg/s" label each (mass mined per second of
-        /// game time). Zoomed in, or with nothing mined, there are none.
-        /// </summary>
-        private void UpdateBadges(float dt)
-        {
-            bool on = Aggregated && chromeVisible;
-            badgeTimer -= dt;
-            if (badgeTimer <= 0f)
-            {
-                badgeTimer = 1f;
-                double now = w.Clock.SimTime;
-                double span = now - badgeSimStart;
-                badgeSimStart = now;
-                productionScratch.Clear();
-                if (on && span > 0.05)
-                {
-                    Vector2 area = root.rect.size;
-                    foreach (KeyValuePair<long, float> kv in production)
-                    {
-                        long bx = kv.Key >> 32;
-                        long by = (int)(kv.Key & 0xFFFFFFFFL);
-                        Vector2 c = WorldToCanvas((bx + 0.5) * bucketW, (by + 0.5) * bucketH);
-                        // Not under a HUD corner and not off screen.
-                        if (c.x < 120f || c.x > area.x - 120f || c.y < 150f || c.y > area.y - 130f)
-                        { continue; }
-                        productionScratch.Add(kv);
-                    }
-                    productionScratch.Sort(byProduction);
-                }
-                production.Clear();
-                for (int i = 0; i < MaxBadges; i++)
-                {
-                    Badge b = badges[i];
-                    bool show = i < productionScratch.Count;
-                    if (show)
-                    {
-                        long key = productionScratch[i].Key;
-                        b.X = ((key >> 32) + 0.5) * bucketW;
-                        b.Y = ((int)(key & 0xFFFFFFFFL) + 0.5) * bucketH;
-                        b.Text.text = "+" + UiFmt.Mass((long)(productionScratch[i].Value / span)) + loc.T("unit.per_sec");
-                    }
-                    if (b.Active != show)
-                    {
-                        b.Active = show;
-                        b.Rt.gameObject.SetActive(show);
-                    }
-                }
-            }
-            for (int i = 0; i < MaxBadges; i++)
-            {
-                Badge b = badges[i];
-                if (!b.Active)
-                { continue; }
-                if (!on)
-                {
-                    b.Active = false;
-                    b.Rt.gameObject.SetActive(false);
-                    continue;
-                }
-                b.Rt.anchoredPosition = WorldToCanvas(b.X, b.Y);
             }
         }
     }
