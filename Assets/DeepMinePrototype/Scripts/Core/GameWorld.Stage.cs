@@ -97,7 +97,9 @@ namespace DeepMine
         {
             get
             {
-                double a = StageBaseDepth;
+                // A mine from the shorter stage table may have a post between today's goals.
+                Facility post = StagePostId != 0 ? Facilities.Get(StagePostId) : null;
+                double a = post != null ? -post.y : StageBaseDepth;
                 double b = StageGoalDepth;
                 return b <= a ? 1f : (float)Math.Max(0.0, Math.Min(1.0, (StageDeepMeters - a) / (b - a)));
             }
@@ -165,8 +167,10 @@ namespace DeepMine
             int i = number - 2;
             if (i < table.Length)
             { return table[i]; }
+            if (stage.unlockGrowthAfter <= 1f)
+            { return table[table.Length - 1]; }
             double c = table[table.Length - 1];
-            double growth = Math.Max(1.0, stage.unlockGrowthAfter);
+            double growth = stage.unlockGrowthAfter;
             for (int k = table.Length; k <= i && c < 4e18; k++)
             {
                 c *= growth;
@@ -304,6 +308,7 @@ namespace DeepMine
             StageDeepCellX = deepX;
             StageDeepCellY = deepY;
             StagePostId = postId;
+            Rights.FloorCellY = StageFloorCellY;
             StagePhase = StagePhase.Hub;
             LastStageEnd = StageEnd.None;
             StageEarnedCents = 0;

@@ -169,7 +169,8 @@ namespace DeepMine
         public int stageHires;
         /// <summary>Highest stage paid for (absent in older saves = 0: they had no prices, see Apply).</summary>
         public int stageUnlocked;
-        /// <summary>1: written with the strength table that starts at the shovel (2). 0: an older save, one level short on it.</summary>
+        /// <summary>Table 2 introduced the longer depth bands. Earlier saves have 0 or 1.</summary>
+        public const int LongStageBands = 2;
         public int stageTables;
         /// <summary>Oil field milestones (game time, -1 = not yet; absent in older saves = not yet).</summary>
         public double oilFieldReachedAt = -1;
@@ -264,7 +265,7 @@ namespace DeepMine
             d.stagePost = w.StagePostId;
             d.stageHires = w.HiresThisRound;
             d.stageUnlocked = w.StageUnlocked;
-            d.stageTables = 1;
+            d.stageTables = SaveData.LongStageBands;
             d.oilFieldReachedAt = w.OilFieldReachedAt;
             d.oilFirstSoldAt = w.OilFirstSoldAt;
             d.oilCellsSold = w.OilCellsSold;
@@ -540,10 +541,23 @@ namespace DeepMine
             w.Paths.ClearCache();
             w.Environment.Update(w.Clock.GameMinutes);
             w.SyncEconomy();
-            w.RestoreStage(d.stageNumber, d.stageCleared, d.stageDeepX, d.stageDeepY, d.stagePost);
+            // Keep purchases by number, including the free unlocks from before stage prices.
+            // Only the active objective changes. Never move the mine or build a post below
+            // the deepest strike just because an old, shallower objective was cleared.
+            int number = Math.Max(1, d.stageNumber);
+            bool cleared = d.stageCleared;
+            int unlocked = d.stageUnlocked > 0 ? d.stageUnlocked : number + (cleared ? 1 : 0);
+            if (w.StageRules && d.stageTables < SaveData.LongStageBands && number >= 3)
+            {
+                int previous = number;
+                number = 3; // The first two goals and their sale points did not move.
+                double cells = -(double)d.stageDeepY;
+                while (number < previous && cells > Math.Round(w.StageDepthOf(number) * WorldConstants.CellsPerMeter))
+                    ++number;
+                cleared = cells >= Math.Round(w.StageDepthOf(number) * WorldConstants.CellsPerMeter);
+            }
+            w.RestoreStage(number, cleared, d.stageDeepX, d.stageDeepY, d.stagePost);
             w.HiresThisRound = Math.Max(0, d.stageHires);
-            // A save from before the prices: its stage is paid for, and a cleared one's next stage too (it opened free then).
-            int unlocked = d.stageUnlocked > 0 ? d.stageUnlocked : w.StageNumber + (w.StageCleared ? 1 : 0);
             w.StageUnlocked = Math.Max(w.StageNumber, unlocked);
             w.ApplyAllStats();
         }

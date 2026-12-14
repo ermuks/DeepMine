@@ -87,15 +87,107 @@ namespace DeepMine.Tests
         }
 
         [Test]
+        public void PaidStagesStartAtThePreviousGoalAndOpenTheNextFloor()
+        {
+            GameWorld w = TestWorlds.New();
+            int[] metres = { 0, 5, 16, 40, 80, 150, 240, 320, 400, 500, 600, 700, 800 };
+            for (int n = 1; n < metres.Length; n++)
+            {
+                Assert.AreEqual(n, w.StageNumber);
+                Assert.AreEqual(metres[n], w.StageGoalDepth);
+                Assert.AreEqual(-metres[n - 1], w.StageSalePoint.y, 1e-6);
+                Assert.AreEqual(-metres[n] * 100L, w.Rights.FloorCellY);
+                Assert.IsFalse(w.StageCleared);
+                Assert.AreEqual(0f, w.StageProgress);
+
+                // Isolate the last strike at the floor from the time spent digging the shaft.
+                long y = w.StageFloorCellY;
+                w.Terrain.BeginBatch();
+                try { w.Terrain.SetCell(800, y, w.Defs.Materials.IdOf("Stone")); }
+                finally { w.Terrain.EndBatch(); }
+                MiningShape shape = MiningShape.Make(MiningShapeType.Square, 1, 1, 800, y, 0, -1);
+                var hit = w.Mining.Strike(shape, w.Player.Gate, w.Player.Backpack, new StrikeResult(w.Defs.Materials.Count));
+                w.OnStrikeCompleted(w.Player, shape, hit);
+                Assert.IsTrue(w.StageCleared, "stage " + n);
+                Assert.AreEqual(1f, w.StageProgress);
+                w.RequestStageEnd();
+                TestWorlds.Run(w, 0.1f);
+                PayForTheNextStage(w);
+                w.StartStage();
+            }
+            Assert.AreEqual(900, w.StageGoalDepth);
+            Assert.AreEqual(1000, w.StageDepthOf(14));
+        }
+
+        [Test]
+        public void ShortStageSavesKeepPaidAccessButCannotSkipUndugDepth()
+        {
+            GameWorld old = TestWorlds.New();
+            old.Stage.depths[2] = 19f;
+            old.StageNumber = 3;
+            old.StageUnlocked = 4;
+            old.StageDeepCellX = 800;
+            old.StageDeepCellY = -1900;
+            old.StageCleared = true;
+            old.StagePhase = StagePhase.Hub;
+            SaveData paid = SaveSystem.Capture(old, null);
+            paid.stageTables = 1;
+            GameWorld w = TestWorlds.New();
+            SaveSystem.Apply(w, paid);
+            Assert.AreEqual(3, w.StageNumber);
+            Assert.IsFalse(w.StageCleared);
+            Assert.IsTrue(w.NextStageUnlocked);
+            w.StartStage();
+            Assert.AreEqual(40, w.StageGoalDepth);
+            Assert.AreEqual(-4000L, w.Rights.FloorCellY);
+
+            // The same save after moving to the old 19 m post and digging another metre.
+            old.StartStage();
+            old.StageDeepCellY = -2000;
+            SaveData atPost = SaveSystem.Capture(old, null);
+            atPost.stageTables = 1;
+            SaveSystem.Apply(w, atPost);
+            Assert.AreEqual(3, w.StageNumber);
+            Assert.AreEqual(20, w.StageDeepMeters);
+            Assert.AreEqual(-19, w.StageSalePoint.y, 1e-6);
+            Assert.AreEqual(1f / 21f, w.StageProgress, 1e-5f);
+            SaveData updated = SaveSystem.Capture(w, null);
+            Assert.AreEqual(SaveData.LongStageBands, updated.stageTables);
+            GameWorld restored = TestWorlds.New();
+            SaveSystem.Apply(restored, updated);
+            Assert.AreEqual(4, restored.StageUnlocked);
+            Assert.AreEqual(3, restored.StageNumber);
+            Assert.IsFalse(restored.StageCleared);
+            Assert.AreEqual(-19, restored.StageSalePoint.y, 1e-6);
+            restored.StartStage();
+            Dig(restored, 10, 40);
+            restored.RequestStageEnd();
+            TestWorlds.Run(restored, 0.1f);
+            Assert.IsTrue(restored.StageCleared);
+            Assert.IsFalse(restored.CanUnlockNextStage, "already paid");
+            var balance = restored.Wallet.BalanceCents;
+            restored.StartStage();
+            Assert.AreEqual(4, restored.StageNumber);
+            Assert.AreEqual(-40, restored.StageSalePoint.y, 1e-6);
+            Assert.AreEqual(balance, restored.Wallet.BalanceCents);
+        }
+
+        [Test]
         public void EachStageChargesTheConfiguredProgressionPriceExactlyOnce()
         {
             long[] dollars = {
-                2_000, 300_000, 1_500_000, 2_000_000, 3_500_000, 6_000_000,
-                10_000_000, 16_000_000, 28_000_000, 50_000_000, 90_000_000,
-                160_000_000, 320_000_000, 700_000_000, 1_500_000_000, 3_000_000_000,
-                6_000_000_000, 12_000_000_000, 18_000_000_000, 22_000_000_000, 28_000_000_000
+                150, 1_500, 12_000, 150_000, 1_500_000,
+                35_000_000, 450_000_000, 1_000_000_000, 1_400_000_000, 1_600_000_000,
+                1_800_000_000, 1_900_000_000, 2_000_000_000, 2_100_000_000, 2_200_000_000,
+                2_250_000_000, 2_300_000_000, 2_350_000_000, 2_400_000_000, 2_450_000_000,
+                2_500_000_000
             };
             GameWorld w = TestWorlds.New();
+            var defaults = new StageDef();
+            CollectionAssert.AreEqual(w.Stage.depths, defaults.depths);
+            CollectionAssert.AreEqual(w.Stage.unlockCents, defaults.unlockCents);
+            Assert.AreEqual(w.Stage.depthStepAfter, defaults.depthStepAfter);
+            Assert.AreEqual(w.Stage.unlockGrowthAfter, defaults.unlockGrowthAfter);
             w.StagePhase = StagePhase.Hub;
             w.StageCleared = true;
             Assert.AreEqual(dollars.Length, w.Stage.unlockCents.Length);
@@ -122,7 +214,11 @@ namespace DeepMine.Tests
         {
             GameWorld w = TestWorlds.New();
             Assert.AreEqual(w.Stage.unlockCents[0], w.StageUnlockCost(2), "the table's first price is stage 2's");
-            Assert.AreEqual(w.Stage.unlockCents[w.Stage.unlockCents.Length - 1] * 2, w.StageUnlockCost(w.Stage.unlockCents.Length + 2), "past the table each stage costs twice the one before");
+            Assert.AreEqual(w.StageUnlockCost(22), w.StageUnlockCost(23), "the final ore band has a stable price");
+            Assert.AreEqual(w.StageUnlockCost(22), w.StageUnlockCost(1000));
+            w.Stage.unlockGrowthAfter = 2f;
+            Assert.AreEqual(w.StageUnlockCost(22) * 2, w.StageUnlockCost(23), "custom tables can still opt into growth");
+            w.Stage.unlockGrowthAfter = 1f;
             long last = 0;
             for (int n = 2; n < 40; n++)
             {

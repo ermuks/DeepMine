@@ -4,29 +4,45 @@ using NUnit.Framework;
 namespace DeepMine.Tests
 {
     /// <summary>
-    /// The 22-stage geology (2026-12-10): which rock each stage digs, which resource it newly finds, that the pickaxe of a
-    /// stage breaks its ground, and that old saves' material ids keep their meaning. Shares are sampled from the generator.
+    /// Sample the shipped generator across the stage bands. Multiple veins can start in one stage,
+    /// and existing veins continue in the deep stages. Saves store the original material ids.
     /// </summary>
     [StageRules]
     public class GeologyTests
     {
-        private static readonly string[] NewResource =
+        private static readonly string[][] NewFinds =
         {
-            "Soil", "Stone", "Coal", "IronOre", "CopperOre", "Tin", "Zinc", "Nickel", "Obsidian", "SilverOre", "Amethyst", "Topaz",
-            "Aquamarine", "GoldOre", "Platinum", "EmeraldOre", "Sapphire", "RubyOre", "Peridot", "DiamondOre", "BlueDiamond", "RedDiamond"
+            new[] { "Coal" },
+            new[] { "IronOre", "CopperOre" },
+            new[] { "Tin", "Zinc", "Nickel" },
+            new[] { "Obsidian", "SilverOre", "Amethyst" },
+            new[] { "Topaz", "Aquamarine", "GoldOre" },
+            new[] { "Platinum", "EmeraldOre", "Sapphire", "RubyOre", "Peridot" },
+            new[] { "DiamondOre", "BlueDiamond", "RedDiamond" }
         };
+        private static readonly string[] Persistent = { "Peridot", "DiamondOre", "BlueDiamond", "RedDiamond" };
         private static readonly string[] HostRock =
         {
-            "Soil", "Stone", "Sandstone", "Sandstone", "Limestone", "Limestone", "Limestone", "Limestone", "Basalt", "Basalt", "Granite",
-            "Granite", "Granite", "Granite", "Granite", "Gneiss", "Gneiss", "Gneiss", "Peridotite", "Peridotite", "Peridotite", "Peridotite"
+            "Stone", "Limestone", "Limestone", "Basalt", "Granite", "Gneiss",
+            "Peridotite", "Peridotite", "Peridotite", "Peridotite", "Peridotite"
         };
 
+        private static DepositDef FirstVein(GameWorld w, string key)
+        {
+            DepositDef first = null;
+            foreach (var vein in w.Defs.WorldGen.deposits)
+                if (vein.material == key && (first == null || vein.minDepth < first.minDepth))
+                    first = vein;
+            return first;
+        }
+
         /// <summary>Share of each material id in the stage's depth band (caves and other air left out).</summary>
-        private static double[] Shares(GameWorld w, int stage)
+        private static double[] Shares(GameWorld w, int stage, out long[] shallowest)
         {
             long top = (long)Math.Round(w.StageDepthOf(stage - 1) * 100.0);
             long bottom = (long)Math.Round(w.StageDepthOf(stage) * 100.0);
             long[] count = new long[256];
+            shallowest = new long[count.Length];
             long total = 0;
             long stepY = Math.Max(3, (bottom - top) / 160);
             for (long d = top + 1; d < bottom; d += stepY)
@@ -36,6 +52,7 @@ namespace DeepMine.Tests
                     byte m = w.Generator.MaterialAt(x, -d);
                     if (m == 0)
                     { continue; }
+                    if (count[m] == 0) shallowest[m] = d;
                     count[m]++;
                     total++;
                 }
@@ -49,16 +66,18 @@ namespace DeepMine.Tests
         }
 
         [Test]
-        public void EachStageDigsItsRockAndFindsItsNewResource()
+        public void StageBandsContainTheirHostRocksAndVeinsInDepthOrder()
         {
             GameWorld w = TestWorlds.New();
-            Assert.AreEqual(22, NewResource.Length);
-            string log = "";
-            for (int s = 1; s <= 22; s++)
+            double[] goals = { 5, 16, 40, 80, 150, 240, 320, 400, 500, 600, 700 };
+            Assert.AreEqual(goals.Length, HostRock.Length);
+            double lastStart = 0;
+            for (int s = 1; s <= goals.Length; s++)
             {
-                double[] share = Shares(w, s);
+                double top = w.StageDepthOf(s - 1), bottom = w.StageDepthOf(s);
+                Assert.AreEqual(goals[s - 1], bottom, "stage " + s);
+                double[] share = Shares(w, s, out long[] shallowest);
                 byte rock = w.Defs.Materials.IdOf(HostRock[s - 1]);
-                byte found = w.Defs.Materials.IdOf(NewResource[s - 1]);
                 int most = 0;
                 for (int i = 1; i < 256; i++)
                 {
@@ -67,57 +86,80 @@ namespace DeepMine.Tests
                         most = i;
                     }
                 }
-                log += "stage " + s + ": " + HostRock[s - 1] + " " + (share[rock] * 100).ToString("0") + "%, " + NewResource[s - 1] + " " + (share[found] * 100).ToString("0.0") + "% | mix";
-                for (int i = 1; i < 256; i++)
+                Assert.AreEqual(rock, most, "stage " + s + " is mostly " + HostRock[s - 1]);
+                foreach (string key in s <= NewFinds.Length ? NewFinds[s - 1] : Persistent)
                 {
-                    if (share[i] >= 0.0005)
+                    var vein = FirstVein(w, key);
+                    Assert.IsNotNull(vein, key);
+                    if (s <= NewFinds.Length)
                     {
-                        log += " " + w.Defs.Materials.Get((byte)i).Key + "=" + share[i].ToString("0.0000");
+                        Assert.Greater(vein.minDepth, lastStart, key);
+                        Assert.GreaterOrEqual(vein.minDepth, top, key);
+                        Assert.Less(vein.minDepth, bottom, key);
+                        lastStart = vein.minDepth;
+                    }
+                    // Some new veins cover only the last few metres of a long stage.
+                    double fraction = (bottom - Math.Max(top, vein.minDepth)) / (bottom - top);
+                    double found = share[w.Defs.Materials.IdOf(key)];
+                    Assert.Greater(found, 0.02 * fraction, "stage " + s + " lacks " + key);
+                    Assert.Less(found, 0.25, "stage " + s + " is overfilled with " + key);
+                }
+                // A vein may fade into the previous stage (tin reaches up to 15 m).
+                for (int future = s; future < NewFinds.Length; ++future)
+                {
+                    foreach (string key in NewFinds[future])
+                    {
+                        long first = shallowest[w.Defs.Materials.IdOf(key)];
+                        if (first == 0) continue;
+                        var vein = FirstVein(w, key);
+                        Assert.IsNotNull(vein, key);
+                        Assert.GreaterOrEqual(first, (long)Math.Round((vein.minDepth - vein.fadeMeters) * 100),
+                            "stage " + s + " contains " + key + " before its upper edge");
                     }
                 }
-                log += "\n";
-                Assert.AreEqual(rock, most, "stage " + s + " is mostly " + HostRock[s - 1] + "\n" + log);
-                if (s >= 3)
-                {
-                    Assert.Greater(share[found], 0.02, "stage " + s + " finds " + NewResource[s - 1] + "\n" + log);
-                    Assert.Less(share[found], 0.25, "stage " + s + ": " + NewResource[s - 1] + " stays a find, not the ground\n" + log);
-                }
-                if (s >= 3 && s < 22)
-                {
-                    byte next = w.Defs.Materials.IdOf(NewResource[s]);
-                    Assert.Less(share[next], 0.002, "stage " + (s + 1) + "'s resource is not found earlier, in stage " + s + " (only where the vein's edge touches)");
-                }
             }
-            TestContext.WriteLine(log);
         }
 
         [Test]
         public void EachStagesPickaxeBreaksItsGroundAndEachFindIsWorthMore()
         {
             GameWorld w = TestWorlds.New();
-            long last = 0;
-            for (int s = 1; s <= 22; s++)
+            long last = w.Defs.Materials.Get(w.Defs.Materials.IdOf("Stone")).SellCents;
+            for (int s = 1; s <= HostRock.Length; s++)
             {
-                double[] share = Shares(w, s);
+                double[] share = Shares(w, s, out long[] shallowest);
                 int power = w.StagePower(s);
+                w.StageNumber = s;
+                w.Rights.FloorCellY = w.StageFloorCellY;
                 double hardRock = 0.0;
-                for (int i = 1; i < 256; i++)
+                for (int i = 1; i < share.Length; i++)
                 {
+                    if (share[i] <= 0.0) continue;
                     MaterialDef d = w.Defs.Materials.Get((byte)i);
-                    if (share[i] <= 0.0 || d == null || d.Hardness >= 99 || d.Hardness <= power)
-                    { continue; }
-                    // The next layer's rough top may reach into the band (as the stone always did under the soil): rock only, and little.
-                    Assert.IsTrue(d.IsRock, "stage " + s + " (power " + power + ") breaks every find, " + d.Key + " too");
+                    Assert.IsNotNull(d);
+                    if (d.Hardness >= 99) continue;
+                    Assert.AreEqual(MineVerdict.Allowed, w.Rights.Check(w.Player.Gate, (byte)i, 0, -shallowest[i]),
+                        "stage " + s + " must allow mining " + d.Key);
+                    if (d.Hardness <= power) continue;
+                    // Nominal power excludes a harder layer's jitter or the fringe of a deeper vein.
+                    if (!d.IsRock)
+                    {
+                        var vein = FirstVein(w, d.Key);
+                        Assert.IsNotNull(vein, d.Key);
+                        Assert.GreaterOrEqual(vein.minDepth, w.StageGoalDepth, d.Key);
+                    }
                     hardRock += share[i];
                 }
                 Assert.Less(hardRock, 0.05, "stage " + s + ": rock too hard for its pickaxe");
                 Assert.GreaterOrEqual(power, w.StagePower(Math.Max(1, s - 1)), "the strength never drops");
-                long cents = w.Defs.Materials.Get(w.Defs.Materials.IdOf(NewResource[s - 1])).SellCents;
-                if (s >= 3)
+                if (s > NewFinds.Length) continue;
+                foreach (string key in NewFinds[s - 1])
                 {
-                    Assert.Greater(cents, last, "stage " + s + "'s find sells for more than the one before");
+                    MaterialDef find = w.Defs.Materials.Get(w.Defs.Materials.IdOf(key));
+                    Assert.LessOrEqual(find.Hardness, power, "stage " + s + " " + key);
+                    Assert.Greater(find.SellCents, last, "stage " + s + " " + key);
+                    last = find.SellCents;
                 }
-                last = cents;
             }
         }
 

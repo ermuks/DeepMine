@@ -46,8 +46,8 @@ namespace DeepMine
         /// <summary>Stage walking and climbing only. Resume rolls and upgrade tables keep their original units.</summary>
         public float movementSpeedFactor = 1f;
         /// <summary>Depth (m) each stage must reach, counted from the surface; past the table every stage adds depthStepAfter.</summary>
-        public float[] depths = new float[] { 5f, 16f, 19f, 22.5f, 27.5f, 34.5f, 43.5f, 54.5f, 68.5f, 84.5f };
-        public float depthStepAfter = 20f;
+        public float[] depths = new float[] { 5f, 16f, 40f, 80f, 150f, 240f, 320f, 400f, 500f, 600f, 700f };
+        public float depthStepAfter = 100f;
         /// <summary>Stamina lost per second of moving with anything in the backpack (before upgrades).</summary>
         public float carryDrainPerSecond = 1f;
         public float platformWidthMeters = 6f;
@@ -72,12 +72,17 @@ namespace DeepMine
         /// </summary>
         public float noWorkEndSeconds = 60f;
         /// <summary>
-        /// Price (cents) of opening each stage from stage 2 on (index 0 = stage 2): paying it lets the next dig go a stage
-        /// down and gives the pickaxe the strength that stage's ground needs. Past the table each stage costs
-        /// unlockGrowthAfter times the one before.
+        /// Stage entry costs in cents, starting with stage 2. Prices level off when
+        /// successive 100 m bands have the same ore pool and similar sale values.
         /// </summary>
-        public long[] unlockCents = new long[] { 79000, 570000 };
-        public float unlockGrowthAfter = 1.5f;
+        public long[] unlockCents = new long[] {
+            15_000, 150_000, 1_200_000, 15_000_000, 150_000_000,
+            3_500_000_000, 45_000_000_000, 100_000_000_000, 140_000_000_000, 160_000_000_000,
+            180_000_000_000, 190_000_000_000, 200_000_000_000, 210_000_000_000, 220_000_000_000,
+            225_000_000_000, 230_000_000_000, 235_000_000_000, 240_000_000_000, 245_000_000_000,
+            250_000_000_000
+        };
+        public float unlockGrowthAfter = 1f;
         /// <summary>
         /// Pickaxe strength per stage (index 0 = stage 1; past the table the last value): 2 loose ground, 3 stone, 4 the
         /// first ores, and up. A stage whose ground is harder (WorldGen) gets that hardness instead.
