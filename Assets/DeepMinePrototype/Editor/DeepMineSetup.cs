@@ -628,8 +628,47 @@ namespace DeepMine.EditorTools
 
         public const string DevOutputPath = "Builds/WindowsDev/DeepMine.exe";
 
+        // The source manifest can be newer than the serialized catalog in Main.unity.
+        // A file in Art alone does not guarantee the player will include it.
+        private static bool ValidateArtReferences()
+        {
+            var catalog = AssetDatabase.LoadAssetAtPath<DeepMineCatalog>(DeepMineSetup.CatalogPath);
+            var manifest = DeepMineAssetPostprocessor.Catalog();
+            if (catalog == null || manifest == null || manifest.Count == 0)
+            {
+                Debug.LogError("[DeepMine] Missing art manifest or runtime catalog.");
+                return false;
+            }
+            var missing = new List<string>();
+            foreach (var entry in manifest.Values)
+            {
+                string path = DeepMineAssetPostprocessor.ArtRoot + entry.path;
+                if (entry.kind == "TerrainTexture" || entry.kind == "BackdropTexture")
+                {
+                    Texture2D t = catalog.Texture(entry.path);
+                    if (t == null || AssetDatabase.GetAssetPath(t) != path ||
+                        (entry.kind == "TerrainTexture" && !t.isReadable))
+                        missing.Add(entry.path);
+                }
+                else
+                {
+                    Sprite s = catalog.Sprite(entry.path);
+                    if (s == null || AssetDatabase.GetAssetPath(s) != path)
+                        missing.Add(entry.path);
+                }
+            }
+            if (missing.Count == 0)
+            {
+                Debug.Log("[DeepMine] Verified art references: " + manifest.Count);
+                return true;
+            }
+            Debug.LogError("[DeepMine] Check imports and DeepMineCatalog.asset for " + string.Join(", ", missing));
+            return false;
+        }
+
         public static bool Build(bool development)
         {
+            if (!ValidateArtReferences()) return false;
             BuildPlayerOptions o = new BuildPlayerOptions();
             o.scenes = new[] { DeepMineSetup.ScenePath };
             // -dmBuildOut path.exe: measurement builds go to their own folder and never replace the playable build.

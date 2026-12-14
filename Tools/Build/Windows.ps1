@@ -72,6 +72,9 @@ try {
         if (!(Select-String -LiteralPath "$val/change_shots.txt" -Pattern '^Result: [1-9]\d* passed, 0 failed\.' -Quiet)) {
             throw 'Check change_shots.txt'
         }
+        if (Select-String -LiteralPath "$val/player.log" -SimpleMatch 'Missing/unreadable terrain texture' -Quiet) {
+            throw 'Player used fallback terrain textures. See player.log'
+        }
         node "$project/Tools/Audio/check.cjs" $val | Set-Content "$val/levels.json"
         if ($LASTEXITCODE -ne 0) { throw 'Check levels.json' }
         node "$project/Tools/Audio/check-mining.cjs" "$source/Resources/MineSound" --check | Set-Content "$val/frequencies.txt"

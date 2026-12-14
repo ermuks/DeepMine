@@ -601,6 +601,8 @@ MonoBehaviour:
     sprite: {fileID: 21300000, guid: d56153e85e3c5374ab759b78cc061dc1, type: 3}
   - path: UI/Icons/16/capacity.png
     sprite: {fileID: 21300000, guid: 01a8cdd660ef66d47be0be37d3dfd819, type: 3}
+  - path: UI/Icons/16/carry_light.png
+    sprite: {fileID: 21300000, guid: 28a4de5d69b13db4787da8e36424ce30, type: 3}
   - path: UI/Icons/16/check.png
     sprite: {fileID: 21300000, guid: 03591c9612457d048bb1ad976dc75167, type: 3}
   - path: UI/Icons/16/chevron_down.png
@@ -805,6 +807,8 @@ MonoBehaviour:
     sprite: {fileID: 21300000, guid: ebe7b126dc3fab44ab7b86049f56b5d8, type: 3}
   - path: UI/Icons/20/capacity.png
     sprite: {fileID: 21300000, guid: 04ad28c4160e62346a8cc3fa254256d8, type: 3}
+  - path: UI/Icons/20/carry_light.png
+    sprite: {fileID: 21300000, guid: 1203a5226d279d14bbeb489debde86cd, type: 3}
   - path: UI/Icons/20/check.png
     sprite: {fileID: 21300000, guid: 5afda97c33008644db34957045397fce, type: 3}
   - path: UI/Icons/20/chevron_down.png
@@ -1009,6 +1013,8 @@ MonoBehaviour:
     sprite: {fileID: 21300000, guid: 083375c80661b5f4abc3b69e2c0647d8, type: 3}
   - path: UI/Icons/24/capacity.png
     sprite: {fileID: 21300000, guid: 6f97662a04abe28458c47c22b0a62586, type: 3}
+  - path: UI/Icons/24/carry_light.png
+    sprite: {fileID: 21300000, guid: 47221e93ba5188540a585abba51e63fc, type: 3}
   - path: UI/Icons/24/check.png
     sprite: {fileID: 21300000, guid: 1a93292e4144fa940bcd43b02ab37553, type: 3}
   - path: UI/Icons/24/chevron_down.png
@@ -1223,6 +1229,8 @@ MonoBehaviour:
     sprite: {fileID: 21300000, guid: f3e892b69bdf7054f9acfa96a8df9765, type: 3}
   - path: UI/Icons/capacity.png
     sprite: {fileID: 21300000, guid: ea74efe503a5ae24ebbd33e1d34e71e9, type: 3}
+  - path: UI/Icons/carry_light.png
+    sprite: {fileID: 21300000, guid: 77d17f3803864fd48bea5bfc4ad75828, type: 3}
   - path: UI/Icons/check.png
     sprite: {fileID: 21300000, guid: 7f04d29b7efa10d4eb4da54c565de9fa, type: 3}
   - path: UI/Icons/chevron_down.png
@@ -1552,10 +1560,18 @@ MonoBehaviour:
     texture: {fileID: 2800000, guid: e7e66812ad4a51b44a1fcfdf17ad82f0, type: 3}
   - path: Terrain/AncientOre_02.png
     texture: {fileID: 2800000, guid: 86a4bbe4cda07bb45bbbd079ca661dea, type: 3}
+  - path: Terrain/Aquamarine_01.png
+    texture: {fileID: 2800000, guid: 80217815922d06c4c9eb8992b0a1f964, type: 3}
+  - path: Terrain/Aquamarine_02.png
+    texture: {fileID: 2800000, guid: 9d2c662c2fb1195439aee26f742b1995, type: 3}
   - path: Terrain/Basalt_01.png
     texture: {fileID: 2800000, guid: 7139e2616d3233e48b76d9383e3e5041, type: 3}
   - path: Terrain/Basalt_02.png
     texture: {fileID: 2800000, guid: 3b8c044072714db4ba3691c4133d2d18, type: 3}
+  - path: Terrain/BlueDiamond_01.png
+    texture: {fileID: 2800000, guid: 1dc687612b7b9624099e6f1ee44f2730, type: 3}
+  - path: Terrain/BlueDiamond_02.png
+    texture: {fileID: 2800000, guid: 29f6ab186dd9e4b499a3a95718789b8f, type: 3}
   - path: Terrain/Bridge_01.png
     texture: {fileID: 2800000, guid: d8c7418d04d8bd447a48c8a646183015, type: 3}
   - path: Terrain/Bridge_02.png
@@ -1584,6 +1600,10 @@ MonoBehaviour:
     texture: {fileID: 2800000, guid: 7025d152a490d0c4a82414152b40d3b3, type: 3}
   - path: Terrain/EmeraldOre_02.png
     texture: {fileID: 2800000, guid: 34aa8cce455f1bd428e8c7bc40f68455, type: 3}
+  - path: Terrain/Gneiss_01.png
+    texture: {fileID: 2800000, guid: cf313daf089c36140879def5bf1d050e, type: 3}
+  - path: Terrain/Gneiss_02.png
+    texture: {fileID: 2800000, guid: 1e2232ce037c64c4b8700c2a55f28a1a, type: 3}
   - path: Terrain/GoldOre_01.png
     texture: {fileID: 2800000, guid: 5acadea7987386b41aa97691e382d33e, type: 3}
   - path: Terrain/GoldOre_02.png
@@ -1600,10 +1620,18 @@ MonoBehaviour:
     texture: {fileID: 2800000, guid: c5a0846affc554440938a7775f4465b8, type: 3}
   - path: Terrain/IronOre_02.png
     texture: {fileID: 2800000, guid: 7d53f02a1b613a445987c3a596e4570c, type: 3}
+  - path: Terrain/Limestone_01.png
+    texture: {fileID: 2800000, guid: 6e1e78cc1cb09564eab97bbbd2b66d8f, type: 3}
+  - path: Terrain/Limestone_02.png
+    texture: {fileID: 2800000, guid: 919a191a3f9152849ab14ca5a5697b7b, type: 3}
   - path: Terrain/Magma_01.png
     texture: {fileID: 2800000, guid: 4c6c73e6c9e736c4ab9839be01866d4c, type: 3}
   - path: Terrain/Magma_02.png
     texture: {fileID: 2800000, guid: 0cbc2192606a1b146a587387cd6b983b, type: 3}
+  - path: Terrain/Nickel_01.png
+    texture: {fileID: 2800000, guid: a9d4caca0a28fc14aa8906965323ea2c, type: 3}
+  - path: Terrain/Nickel_02.png
+    texture: {fileID: 2800000, guid: 0b5fa99e1eb067745bb7afedce846301, type: 3}
   - path: Terrain/Obsidian_01.png
     texture: {fileID: 2800000, guid: f977e847e095849449498ab51cdca1cd, type: 3}
   - path: Terrain/Obsidian_02.png
@@ -1612,10 +1640,26 @@ MonoBehaviour:
     texture: {fileID: 2800000, guid: 6ef5638f93353ae4fac44d58ee51477a, type: 3}
   - path: Terrain/OilShale_02.png
     texture: {fileID: 2800000, guid: 475d9dec1a3efd0499a383238415b814, type: 3}
+  - path: Terrain/Peridot_01.png
+    texture: {fileID: 2800000, guid: 42bc6dae5ba214b40b8e6cacaf3ef057, type: 3}
+  - path: Terrain/Peridot_02.png
+    texture: {fileID: 2800000, guid: ed419282e3258a14fa8c46a076f81d0c, type: 3}
+  - path: Terrain/Peridotite_01.png
+    texture: {fileID: 2800000, guid: 729c2a3d6f98d4442b25ef6b1f2ca1fe, type: 3}
+  - path: Terrain/Peridotite_02.png
+    texture: {fileID: 2800000, guid: 7f2f5421f149b3644aef93b20f26b939, type: 3}
+  - path: Terrain/Platinum_01.png
+    texture: {fileID: 2800000, guid: b0495fe4d80db284a9434053b37f3e91, type: 3}
+  - path: Terrain/Platinum_02.png
+    texture: {fileID: 2800000, guid: 48a2d42701ea5ea4e9dcd03151eb20d5, type: 3}
   - path: Terrain/Quartz_01.png
     texture: {fileID: 2800000, guid: 8e0d6fdaacaee2c488cb61fe7f6b6e49, type: 3}
   - path: Terrain/Quartz_02.png
     texture: {fileID: 2800000, guid: d2b3277af4b66a34bbc681d2b29e01f1, type: 3}
+  - path: Terrain/RedDiamond_01.png
+    texture: {fileID: 2800000, guid: 3d058e7eaa9236549a67d1b2b2d6e328, type: 3}
+  - path: Terrain/RedDiamond_02.png
+    texture: {fileID: 2800000, guid: f3cc9514ceba3254ba8c8d64c13b0f65, type: 3}
   - path: Terrain/RubyOre_01.png
     texture: {fileID: 2800000, guid: e2febc5cc162a654da821c49227ad797, type: 3}
   - path: Terrain/RubyOre_02.png
@@ -1624,6 +1668,14 @@ MonoBehaviour:
     texture: {fileID: 2800000, guid: 13b8670e1b6180749b4af661400c060e, type: 3}
   - path: Terrain/Sand_02.png
     texture: {fileID: 2800000, guid: 523ab02f883baed4396012373d35a120, type: 3}
+  - path: Terrain/Sandstone_01.png
+    texture: {fileID: 2800000, guid: 015fae9b6e1b691419471fcc45a37bfa, type: 3}
+  - path: Terrain/Sandstone_02.png
+    texture: {fileID: 2800000, guid: 9b3339de4bae2444392598020f3174fb, type: 3}
+  - path: Terrain/Sapphire_01.png
+    texture: {fileID: 2800000, guid: fffbfd4c15bcb904095f0fd236b7157c, type: 3}
+  - path: Terrain/Sapphire_02.png
+    texture: {fileID: 2800000, guid: c38e518e45f7b7f47a092d9e061b59fc, type: 3}
   - path: Terrain/SilverOre_01.png
     texture: {fileID: 2800000, guid: 91b45de476c5a714e8680c6f7a2cfed1, type: 3}
   - path: Terrain/SilverOre_02.png
@@ -1636,6 +1688,18 @@ MonoBehaviour:
     texture: {fileID: 2800000, guid: ed6c4ad2045e12b48916691b5c831a61, type: 3}
   - path: Terrain/Stone_02.png
     texture: {fileID: 2800000, guid: 97a6b93e4104815468637eec04709704, type: 3}
+  - path: Terrain/Tin_01.png
+    texture: {fileID: 2800000, guid: 488165a4851e265498a8c07b38099d09, type: 3}
+  - path: Terrain/Tin_02.png
+    texture: {fileID: 2800000, guid: 4bbaf69cd577bd245a6fd3daf86b4a09, type: 3}
+  - path: Terrain/Topaz_01.png
+    texture: {fileID: 2800000, guid: 9511eaaf26da7a5448f2e45e32304053, type: 3}
+  - path: Terrain/Topaz_02.png
+    texture: {fileID: 2800000, guid: f595b37925b57ed4e983b741d0b725e2, type: 3}
+  - path: Terrain/Zinc_01.png
+    texture: {fileID: 2800000, guid: 2fadaa8f41b97e74689dbb720608fc93, type: 3}
+  - path: Terrain/Zinc_02.png
+    texture: {fileID: 2800000, guid: 4320a436c04b6f94ca68f9f00d1e382f, type: 3}
   - path: TerrainDecoration/CaveBackdrop.png
     texture: {fileID: 2800000, guid: e5be7a2f6f38f6e4ebae2a920b0229b6, type: 3}
   characterPrefabs:
