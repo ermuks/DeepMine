@@ -70,7 +70,7 @@ namespace DeepMine
                 brushEdges[i] = MakeWhite("BrushEdge", BrushOrder);
                 rectEdges[i] = MakeWhite("RectEdge", 481);
             }
-            ghostOutpost = MakeSprite("GhostOutpost", "Props/UndergroundOutpost.png", 470);
+            ghostOutpost = MakeSprite("GhostOutpost", FacilityRenderer.SpriteOf(FacilityKind.Outpost), 470);
             ghostDeck = MakeWhite("GhostDeck", 470);
             ghostEnd0 = MakeWhite("GhostEnd", 471);
             ghostEnd1 = MakeWhite("GhostEnd", 471);
@@ -94,7 +94,7 @@ namespace DeepMine
         {
             SpriteRenderer sr = new GameObject(name).AddComponent<SpriteRenderer>();
             sr.transform.SetParent(transform, false);
-            sr.sprite = catalog.Sprite(path);
+            sr.sprite = WorldArtGrid.Sprite(catalog, path);
             sr.sortingOrder = order;
             if (unlit != null)
             {

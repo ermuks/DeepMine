@@ -47,7 +47,8 @@ namespace DeepMine
         private readonly Dictionary<int, FacilityView> facilityViews = new Dictionary<int, FacilityView>();
         private readonly List<SpriteRenderer> grass = new List<SpriteRenderer>();
         private readonly List<int> removeScratch = new List<int>();
-        private const double GrassTile = 0.64;
+        private const int GrassCells = 13 * WorldArtGrid.CellsPerDot;
+        private const double GrassTile = GrassCells * WorldConstants.CellSize;
 
         public void Init(GameWorld w, WorldOrigin o, Camera camera, DeepMineCatalog cat)
         {
@@ -64,7 +65,7 @@ namespace DeepMine
             GameObject go = new GameObject(name);
             go.transform.SetParent(parent != null ? parent : root, false);
             SpriteRenderer sr = RenderMaterials.Lit2D(go);
-            sr.sprite = catalog.Sprite(path);
+            sr.sprite = WorldArtGrid.Sprite(catalog, path);
             sr.sortingOrder = order;
             return sr;
         }
@@ -195,9 +196,7 @@ namespace DeepMine
         }
 
         /// <summary>
-        /// Where to put a sprite whose pivot belongs at (x, y): its texel origin (bottom left) goes to the nearest 1 cm cell and
-        /// then onto a screen pixel edge, so every texel of the picture covers the same pixels at every position (render only,
-        /// at most half a cell off).
+        /// Align a stationary sprite's bottom left to the terrain dots. Its gameplay anchor never moves.
         /// </summary>
         private Vector3 OnTexelGrid(SpriteRenderer sr, double x, double y)
         {
@@ -207,8 +206,8 @@ namespace DeepMine
             double ppu = s.pixelsPerUnit;
             double pivotX = s.pivot.x / ppu;
             double pivotY = s.pivot.y / ppu;
-            double ox = Math.Round((x - pivotX) / WorldConstants.CellSize) * WorldConstants.CellSize;
-            double oy = Math.Round((y - pivotY) / WorldConstants.CellSize) * WorldConstants.CellSize;
+            double ox = Math.Round((x - pivotX) * ppu) / ppu;
+            double oy = Math.Round((y - pivotY) * ppu) / ppu;
             return origin.ToUnity(RenderView.SnapMeters(ox) + pivotX, RenderView.SnapMeters(oy) + pivotY, 0f);
         }
 
@@ -219,13 +218,13 @@ namespace DeepMine
             int used = 0;
             if (c.y - h < 0.4 && c.y + h > -0.4 && !PixelCapture.Isolate)
             {
-                double x0 = Math.Floor((c.x - wv) / GrassTile) * GrassTile;
-                for (double x = x0; x < c.x + wv; x += GrassTile)
+                long start = (long)Math.Floor((c.x - wv) / GrassTile);
+                for (long i = start; i * GrassTile < c.x + wv; i++)
                 {
-                    if (!SurfaceIntact(x))
+                    if (!SurfaceIntact(i * GrassCells))
                     { continue; }
                     SpriteRenderer g = GetGrass(used++);
-                    g.transform.localPosition = origin.ToUnity(x + GrassTile * 0.5, 0.0, 0f);
+                    g.transform.localPosition = origin.ToUnity((i + 0.5) * GrassTile, 0.0, 0f);
                     g.enabled = true;
                 }
             }
@@ -235,10 +234,9 @@ namespace DeepMine
             }
         }
 
-        private bool SurfaceIntact(double x)
+        private bool SurfaceIntact(long cx)
         {
-            long cx = DMath.CellOfMeters(x);
-            for (int k = 2; k < 64; k += 10)
+            for (int k = WorldArtGrid.CellsPerDot / 2; k < GrassCells; k += WorldArtGrid.CellsPerDot)
             {
                 if (!world.Terrain.IsSolid(cx + k, -1))
                 { return false; }

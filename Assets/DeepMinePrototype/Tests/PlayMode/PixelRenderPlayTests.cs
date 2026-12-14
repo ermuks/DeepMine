@@ -147,9 +147,16 @@ namespace DeepMine.Tests
                 var texture = art.texture;
                 uint version = texture.updateCount;
                 Assert.IsFalse(texture.isReadable, "CPU pose drawing must be disabled");
-                // Each colour dot spans two texels. The blade tip is three dots
-                // above the tail, inside a one-texel outline and transparent guard.
-                Vector2 tip = (new Vector2(art.rect.width - 3f, 9f) - art.pivot) / art.pixelsPerUnit;
+                float rigScale = Mathf.Abs(rig.transform.lossyScale.x);
+                for (int j = 0; j < (int)RigJoint.Count; j++)
+                {
+                    var part = rig.Joint((RigJoint)j).GetComponent<SpriteRenderer>().sprite;
+                    Assert.AreEqual(WorldArtGrid.PixelsPerMeter, part.pixelsPerUnit / rigScale, .0001f,
+                        "world dots per metre for " + (RigJoint)j);
+                }
+                // The blade tip is three dots above the tail. One outline dot and
+                // one transparent guard separate the art from the sprite bounds.
+                Vector2 tip = (new Vector2(art.rect.width - 2.5f, 5.5f) - art.pivot) / art.pixelsPerUnit;
                 Assert.Less(Vector2.Distance(tip, rig.SwingTip), .0001f);
                 foreach (int facing in new[] { 1, -1 })
                 {

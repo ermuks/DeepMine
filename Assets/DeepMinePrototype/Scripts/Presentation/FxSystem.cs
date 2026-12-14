@@ -48,6 +48,8 @@ namespace DeepMine
             cam = camera;
             catalog = cat;
             palette = pal;
+            // The old 64 px dust frame at 0.7 scale spans 0.448 m. Keep an odd canvas for
+            // chips so the centre of even a very small fragment survives downsampling.
             dust = Load("FX/Dust_0", 6);
             ring = MakeRings();
             soilChips = Load("FX/SoilChip_0", 4);
@@ -61,7 +63,7 @@ namespace DeepMine
             Sprite[] s = new Sprite[count];
             for (int i = 0; i < count; i++)
             {
-                s[i] = catalog.Sprite(prefix + i + ".png");
+                s[i] = WorldArtGrid.Sprite(catalog, prefix + i + ".png");
             }
             return s;
         }
@@ -69,17 +71,14 @@ namespace DeepMine
         private const int RingFrames = 5;
         private static readonly Color DigRing = new Color(0.945f, 0.933f, 0.902f, 0.5f);
 
-        /// <summary>
-        /// The impact ring's frames, made once: circles of 4 to 12 px radius with a 2 px line, point-filtered, one texel
-        /// to a unit, so the ring is drawn on screen pixels at the scale Tick gives it.
-        /// </summary>
+        /// <summary>Expand by one art dot per frame, keeping the stroke one dot wide at every zoom.</summary>
         private static Sprite[] MakeRings()
         {
             Sprite[] s = new Sprite[RingFrames];
             for (int f = 0; f < RingFrames; f++)
             {
-                int r = 4 + f * 2;
-                int n = 2 * r + 1;
+                int n = 3 + f;
+                float radius = n * 0.5f;
                 Texture2D t = new Texture2D(n, n, TextureFormat.RGBA32, false);
                 t.filterMode = FilterMode.Point;
                 t.wrapMode = TextureWrapMode.Clamp;
@@ -88,14 +87,15 @@ namespace DeepMine
                 {
                     for (int x = 0; x < n; x++)
                     {
-                        float d = Mathf.Sqrt((x - r) * (x - r) + (y - r) * (y - r));
-                        px[y * n + x] = d <= r + 0.5f && d > r - 1.5f ? new Color32(255, 255, 255, 255) : new Color32(255, 255, 255, 0);
+                        float dx = x + 0.5f - radius;
+                        float dy = y + 0.5f - radius;
+                        float d = Mathf.Sqrt(dx * dx + dy * dy);
+                        px[y * n + x] = d <= radius && d > radius - 1f ? new Color32(255, 255, 255, 255) : new Color32(255, 255, 255, 0);
                     }
                 }
                 t.SetPixels32(px);
-                t.Apply(false);
-                // Pivot on a texel edge (the centre texel's corner): with the snapped position every texel covers whole pixels.
-                s[f] = Sprite.Create(t, new Rect(0f, 0f, n, n), new Vector2(r / (float)n, r / (float)n), 1f);
+                t.Apply(false, true);
+                s[f] = Sprite.Create(t, new Rect(0f, 0f, n, n), new Vector2(0.5f, 0.5f), WorldArtGrid.PixelsPerMeter, 0, SpriteMeshType.FullRect);
             }
             return s;
         }
@@ -117,9 +117,7 @@ namespace DeepMine
             { return; }
             if (a.IsPlayer)
             {
-                // The ring that says "here" is my miner's alone, a 2 px Bone line at half strength drawn on screen
-                // pixels (critique round 2, I4/S11: a smooth amber ring on every strike of every worker read as a
-                // debug overlay, and Amber is money).
+                // Keep the half-strength impact marker exclusive to the player.
                 Spawn(x, y, 0f, 0f, 0.25f, 1, 0, ring.Length, DigRing);
             }
             if (r.Removed <= 0)
@@ -190,8 +188,6 @@ namespace DeepMine
 
         public void Tick(float dt)
         {
-            // World units per screen pixel: the ring's texels are drawn one to a pixel at any zoom.
-            float pixel = cam.orthographicSize * 2f / Math.Max(1, ViewSize.Height);
             int n = 0;
             for (int i = 0; i < particles.Count; i++)
             {
@@ -213,17 +209,9 @@ namespace DeepMine
                 SpriteRenderer sr = GetView(n - 1);
                 sr.enabled = !PixelCapture.Isolate;
                 sr.sprite = SpriteFor(p);
-                sr.transform.localPosition = RenderView.Ready ? RenderView.Snap(p.X, p.Y, 0f) : origin.ToUnity(p.X, p.Y, 0f);
-                if (p.Kind >= 2)
-                {
-                    sr.transform.localRotation = Quaternion.Euler(0f, 0f, p.Spin * p.Age);
-                    sr.transform.localScale = Vector3.one * 0.5f;
-                }
-                else
-                {
-                    sr.transform.localRotation = Quaternion.identity;
-                    sr.transform.localScale = Vector3.one * (p.Kind == 1 ? pixel : 0.7f);
-                }
+                // Only the artwork is on a grid. Translation and spin stay continuous.
+                sr.transform.localPosition = origin.ToUnity(p.X, p.Y, 0f);
+                sr.transform.localRotation = p.Kind >= 2 ? Quaternion.Euler(0f, 0f, p.Spin * p.Age) : Quaternion.identity;
                 Color col = p.Color;
                 col.a *= 1f - Mathf.Clamp01((p.Age / p.Life - 0.6f) / 0.4f);
                 sr.color = col;

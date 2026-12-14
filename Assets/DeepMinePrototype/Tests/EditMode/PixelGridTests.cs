@@ -1,4 +1,6 @@
 using NUnit.Framework;
+using UnityEditor;
+using UnityEngine;
 
 namespace DeepMine.Tests
 {
@@ -48,6 +50,115 @@ namespace DeepMine.Tests
                 double edge = fractions[i] - PixelGrid.Beta;
                 double toCentre = System.Math.Abs(edge - System.Math.Floor(edge) - 0.5);
                 Assert.GreaterOrEqual(toCentre, 1.0 / 12.0 - 1e-12, "fraction " + fractions[i]);
+            }
+        }
+
+        [Test]
+        public void ImportedWorldSpritesShareOneDotSizeAndRetainTheirSilhouettes()
+        {
+            var grid = Resources.Load<WorldArtGrid>("WorldArt");
+            Assert.IsNotNull(grid);
+            var catalog = AssetDatabase.LoadAssetAtPath<DeepMineCatalog>("Assets/DeepMinePrototype/Data/DeepMineCatalog.asset");
+            Assert.AreEqual(1.0, WorldArtGrid.PixelsPerMeter * WorldArtGrid.CellsPerDot * WorldConstants.CellSize, 1e-8);
+            var atlas = grid.entries[0].variants[0].texture;
+            Assert.AreEqual(FilterMode.Point, atlas.filterMode);
+            Assert.AreEqual(1, atlas.mipmapCount);
+            var pixels = atlas.GetPixels32();
+            foreach (var entry in grid.entries)
+            {
+                for (int v = 0; v < entry.variants.Length; ++v)
+                {
+                    Sprite s = WorldArtGrid.Sprite(catalog, entry.path, v);
+                    Assert.AreSame(entry.variants[v], s);
+                    Assert.AreSame(atlas, s.texture, entry.path);
+                    Assert.AreEqual(WorldArtGrid.PixelsPerMeter, s.pixelsPerUnit, entry.path);
+                    Rect rect = s.rect;
+                    bool visible = false;
+                    for (int y = (int)rect.y; y < rect.yMax && !visible; y++)
+                        for (int x = (int)rect.x; x < rect.xMax; x++)
+                            visible |= pixels[y * atlas.width + x].a > 0;
+                    Assert.IsTrue(visible, s.name);
+                }
+            }
+            foreach (var kind in new[] { FacilityKind.HQ, FacilityKind.Outpost, FacilityKind.UpgradeTerminal,
+                                        FacilityKind.WorkLamp, FacilityKind.SupplyCrate })
+            {
+                string path = FacilityRenderer.SpriteOf(kind);
+                Sprite source = catalog.Sprite(path);
+                Sprite art = WorldArtGrid.Sprite(catalog, path);
+                Assert.AreEqual(source.bounds.size.x, art.bounds.size.x, WorldArtGrid.DotMeters / 2, path);
+                Assert.AreEqual(source.bounds.size.y, art.bounds.size.y, WorldArtGrid.DotMeters / 2, path);
+            }
+            var grass = WorldArtGrid.Sprite(catalog, "TerrainDecoration/GrassEdge.png").rect;
+            Assert.AreEqual(13, grass.width);
+            int tips = 0;
+            for (int x = (int)grass.x; x < grass.xMax; x++)
+            {
+                int i = (int)grass.y * atlas.width + x;
+                Assert.Greater(pixels[i].a, 0);
+                if (pixels[i + atlas.width].a > 0) tips++;
+            }
+            Assert.That(tips, Is.InRange(1, 12));
+            for (int i = 0; i < 3; i++)
+                Assert.AreEqual(20, WorldArtGrid.Sprite(catalog, "WorldPolish/Cloud_Soft.png", i).pixelsPerUnit);
+        }
+
+        [Test]
+        public void DepositColoursFollowDotsWhileHolesAndBuiltSurfacesKeepTheirShape()
+        {
+            GameWorld world = TestWorlds.New();
+            var materials = world.Defs.Materials;
+            var catalog = AssetDatabase.LoadAssetAtPath<DeepMineCatalog>("Assets/DeepMinePrototype/Data/DeepMineCatalog.asset");
+            var palette = new MaterialPalette(materials, catalog);
+            byte soil = materials.IdOf("Soil"), stone = materials.IdOf("Stone");
+            var cells = new byte[WorldConstants.ChunkCellCount];
+            int row = WorldConstants.ChunkSize - 3;
+            cells[row * WorldConstants.ChunkSize + 2] = stone;
+            for (int x = 0; x < 5; x++)
+                Assert.AreEqual(stone, palette.PaintedMaterial(soil, cells, 0, x, -3, world.Generator));
+            foreach (byte precise in new byte[] { 0, world.BridgeMaterial, palette.SelfLit })
+                Assert.AreEqual(precise, palette.PaintedMaterial(precise, cells, 0, 1, -3, world.Generator));
+            // The dot at x=255..259 spans two chunks. Its centre is in the next chunk.
+            byte across = world.Generator.BaseMaterialAt(257, -3);
+            Assert.AreEqual(across, palette.PaintedMaterial(soil, cells, 0, 255, -3, world.Generator));
+            cells[row * WorldConstants.ChunkSize + 1] = across;
+            Assert.AreEqual(across, palette.PaintedMaterial(soil, cells, 0, 256, -3, world.Generator));
+        }
+
+        [Test]
+        public void TerrainGrainAndBackWallShareOneDotAcrossChunkBoundaries()
+        {
+            DeepMineCatalog catalog = AssetDatabase.LoadAssetAtPath<DeepMineCatalog>("Assets/DeepMinePrototype/Data/DeepMineCatalog.asset");
+            MaterialDatabase materials = TestWorlds.Defs().Materials;
+            MaterialPalette palette = new MaterialPalette(materials, catalog);
+            byte soil = materials.IdOf("Soil");
+            bool previous = MaterialPalette.BumpyBack;
+            try
+            {
+                MaterialPalette.BumpyBack = true;
+                bool varied = false;
+                // Include dots spanning the -512 and +256 cm chunk seams and the 64 cm tile seam.
+                foreach (int start in new[] { -515, -5, 0, 60, 255 })
+                {
+                    Color32 rock = palette.Sample(soil, start, start);
+                    Color32 wall = palette.SampleBack(soil, start, start);
+                    Assert.AreEqual(255, rock.a);
+                    Assert.AreEqual(MaterialPalette.BackAlpha, wall.a);
+                    varied |= !rock.Equals(palette.Sample(soil, start + 5, start));
+                    for (int y = start; y < start + 5; y++)
+                    {
+                        for (int x = start; x < start + 5; x++)
+                        {
+                            Assert.AreEqual(rock, palette.Sample(soil, x, y));
+                            Assert.AreEqual(wall, palette.SampleBack(soil, x, y));
+                        }
+                    }
+                }
+                Assert.IsTrue(varied, "Adjacent dots should still show the material grain");
+            }
+            finally
+            {
+                MaterialPalette.BumpyBack = previous;
             }
         }
 

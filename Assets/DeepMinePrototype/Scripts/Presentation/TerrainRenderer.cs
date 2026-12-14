@@ -29,6 +29,7 @@ namespace DeepMine
 
         /// <summary>The material that glows by itself (magma): never shaded by the bevel. 255 = none.</summary>
         public readonly byte SelfLit = 255;
+        private readonly byte bridge = 255;
 
         public MaterialPalette(MaterialDatabase mats, DeepMineCatalog catalog)
         {
@@ -37,6 +38,7 @@ namespace DeepMine
             {
                 SelfLit = lit;
             }
+            if (mats.TryIdOf("Bridge", out byte deck)) bridge = deck;
             colors = new Color32[mats.Count][][];
             backColors = new Color32[mats.Count][][];
             Average = new Color32[mats.Count];
@@ -164,37 +166,62 @@ namespace DeepMine
             return (byte)Math.Min(255, (int)(Mathf.LinearToGammaSpace(Math.Min(1f, lin)) * 255f + 0.5f));
         }
 
-        /// <summary>World-anchored sampling: tile phase never shifts between chunks, also for negative coordinates.</summary>
-        public Color32 Sample(byte mat, long x, long y)
+        // Each art dot samples the original grain at its centre. Use absolute cells because a dot can
+        // straddle a chunk or texture boundary. Material IDs, silhouette and shading stay cell-accurate.
+        private static int TextureCell(long cell)
         {
-            Color32[][] variants = colors[mat];
-            int tx = (int)(x >> 6);
-            int ty = (int)(y >> 6);
-            int v = variants.Length > 1 ? (int)(DMath.Hash2(tx, ty, 0xC0FFEEUL) & 1UL) : 0;
-            return variants[v][((int)(y & 63) << 6) | (int)(x & 63)];
+            return WorldArtGrid.DotIndex(cell) * WorldArtGrid.CellsPerDot + WorldArtGrid.CellsPerDot / 2;
         }
 
-        /// <summary>The back wall colour of a material at a cell (same tiling as Sample): dug space shows the rock it was cut from.</summary>
+        // Use the centre material for the colour of a deposit as well as for its grain.
+        // Keep holes, constructed planks and hazardous surfaces at their precise edges.
+        // The outer two cells can belong to a dot centred in the next chunk. Its
+        // unmodified rock can be sampled without loading the neighbouring chunk.
+        public byte PaintedMaterial(byte actual, byte[] layer, int lod, long x, long y, WorldGenerator generator)
+        {
+            if (actual == 0 || actual == SelfLit || actual == bridge || layer == null) return actual;
+            int sx = TextureCell(x), sy = TextureCell(y);
+            int lx = sx - ((int)x & ~WorldConstants.ChunkMask);
+            int ly = sy - ((int)y & ~WorldConstants.ChunkMask);
+            byte centre;
+            if ((uint)lx < WorldConstants.ChunkSize && (uint)ly < WorldConstants.ChunkSize)
+                centre = layer[(ly >> lod) * (WorldConstants.ChunkSize >> lod) + (lx >> lod)];
+            else
+                centre = generator.BaseMaterialAt(sx, sy);
+            return centre == 0 || centre == SelfLit || centre == bridge ? actual : centre;
+        }
+
+        private static Color32 SampleTexture(Color32[][] variants, int x, int y)
+        {
+            int v = variants.Length > 1 ? (int)(DMath.Hash2(x >> 6, y >> 6, 0xC0FFEEUL) & 1UL) : 0;
+            return variants[v][((y & 63) << 6) | (x & 63)];
+        }
+
+        public Color32 Sample(byte mat, long x, long y)
+        {
+            return SampleTexture(colors[mat], TextureCell(x), TextureCell(y));
+        }
+
         /// <summary>
         /// The alpha every back wall texel keeps in a chunk picture (solid ground: 255). One step of 255 is not seen; the
         /// solid mask (DeepMineSolidMask.shader) reads it, so that ground hides a figure and dug space does not.
         /// </summary>
         public const byte BackAlpha = 254;
 
+        /// <summary>Dug space shows the same rock grain and tile phase as the solid it was cut from.</summary>
         public Color32 SampleBack(byte mat, long x, long y)
         {
             Color32[][] variants = backColors[mat];
             if (variants == null)
             { return new Color32(10, 10, 14, BackAlpha); }
-            int tx = (int)(x >> 6);
-            int ty = (int)(y >> 6);
-            int v = variants.Length > 1 ? (int)(DMath.Hash2(tx, ty, 0xC0FFEEUL) & 1UL) : 0;
-            Color32 c = variants[v][((int)(y & 63) << 6) | (int)(x & 63)];
+            int sx = TextureCell(x);
+            int sy = TextureCell(y);
+            Color32 c = SampleTexture(variants, sx, sy);
             c.a = BackAlpha;
             if (!BumpyBack)
             { return c; }
             // Lumps lit from the upper left: the wall of a pit reads as hacked rock, not as a flat sheet.
-            int f = Bump()[((int)(y & 255) << 8) | (int)(x & 255)];
+            int f = Bump()[((sy & 255) << 8) | (sx & 255)];
             c.r = (byte)Math.Min(255, c.r * f >> 7);
             c.g = (byte)Math.Min(255, c.g * f >> 7);
             c.b = (byte)Math.Min(255, c.b * f >> 7);
@@ -2629,12 +2656,12 @@ namespace DeepMine
                 long oy = job.Coord.OriginCellY;
                 if (job.Lod == 0)
                 {
-                    PaintFine(job.Colors, job.Cells, baseCells, job.Palette, ox, oy);
+                    PaintFine(job.Colors, job.Cells, baseCells, job.Palette, ox, oy, job.Gen);
                 }
                 else
                 {
                     int reads;
-                    PaintCoarse(job.Colors, job.Lod, job.Cells, job.BlockAir, baseCells, baseLod, job.Palette, ox, oy, null, out reads);
+                    PaintCoarse(job.Colors, job.Lod, job.Cells, job.BlockAir, baseCells, baseLod, job.Palette, ox, oy, job.Gen, false, out reads);
                 }
             }
             catch (Exception)
@@ -2937,7 +2964,7 @@ namespace DeepMine
         /// Every texel of a full-detail picture (worker thread). Cells past the chunk's edge count as solid here: the main
         /// thread redraws the outer RimCells rows with the real neighbours when it uploads (FinishPaint).
         /// </summary>
-        private static void PaintFine(Color32[] px, byte[] cells, byte[] baseCells, MaterialPalette palette, long ox, long oy)
+        private static void PaintFine(Color32[] px, byte[] cells, byte[] baseCells, MaterialPalette palette, long ox, long oy, WorldGenerator gen)
         {
             int n = WorldConstants.ChunkSize;
             for (int ly = 0; ly < n; ly++)
@@ -2957,6 +2984,8 @@ namespace DeepMine
                             continue;
                         }
                     }
+                    if (mat != 0) mat = palette.PaintedMaterial(mat, cells, 0, ox + lx, oy + ly, gen);
+                    else back = palette.PaintedMaterial(back, baseCells, 0, ox + lx, oy + ly, gen);
                     px[i] = FineColor(palette, mat, back, ox + lx, oy + ly, FineMask(cells, lx, ly));
                 }
             }
@@ -2967,7 +2996,7 @@ namespace DeepMine
         /// texel shows the back wall from the samples; with none and a generator given (stand-ins), one read serves the
         /// whole chunk. Returns the air texels drawn.
         /// </summary>
-        private static int PaintCoarse(Color32[] px, int lod, byte[] cells, ushort[] blockAir, byte[] baseCells, int baseLod, MaterialPalette palette, long ox, long oy, WorldGenerator standIn, out int reads)
+        private static int PaintCoarse(Color32[] px, int lod, byte[] cells, ushort[] blockAir, byte[] baseCells, int baseLod, MaterialPalette palette, long ox, long oy, WorldGenerator gen, bool standIn, out int reads)
         {
             int size = TexSize(lod);
             int step = WorldConstants.ChunkSize / size;
@@ -2998,12 +3027,13 @@ namespace DeepMine
                         if (baseCells != null)
                         {
                             back = BaseAt(baseCells, baseLod, lx, ly);
+                            back = palette.PaintedMaterial(back, baseCells, baseLod, ox + lx, oy + ly, gen);
                         }
-                        else if (standIn != null)
+                        else if (standIn)
                         {
                             if (guess < 0)
                             {
-                                guess = standIn.BaseMaterialAt(ox + lx, oy + ly);
+                                guess = gen.BaseMaterialAt(ox + lx, oy + ly);
                                 reads++;
                             }
                             back = (byte)guess;
@@ -3013,6 +3043,7 @@ namespace DeepMine
                         px[ty * size + tx] = bc;
                         continue;
                     }
+                    mat = palette.PaintedMaterial(mat, cells, 0, ox + lx, oy + ly, gen);
                     px[ty * size + tx] = palette.Sample(mat, ox + lx, oy + ly);
                 }
             }
@@ -3266,7 +3297,7 @@ namespace DeepMine
                 CountAlloc(size * size * 4 + 32);
             }
             int reads;
-            int air = PaintCoarse(px, v.Lod, ch.AllAir ? null : ch.Cells, ch.BlockAir, v.Base, v.BaseLod, palette, ch.Coord.OriginCellX, ch.Coord.OriginCellY, standInGen && v.Base == null ? world.Generator : null, out reads);
+            int air = PaintCoarse(px, v.Lod, ch.AllAir ? null : ch.Cells, ch.BlockAir, v.Base, v.BaseLod, palette, ch.Coord.OriginCellX, ch.Coord.OriginCellY, world.Generator, standInGen && v.Base == null, out reads);
             SyncBaseCells += reads;
             fillApprox = air > 0 && !BaseUsable(v, v.Lod);
             v.Tex.GetPixelData<Color32>(0).CopyFrom(px);
@@ -3364,6 +3395,8 @@ namespace DeepMine
                         solid |= SolidAt(ch, lx + 1, ly) ? NRight : 0;
                         solid |= SolidAt(ch, lx + 2, ly) ? NRight2 : 0;
                     }
+                    if (mat != 0) mat = palette.PaintedMaterial(mat, cells, 0, ox + lx, oy + ly, world.Generator);
+                    else back = palette.PaintedMaterial(back, baseCells, 0, ox + lx, oy + ly, world.Generator);
                     px[rowBase | lx] = FineColor(palette, mat, back, ox + lx, oy + ly, solid);
                 }
             }
@@ -3395,7 +3428,7 @@ namespace DeepMine
         private readonly Vector3[] verts = new Vector3[4];
         private readonly Vector2[] uvs = new Vector2[4];
         private MeshRenderer mr;
-        private const double TileMeters = 0.64;
+        private const double TileMeters = MaterialPalette.Size * WorldArtGrid.CellsPerDot * WorldConstants.CellSize;
 
         public void Init(Camera camera, WorldOrigin o, Texture2D tex, Material baseMaterial)
         {

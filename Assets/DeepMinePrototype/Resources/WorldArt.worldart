@@ -1,0 +1,33 @@
+# Catalog path, then optional widths in world dots. Default to the original physical size.
+WorldPolish/HQ_SaleCamp.png
+WorldPolish/UpgradeTerminal.png
+WorldPolish/UndergroundOutpost.png
+WorldPolish/WorkLamp.png
+Props/SupplyCrate.png
+TerrainDecoration/GrassEdge.png
+# Sky frame at the reference zoom, baked at the final displayed width.
+Environment/Sun.png 20
+Environment/Moon.png 20
+WorldPolish/Cloud_Soft.png 46 58 71
+Backdrops/Mountains_Far.png 663
+Backdrops/Forest_Mid.png 434
+# World copies only. HUD art keeps its own screen-space sizes.
+UI/Icons/dynamite.png 7
+FX/Dust_00.png 9
+FX/Dust_01.png 9
+FX/Dust_02.png 9
+FX/Dust_03.png 9
+FX/Dust_04.png 9
+FX/Dust_05.png 9
+FX/SoilChip_00.png 3
+FX/SoilChip_01.png 3
+FX/SoilChip_02.png 3
+FX/SoilChip_03.png 3
+FX/StoneChip_00.png 3
+FX/StoneChip_01.png 3
+FX/StoneChip_02.png 3
+FX/StoneChip_03.png 3
+FX/OreChip_00.png 3
+FX/OreChip_01.png 3
+FX/OreChip_02.png 3
+FX/OreChip_03.png 3

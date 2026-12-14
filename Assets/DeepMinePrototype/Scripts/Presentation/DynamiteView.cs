@@ -7,7 +7,6 @@ namespace DeepMine
     public sealed class DynamiteView : MonoBehaviour
     {
         private const int StickOrder = 260;
-        private const float StickMeters = 0.34f;
         private const float FlashSeconds = 0.28f;
         /// <summary>The icon is drawn white for the HUD: in the world a stick is red, and flares as the fuse runs out.</summary>
         private static readonly Color StickColor = new Color(0.86f, 0.24f, 0.2f, 1f);
@@ -36,7 +35,7 @@ namespace DeepMine
         {
             world = w;
             origin = o;
-            stick = catalog.Sprite("UI/Icons/dynamite.png");
+            stick = WorldArtGrid.Sprite(catalog, "UI/Icons/dynamite.png");
             disc = catalog.Sprite("UIComponents/Circle.png");
             w.DynamiteBlast += OnBlast;
         }
@@ -93,7 +92,6 @@ namespace DeepMine
                 if (!on)
                 { continue; }
                 Dynamite d = live[i];
-                float size = StickMeters / Mathf.Max(0.01f, stick.bounds.size.x);
                 Transform t = r.transform;
                 Vector3 hand;
                 if (d.Held > 0f && Characters != null && Characters.TryGetHand(d.Thrower.Id, out hand))
@@ -104,7 +102,6 @@ namespace DeepMine
                 {
                     t.localPosition = origin.ToUnity(d.X, d.Y + 0.08, 0f);
                 }
-                t.localScale = new Vector3(size, size, 1f);
                 // A lit fuse: the stick blinks faster as it runs out.
                 r.color = d.Resting && Mathf.Repeat(d.Fuse * 6f, 1f) < 0.5f ? LitColor : StickColor;
             }

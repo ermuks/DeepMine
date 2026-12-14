@@ -5,23 +5,21 @@ namespace DeepMine
 {
     /// <summary>
     /// Draws the climbing frame on the back wall of all open space below the surface (GameWorld.FrameHoldAt): a lattice
-    /// of bars 80 cm apart, one texture per 32 x 32 chunk of nav cells, only for the chunks in the view. Drawn cell by
-    /// cell of the terrain, so a bar meets the rock's own edge. A chunk with no open space keeps no texture; one is
-    /// drawn again when the ground in it is dug. Hidden when the view is so wide that a bar is thinner than a pixel.
+    /// of bars 80 cm apart, one texture per 32 x 32 chunk of nav cells. Bars use the terrain art grid and are redrawn
+    /// when the underlying terrain changes.
     /// </summary>
     public sealed class RungRenderer : MonoBehaviour
     {
         /// <summary>Over the terrain and its fog (-100, -99), under everyone who climbs on it.</summary>
         private const int Order = -98;
-        private const float PixelsPerMeter = 100f;
-        private const int CellPixels = 10;
-        private const int ChunkCells = 32;
-        private const int ChunkPixels = ChunkCells * CellPixels;
+        private const int ChunkTerrainCells = WorldConstants.NavChunkSize * WorldConstants.NavCellSize;
+        private const int DotsPerNavCell = WorldConstants.NavCellSize / WorldArtGrid.CellsPerDot;
+        private const int ChunkDots = WorldConstants.NavChunkSize * DotsPerNavCell;
         /// <summary>Chunks looked at and textures filled in one frame, and how long a drawn chunk waits before it is drawn again for dug ground.</summary>
         private const int ScansPerFrame = 12;
         private const int UploadsPerFrame = 3;
         private const float DirtyWait = 0.2f;
-        /// <summary>Below this many screen pixels per terrain cell the bars (3 cells thick) are not drawn.</summary>
+        /// <summary>Keep the frame's existing zoom cutoff in screen pixels per terrain cell.</summary>
         private const float MinPixelsPerCell = 0.4f;
         private const int PoolCap = 48;
         /// <summary>Quiet colours: the frame is somewhere to go, not something to look at.</summary>
@@ -49,7 +47,7 @@ namespace DeepMine
         private readonly List<ChunkView> todo = new List<ChunkView>();
         private readonly List<long> gone = new List<long>();
         private readonly Stack<ChunkView> pool = new Stack<ChunkView>();
-        private readonly Color32[] buffer = new Color32[ChunkPixels * ChunkPixels];
+        private readonly Color32[] buffer = new Color32[ChunkDots * ChunkDots];
         private int shownRebase = int.MinValue;
         private int viewX0;
         private int viewY0;
@@ -86,10 +84,10 @@ namespace DeepMine
         {
             if (views.Count == 0)
             { return; }
-            long cx0 = DMath.FloorDiv(minX, (long)ChunkPixels);
-            long cx1 = DMath.FloorDiv(maxX, (long)ChunkPixels);
-            long cy0 = DMath.FloorDiv(minY, (long)ChunkPixels);
-            long cy1 = DMath.FloorDiv(maxY, (long)ChunkPixels);
+            long cx0 = DMath.FloorDiv(minX, (long)ChunkTerrainCells);
+            long cx1 = DMath.FloorDiv(maxX, (long)ChunkTerrainCells);
+            long cy0 = DMath.FloorDiv(minY, (long)ChunkTerrainCells);
+            long cy1 = DMath.FloorDiv(maxY, (long)ChunkTerrainCells);
             if (cx1 < viewX0 || cx0 > viewX1 || cy1 < viewY0 || cy0 > viewY1)
             { return; }
             cx0 = System.Math.Max(cx0, viewX0);
@@ -125,7 +123,7 @@ namespace DeepMine
             WorldPoint c = origin.ToWorld(cam.transform.position);
             double half = ortho;
             double wide = ortho * cam.aspect;
-            double chunk = ChunkCells * WorldConstants.NavCellMeters;
+            double chunk = WorldConstants.NavChunkSize * WorldConstants.NavCellMeters;
             int x0 = (int)System.Math.Floor((c.x - wide) / chunk);
             int x1 = (int)System.Math.Floor((c.x + wide) / chunk);
             int y0 = (int)System.Math.Floor((c.y - half) / chunk);
@@ -160,8 +158,8 @@ namespace DeepMine
             foreach (KeyValuePair<long, ChunkView> kv in views)
             {
                 ChunkView v = kv.Value;
-                int cx = v.BaseX >> 5;
-                int cy = v.BaseY >> 5;
+                int cx = v.BaseX >> WorldConstants.NavChunkShift;
+                int cy = v.BaseY >> WorldConstants.NavChunkShift;
                 if (cx < x0 || cx > x1 || cy < y0 || cy > y1)
                 {
                     gone.Add(kv.Key);
@@ -186,8 +184,8 @@ namespace DeepMine
                     { continue; }
                     ChunkView v = pool.Count > 0 ? pool.Pop() : MakeView();
                     v.Key = key;
-                    v.BaseX = cx << 5;
-                    v.BaseY = cy << 5;
+                    v.BaseX = cx << WorldConstants.NavChunkShift;
+                    v.BaseY = cy << WorldConstants.NavChunkShift;
                     v.Scanned = false;
                     v.DrawnAt = -1f;
                     views[key] = v;
@@ -260,11 +258,11 @@ namespace DeepMine
                 }
                 if (v.Texture == null)
                 {
-                    v.Texture = new Texture2D(ChunkPixels, ChunkPixels, TextureFormat.RGBA32, false);
+                    v.Texture = new Texture2D(ChunkDots, ChunkDots, TextureFormat.RGBA32, false);
                     v.Texture.filterMode = FilterMode.Point;
                     v.Texture.wrapMode = TextureWrapMode.Clamp;
                     v.Texture.hideFlags = HideFlags.HideAndDontSave;
-                    v.Renderer.sprite = Sprite.Create(v.Texture, new Rect(0, 0, ChunkPixels, ChunkPixels), Vector2.zero, PixelsPerMeter, 0, SpriteMeshType.FullRect);
+                    v.Renderer.sprite = Sprite.Create(v.Texture, new Rect(0, 0, ChunkDots, ChunkDots), Vector2.zero, WorldArtGrid.PixelsPerMeter, 0, SpriteMeshType.FullRect);
                 }
                 v.Texture.SetPixels32(buffer);
                 v.Texture.Apply(false, false);
@@ -277,10 +275,10 @@ namespace DeepMine
         /// <summary>False when the chunk is solid rock for certain (nothing dug, no cave): it is not looked at pixel by pixel.</summary>
         private bool MayHaveAir(ChunkView v)
         {
-            long x0 = (long)v.BaseX * CellPixels;
-            long y0 = (long)v.BaseY * CellPixels;
-            long x1 = x0 + ChunkPixels - 1;
-            long y1 = y0 + ChunkPixels - 1;
+            long x0 = (long)v.BaseX * WorldConstants.NavCellSize;
+            long y0 = (long)v.BaseY * WorldConstants.NavCellSize;
+            long x1 = x0 + ChunkTerrainCells - 1;
+            long y1 = y0 + ChunkTerrainCells - 1;
             int cx0 = (int)(x0 >> WorldConstants.ChunkShift);
             int cx1 = (int)(x1 >> WorldConstants.ChunkShift);
             int cy0 = (int)(y0 >> WorldConstants.ChunkShift);
@@ -309,40 +307,36 @@ namespace DeepMine
         }
 
         /// <summary>
-        /// Each nav cell is 10 x 10 pixels (terrain cells). A lattice column carries an upright three pixels thick (shadow,
-        /// bar, light from left to right), a lattice row a crossbar (shadow below, light on top); a pixel is drawn where
-        /// the ground is open. Returns false if nothing was drawn.
+        /// Each bar is one art dot wide. Shade the uprights, with lighter crossbars and a bright joint where they meet.
+        /// A chunk spans exactly four lattice periods and starts on a dot boundary, including at negative coordinates.
         /// </summary>
         private bool Fill(ChunkView v)
         {
             System.Array.Clear(buffer, 0, buffer.Length);
-            long baseX = (long)v.BaseX * CellPixels;
-            long baseY = (long)v.BaseY * CellPixels;
+            const int step = WorldArtGrid.CellsPerDot;
+            const int first = DotsPerNavCell / 2;
+            const int line = (GameWorld.FrameLineMask + 1) * DotsPerNavCell;
+            long baseX = (long)v.BaseX * WorldConstants.NavCellSize + step / 2;
+            long baseY = (long)v.BaseY * WorldConstants.NavCellSize + step / 2;
             bool any = false;
-            int line = (GameWorld.FrameLineMask + 1) * CellPixels;
-            for (int x = 4; x < ChunkPixels; x += line)
+            for (int x = first; x < ChunkDots; x += line)
             {
-                for (int y = 0; y < ChunkPixels; y++)
+                for (int y = 0; y < ChunkDots; y++)
                 {
-                    if (terrain.IsSolid(baseX + x + 1, baseY + y))
+                    if (terrain.IsSolid(baseX + x * step, baseY + y * step))
                     { continue; }
-                    int at = y * ChunkPixels + x;
-                    buffer[at] = Under;
-                    buffer[at + 1] = Bar;
-                    buffer[at + 2] = Lit;
+                    buffer[y * ChunkDots + x] = Under;
                     any = true;
                 }
             }
-            for (int y = 4; y < ChunkPixels; y += line)
+            for (int y = first; y < ChunkDots; y += line)
             {
-                for (int x = 0; x < ChunkPixels; x++)
+                for (int x = 0; x < ChunkDots; x++)
                 {
-                    if (terrain.IsSolid(baseX + x, baseY + y + 1))
+                    if (terrain.IsSolid(baseX + x * step, baseY + y * step))
                     { continue; }
-                    int at = y * ChunkPixels + x;
-                    buffer[at] = Under;
-                    buffer[at + ChunkPixels] = Bar;
-                    buffer[at + 2 * ChunkPixels] = Lit;
+                    int at = y * ChunkDots + x;
+                    buffer[at] = buffer[at].a != 0 ? Lit : Bar;
                     any = true;
                 }
             }

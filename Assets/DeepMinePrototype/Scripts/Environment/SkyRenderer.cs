@@ -24,8 +24,6 @@ namespace DeepMine
         {
             public Sprite Sprite;
             public readonly List<SpriteRenderer> Tiles = new List<SpriteRenderer>();
-            /// <summary>Width in metres before the sky's one scale (SkyScale of the frame's width).</summary>
-            public float BaseWidth;
             /// <summary>How much of the camera's sideways movement shows as movement of this band on screen.</summary>
             public float Parallax;
             /// <summary>Base height above the surface, as a fraction of the band's own height.</summary>
@@ -47,6 +45,7 @@ namespace DeepMine
         private int streakWidth;
         private SpriteRenderer sun;
         private SpriteRenderer moon;
+        private readonly Sprite[] cloudSizes = new Sprite[3];
         private readonly List<SpriteRenderer> clouds = new List<SpriteRenderer>();
         private readonly List<SpriteRenderer> stars = new List<SpriteRenderer>();
         private readonly List<Vector2> starOffsets = new List<Vector2>();
@@ -121,25 +120,20 @@ namespace DeepMine
             catalog = cat;
             unlit = unlitMaterial;
             white = whiteSprite;
-            sun = MakeSky("Sun", catalog.Sprite("Environment/Sun.png"), -900);
-            moon = MakeSky("Moon", catalog.Sprite("Environment/Moon.png"), -900);
-            Sprite cloud = catalog.Sprite("WorldPolish/Cloud_Soft.png");
-            if (cloud == null)
-            {
-                cloud = catalog.Sprite("Environment/Cloud.png");
-            }
+            sun = MakeSky("Sun", WorldArtGrid.Sprite(catalog, "Environment/Sun.png"), -900);
+            moon = MakeSky("Moon", WorldArtGrid.Sprite(catalog, "Environment/Moon.png"), -900);
+            for (int i = 0; i < cloudSizes.Length; i++)
+                cloudSizes[i] = WorldArtGrid.Sprite(catalog, "WorldPolish/Cloud_Soft.png", i);
             for (int i = 0; i < 4; i++)
-            {
-                clouds.Add(MakeSky("Cloud", cloud, -850));
-            }
+                clouds.Add(MakeSky("Cloud", cloudSizes[0], -850));
             for (int i = 0; i < 46; i++)
             {
                 stars.Add(MakeSky("Star", catalog.Sprite("Environment/Star.png"), -950));
                 starOffsets.Add(new Vector2(rng.Range(-0.5f, 0.5f), rng.Range(0.05f, 0.5f)));
             }
             Shader backdropShader = Resources.Load<Shader>("DeepMineBackdrop");
-            mountains = MakeBand("Backdrops/Mountains_Far.png", 26f, 0.08f, 0.3f, -840, 0.42f, backdropShader);
-            forest = MakeBand("Backdrops/Forest_Mid.png", 17f, 0.18f, 0f, -830, 0.32f, backdropShader);
+            mountains = MakeBand("Backdrops/Mountains_Far.png", 0.08f, 0.3f, -840, 0.42f, backdropShader);
+            forest = MakeBand("Backdrops/Forest_Mid.png", 0.18f, 0f, -830, 0.32f, backdropShader);
             fog = MakeSky("Fog", white, 450);
             globalLight = LightUtil.Create("GlobalLight2D", transform, Light2D.LightType.Global);
             globalLight.intensity = DeepAmbient;
@@ -200,13 +194,12 @@ namespace DeepMine
             return sr;
         }
 
-        private Band MakeBand(string path, float baseWidth, float parallax, float lift, int order, float haze, Shader shader)
+        private Band MakeBand(string path, float parallax, float lift, int order, float haze, Shader shader)
         {
             Band b = new Band();
             b.Haze = haze;
             b.Material = shader != null ? new Material(shader) : unlit;
-            b.Sprite = catalog.Sprite(path);
-            b.BaseWidth = baseWidth;
+            b.Sprite = WorldArtGrid.Sprite(catalog, path);
             b.Parallax = parallax;
             b.Lift = lift;
             b.Order = order;
@@ -249,8 +242,8 @@ namespace DeepMine
             double starArc = Math.Max(1.0, viewTop - starHorizon);
             float frameW = SkyFrameHalfWidth;
             // Each stays on its end of the arc while it fades (the progress runs past 1 once its time is over).
-            PlaceBody(sun, shownSun > 0.004f && skyVisible, Mathf.Clamp01(env.SunProgress), c, frameW, horizon, arcHeight, (1f - env.CloudCover * 0.5f) * shownSun, scale * 0.8f);
-            PlaceBody(moon, shownSun < 0.996f && skyVisible, Mathf.Clamp01(env.MoonProgress), c, frameW, horizon, arcHeight, (1f - env.CloudCover * 0.4f) * (1f - shownSun), scale * 0.8f);
+            PlaceBody(sun, shownSun > 0.004f && skyVisible, Mathf.Clamp01(env.SunProgress), c, frameW, horizon, arcHeight, (1f - env.CloudCover * 0.5f) * shownSun);
+            PlaceBody(moon, shownSun < 0.996f && skyVisible, Mathf.Clamp01(env.MoonProgress), c, frameW, horizon, arcHeight, (1f - env.CloudCover * 0.4f) * (1f - shownSun));
             TickClouds(dt, env, c, w, horizon, arcHeight, skyVisible, day, scale);
 
             // Stars fade out as soon as the sky takes colour at dawn.
@@ -275,8 +268,8 @@ namespace DeepMine
             float landLight = Mathf.Lerp(0.2f, 1f, day);
             Color landTint = new Color(landLight, landLight, Mathf.Min(1f, landLight * 1.08f), 1f);
             float wash = env.CloudCover * 0.14f + env.FogIntensity * 0.3f;
-            TickBand(mountains, c, w, scale, skyVisible, landTint, sky, wash);
-            TickBand(forest, c, w, scale, skyVisible, landTint, sky, wash);
+            TickBand(mountains, c, w, skyVisible, landTint, sky, wash);
+            TickBand(forest, c, w, skyVisible, landTint, sky, wash);
 
             TickPrecipitation(dt, env, c, w, h, skyVisible);
 
@@ -424,7 +417,7 @@ namespace DeepMine
             return RenderView.FromPixels(RenderView.Rx + PixelGrid.Round((x - c.x) * ppm), RenderView.Ry + PixelGrid.Round((y - c.y) * ppm), 0f);
         }
 
-        private void PlaceBody(SpriteRenderer body, bool show, float progress, WorldPoint c, float w, double horizon, double arcHeight, float alpha, float scale)
+        private void PlaceBody(SpriteRenderer body, bool show, float progress, WorldPoint c, float w, double horizon, double arcHeight, float alpha)
         {
             body.enabled = show;
             if (!show)
@@ -432,7 +425,6 @@ namespace DeepMine
             double x = c.x + (progress - 0.5) * w * 1.7;
             double y = horizon + Math.Sin(Math.PI * Mathf.Clamp01(progress)) * arcHeight * 0.72 + 0.15;
             body.transform.localPosition = OnScreenPixels(x, y, c);
-            body.transform.localScale = new Vector3(scale, scale, 1f);
             body.color = new Color(1f, 1f, 1f, Mathf.Clamp01(alpha));
         }
 
@@ -454,12 +446,11 @@ namespace DeepMine
                 {
                     // The copy's own number picks its size and height, so the row does not look stamped.
                     int v = (int)(((i + n) % 3 + 3) % 3);
-                    float size = scale * (0.8f + v * 0.22f);
                     double cy = horizon + arcHeight * (0.56 + ((v * 2) % 3) * 0.12);
                     SpriteRenderer cl = GetCloud(used++);
                     cl.enabled = true;
                     cl.transform.localPosition = OnScreenPixels(c.x + u + n * CloudPeriod, cy, c);
-                    cl.transform.localScale = new Vector3(size, size, 1f);
+                    cl.sprite = cloudSizes[v];
                     cl.color = new Color(shade, shade, Mathf.Min(1f, shade * 1.03f), 0.62f);
                 }
             }
@@ -483,7 +474,7 @@ namespace DeepMine
         /// a mirrored copy always continues its neighbour's edge. It follows the camera sideways by (1 - Parallax) and never
         /// moves vertically, so it cannot follow the camera into the mine.
         /// </summary>
-        private void TickBand(Band b, WorldPoint c, float w, float scale, bool show, Color tint, Color sky, float wash)
+        private void TickBand(Band b, WorldPoint c, float w, bool show, Color tint, Color sky, float wash)
         {
             int used = 0;
             Band front = forest;
@@ -494,9 +485,8 @@ namespace DeepMine
                     b.Material.SetColor(TintId, tint);
                     b.Material.SetColor(HazeId, new Color(sky.r, sky.g, sky.b, Mathf.Clamp01(b.Haze + wash)));
                 }
-                float width = b.BaseWidth * scale;
-                float k = width / b.Sprite.bounds.size.x;
-                float frontHeight = front.Sprite != null ? front.Sprite.bounds.size.y * (front.BaseWidth * scale / front.Sprite.bounds.size.x) : 0f;
+                float width = b.Sprite.bounds.size.x;
+                float frontHeight = front.Sprite != null ? front.Sprite.bounds.size.y : 0f;
                 double baseY = b.Lift * frontHeight;
                 // The band keeps its old smooth place on screen (critique X5: a soft picture is not stepped by default); it is
                 // laid against the render camera so the camera's own pixel steps do not show in it.
@@ -518,7 +508,6 @@ namespace DeepMine
                     sr.enabled = true;
                     sr.flipX = (i & 1L) != 0;
                     sr.transform.localPosition = origin.ToUnity((i + 0.5) * width + shift, baseY, 0f);
-                    sr.transform.localScale = new Vector3(k * 1.002f, k, 1f);
                     sr.color = tint;
                 }
             }

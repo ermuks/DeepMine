@@ -59,8 +59,8 @@ namespace DeepMine
             if (img[i].a == 0) img[i] = paint['#'];
         }
 
-        // Portraits have a single rim around the whole silhouette. World pieces
-        // are outlined individually at the finer atlas resolution.
+        // Portraits have a single rim around the whole silhouette. The atlas
+        // outlines each world part separately on the same dot grid.
         private void Dot(int x, int y, char colour)
         {
             x += ox;
@@ -244,7 +244,7 @@ namespace DeepMine
                 case RigJoint.FarBoot:
                 case RigJoint.NearBoot:
                     Sole(Vector2Int.zero, back);
-                    return new Vector2(joint == RigJoint.NearBoot ? -.45f : .45f, .7f);
+                    return new Vector2(joint == RigJoint.NearBoot ? -.45f : .45f, .2f);
                 case RigJoint.FarHand:
                 case RigJoint.NearHand:
                     Glove(Vector2Int.zero);
@@ -252,7 +252,6 @@ namespace DeepMine
                 case RigJoint.Pickaxe:
                     // Grip at the hand. Align the centre of the final blade texel with
                     // the same local tip the mining solver uses for every angle.
-                    // The narrow diagonal shaft is painted on the finer grid in FinishPart.
                     Row(2, 7, "iivv");
                     Row(3, 6, "nvivi");
                     Row(4, 5, "ttgnv");
@@ -260,6 +259,9 @@ namespace DeepMine
                     Row(7, 3, "tnv");
                     Row(8, 2, "tv");
                     Dot(9, 1, 'i');
+                    // Stagger the two-tone handle by one dot per row up to the socket.
+                    for (int y = -2; y <= 4; y++)
+                        Row(y, y, y < 0 ? "cu" : y == 4 ? "yb" : "dc");
                     return new Vector2(9.5f, 1.5f) - CharacterVisualRig.ToolTip * MinerPartAtlas.Ppu;
             }
             return Vector2.zero;
