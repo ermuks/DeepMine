@@ -1,5 +1,19 @@
 # DEEP MINE (가제) — Unity 2D 프로토타입
 
+## 통합 Windows 빌드
+
+세션별 작업을 같은 브랜치에 모두 커밋한 뒤 프로젝트 루트에서 PowerShell 7로 실행합니다. Git, Unity Hub의 프로젝트 지정 버전, Node.js가 필요합니다.
+
+```powershell
+./Tools/Build/Windows.ps1 -Verify
+```
+
+스크립트는 현재 커밋을 빈 임시 폴더에 풀어서 빌드합니다. 에디터에서 수정 중인 파일을 저장하고 커밋하지 않았거나 빌드 도중 소스가 바뀌면 배포를 중단합니다. 플레이어에 포함된 데이터 파일과 음원 이름을 대조한 뒤 이동, 길찾기, 스테이지, UI, 음향을 검사합니다. 자동 플레이는 별도 저장 폴더를 사용합니다.
+
+- 실행 파일은 `Builds/Windows/DeepMine.exe`입니다. 같은 폴더의 `REVISION.txt`에서 원본 커밋을 확인합니다.
+- 검증 결과와 플레이 녹음은 `Validation/Integrated/<커밋 앞 12자리>/`에 남습니다. 이전 통합 빌드는 `Builds/Previous-*`에 보존합니다.
+- 기존의 세션별 빌드는 자동으로 갱신되지 않습니다. 아래 초기 프로토타입 설명과 현재 구현이 다르면 `Assets/DeepMinePrototype/Data`와 런타임 코드를 기준으로 확인합니다.
+
 1 cm 지형을 직접 한 칸씩 캐는 광부에서 시작해 인부·장비·승강기를 키워 지하 100,000 m를 목표로 하는 2D 채굴 인크리멘탈 타이쿤 프로토타입입니다.
 
 - **Unity Editor 6000.5.5f1** (설치 확인됨, 프로젝트 업그레이드 없음) · URP 17.5 **2D Renderer** · Input System 1.19 (입력 경로 하나: Input System only) · uGUI 2.5
