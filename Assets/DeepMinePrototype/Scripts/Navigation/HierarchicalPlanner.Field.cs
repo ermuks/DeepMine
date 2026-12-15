@@ -333,6 +333,15 @@ namespace DeepMine
             }
             if (!FieldEnabled || fieldGoal == null || fieldOverCap)
             { return 0; }
+            // A dig on many faces can invalidate a pending snapshot faster than we can
+            // finish it. These bounds only grow until publication. If both snapshots
+            // are already unusable, fall back to the exact search and retry later.
+            if (!fieldForce && fieldPhase != PhaseIdle && boundPendRects.Count / 4 > FieldMaxBound &&
+                (!fieldPublished || FieldBoundCount > FieldMaxBound))
+            {
+                FieldReleaseOverCap();
+                return 0;
+            }
             if (fieldPhase == PhaseIdle)
             {
                 // A published field nobody can use (too many changes since its snapshot) keeps maintenance going only if
@@ -375,7 +384,7 @@ namespace DeepMine
         }
 
         /// <summary>
-        /// The region would exceed FieldMaxNodes: free everything (no dead nodes, no growing change lists) and retry later
+        /// The region or its changes exceeded the usable limits: free everything and retry later
         /// with an exponential back-off, instead of rebuilding to the cap after every reset.
         /// </summary>
         private void FieldReleaseOverCap()

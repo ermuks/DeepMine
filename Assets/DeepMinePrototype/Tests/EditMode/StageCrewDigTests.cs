@@ -96,6 +96,49 @@ namespace DeepMine.Tests
         }
 
         [Test]
+        public void MagmaCrossingAChunkCornerOnlyReportsTheWorkerOnce()
+        {
+            GameWorld w = TestWorlds.NewWithoutCaves(611);
+            DebugWorldTools.Carve(w, 4.5, -256.5, 5.8, -254.5);
+            WorkerAgent a = DebugWorldTools.SpawnWorker(w, 5.1, -256.2);
+            TestWorlds.PlaceAt(w, a, 5.1, -256.2);
+            w.Crew.StageBegin(a);
+            int fx = (int)System.Math.Floor(a.Motor.X * 100);
+            int fy = (int)System.Math.Floor(a.Motor.Y * 100);
+            Assert.IsTrue(w.Terrain.SetCell(fx + 15, fy + 28, w.Generator.MagmaMaterial));
+            w.Magma.Rebuild(0);
+            Assert.IsTrue(w.Magma.Reaches(a.Motor.X, a.Motor.Y));
+            Assert.IsFalse(w.Magma.Reaches(a.Motor.X + 0.01, a.Motor.Y), "one cell off the five-cell sample grid");
+            int down = 0, lost = 0;
+            w.Toast += (key, arg) =>
+            {
+                if (key == "toast.stage_down") down++;
+                if (key == "toast.magma_worker") lost++;
+            };
+            for (int i = 0; i < 5; i++) w.Magma.Tick(0);
+            Assert.IsTrue(a.StageOut);
+            Assert.AreEqual(1, down);
+            Assert.AreEqual(0, lost);
+        }
+
+        [Test]
+        public void ASharedFaceExposingMeltDuringTheSwingCancelsTheReplacementHit()
+        {
+            WorkerAgent a = Begin(out GameWorld w);
+            w.Terrain.ReplaceCell(Near, -2, w.Generator.MagmaMaterial);
+            float stamina = a.Stamina;
+            a.BeginSwing(w, Near, -1);
+            w.Terrain.RemoveCell(Near, -1);
+            Assert.IsTrue(MiningTargeting.ResolveImpactCell(w, a, Near, -1, out long x, out long y));
+            Assert.AreEqual(w.Generator.MagmaMaterial, w.Terrain.GetMaterial(x, y));
+            a.UpdateSwing(w, a.SwingDuration);
+            Assert.AreEqual("no_target", a.LastStrikeIssue);
+            Assert.AreEqual(0, a.LifetimeStrikes);
+            Assert.AreEqual(stamina, a.Stamina);
+            Assert.AreEqual(w.Generator.MagmaMaterial, w.Terrain.GetMaterial(x, y));
+        }
+
+        [Test]
         public void TheCrewCanTakeObsidianButAvoidsAVisibleMeltOrAThinCrust()
         {
             WorkerAgent a = Begin(out GameWorld w);

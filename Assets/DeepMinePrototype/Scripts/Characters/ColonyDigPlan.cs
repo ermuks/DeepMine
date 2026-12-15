@@ -203,14 +203,16 @@ namespace DeepMine
             return ch != null && ch.Loaded && !ch.AllAir && world.Terrain.GetMaterial(x, y) == world.Generator.MagmaMaterial;
         }
 
-        private bool BreaksIntoMelt(long x, long y, byte material)
+        public bool BreaksIntoMelt(long x, long y, byte material)
         {
             if (!world.Generator.MagmaEnabled) return false;
             if (material == world.Generator.MagmaMaterial) return true;
             if (material != world.Generator.MagmaShellMaterial) return false;
-            int d = radius * 7 / 10;
-            return MeltAt(x, y - radius) || MeltAt(x - d, y - d) || MeltAt(x + d, y - d) ||
-                MeltAt(x - radius, y) || MeltAt(x + radius, y);
+            // Ragged tools can extend out to 1.16 times the nominal radius (MiningShape.Bounds).
+            int rim = (int)Math.Ceiling(radius * 1.16) + 1;
+            int d = rim * 7 / 10;
+            return MeltAt(x, y - radius) || MeltAt(x, y - rim) || MeltAt(x - d, y - d) || MeltAt(x + d, y - d) ||
+                MeltAt(x - rim, y) || MeltAt(x + rim, y) || MeltAt(x - d, y + d) || MeltAt(x + d, y + d) || MeltAt(x, y + rim);
         }
 
         public bool Score(WorkerAgent a, long x, long y, byte material, out double score)

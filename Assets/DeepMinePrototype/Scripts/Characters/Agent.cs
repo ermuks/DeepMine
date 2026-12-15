@@ -1758,7 +1758,11 @@ namespace DeepMine
         {
             long hx;
             long hy;
-            if (!MiningTargeting.ResolveImpactCell(w, this, SwingTargetX, SwingTargetY, out hx, out hy))
+            // Another miner can remove the target while the pick is in the air, exposing
+            // melt behind it. Apply the same guard to the replacement hit as to the aim.
+            if (!MiningTargeting.ResolveImpactCell(w, this, SwingTargetX, SwingTargetY, out hx, out hy) ||
+                (this is WorkerAgent worker && ColonyDigPlan.Applies(worker) &&
+                 w.Crew.Colony.BreaksIntoMelt(hx, hy, w.Terrain.GetMaterial(hx, hy))))
             {
                 LastStrikeIssue = "no_target";
                 LastStrike = null;

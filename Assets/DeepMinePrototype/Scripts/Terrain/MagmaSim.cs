@@ -384,13 +384,33 @@ namespace DeepMine
             int tall = (int)(w.Defs.Balance.agentHeightMeters * WorldConstants.CellsPerMeter);
             if (fx + half < boundsMinX - 2 || fx - half > boundsMaxX + 2 || fy + tall < boundsMinY - 2 || fy - 2 > boundsMaxY + 2)
             { return false; }
-            for (int y = fy - 2; y <= fy + tall; y += 6)
+            // A whole crew can be inside the bounds of several open seams. Skip empty
+            // chunks and read each remaining chunk once per body. The sample grid stays
+            // anchored to the feet, even when the body straddles a chunk boundary.
+            const int stepX = 5, stepY = 6;
+            for (int y = fy - 2; y <= fy + tall;)
             {
-                for (int x = fx - half; x <= fx + half; x += 5)
+                int top = Math.Min(fy + tall, y | WorldConstants.ChunkMask);
+                for (int x = fx - half; x <= fx + half;)
                 {
-                    if (terrain.GetMaterial(x, y) == magma)
-                    { return true; }
+                    int right = Math.Min(fx + half, x | WorldConstants.ChunkMask);
+                    ChunkCoord cc = ChunkCoord.FromCell(x, y);
+                    TerrainChunk ch = y < 0 ? terrain.EnsureLoaded(cc) : terrain.GetChunkOrNull(cc);
+                    if (ch != null && ch.Loaded && !ch.AllAir && ch.Histogram[magma] > 0)
+                    {
+                        for (int sy = y; sy <= top; sy += stepY)
+                        {
+                            int row = (sy & WorldConstants.ChunkMask) << WorldConstants.ChunkShift;
+                            for (int sx = x; sx <= right; sx += stepX)
+                            {
+                                if (ch.Cells[row | (sx & WorldConstants.ChunkMask)] == magma)
+                                { return true; }
+                            }
+                        }
+                    }
+                    x += ((right - x) / stepX + 1) * stepX;
                 }
+                y += ((top - y) / stepY + 1) * stepY;
             }
             return false;
         }
@@ -408,7 +428,7 @@ namespace DeepMine
             for (int i = 0; i < crew.Count; i++)
             {
                 WorkerAgent a = crew[i];
-                if (Reaches(a.Motor.X, a.Motor.Y))
+                if (!a.StageOut && Reaches(a.Motor.X, a.Motor.Y))
                 {
                     lost.Add(a);
                 }
@@ -423,7 +443,8 @@ namespace DeepMine
                 WorkerLosses++;
                 w.Crew.Lose(lost[i]);
             }
-            if (lost.Count > 0)
+            // CollapseInStage already announces the downed worker. Only classic workers are lost.
+            if (!w.StageRules && lost.Count > 0)
             {
                 w.RaiseToast("toast.magma_worker", null);
             }

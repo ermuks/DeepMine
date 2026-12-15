@@ -200,6 +200,31 @@ namespace DeepMine.Tests
         }
 
         [Test]
+        public void ARefreshInvalidatedBeforePublicationBacksOffAndSaleRoutesStayExact()
+        {
+            GameWorld w = DeepMine(out List<Agent> agents);
+            Refresh(w, 0);
+            HierarchicalPlanner h = w.Hierarchy;
+            Assert.IsTrue(h.FieldReady);
+            h.FieldMaxBound = 0;
+            h.FieldRefreshDirty = 1;
+            DebugWorldTools.Carve(w, CenterX + 20.0, -36.0, CenterX + 21.6, 0.0);
+            w.Nav.Refresh();
+            Assert.Greater(h.FieldBoundCount, 0);
+            h.FieldTick(1, 1);
+            DebugWorldTools.Carve(w, CenterX - 18.0, -24.0, CenterX - 16.0, -18.0);
+            w.Nav.Refresh();
+            Assert.AreEqual(0, h.FieldTick(2, 1));
+            Assert.IsFalse(h.FieldReady);
+            Assert.AreEqual(0, h.FieldTick(3, 1000));
+            AssertExact(w, agents[11], "between refreshes", false);
+            h.FieldMaxBound = 96;
+            Refresh(w, 40);
+            Assert.IsTrue(h.FieldReady);
+            AssertExact(w, agents[11], "after retry");
+        }
+
+        [Test]
         public void DiggingUnderTheShaftKeepsTheFieldUsable()
         {
             List<Agent> agents;
