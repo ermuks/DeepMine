@@ -94,7 +94,7 @@ namespace DeepMine
         private SpriteRenderer meMarker;
         // The bought return (critique round 3, C8): my miner fades out where he was (80 ms), flashes white for two
         // frames where he lands, and a Positive ring grows at his feet (250 ms). Presentation only: the move is instant.
-        /// <summary>More than this in one frame is no walk, fall or lift ride: the return (or a rescue) moved him.</summary>
+        /// <summary>Ignore short placement corrections when deciding whether to show the return effect.</summary>
         private const double TeleportMeters = 1.5;
         private const float DepartFade = 0.08f;
         /// <summary>A worker within NearFadeInner metres of my miner is drawn at NearFade; from NearFadeOuter on, in full.</summary>
@@ -103,9 +103,7 @@ namespace DeepMine
         private const float NearFadeOuter = 1.3f;
         private const int ArriveFlashFrames = 2;
         private const float ArriveRingTime = 0.25f;
-        private bool lastPlayerKnown;
-        private double lastPlayerX;
-        private double lastPlayerY;
+        private TeleportTracker playerPlacement;
         private CharacterVisualRig departRig;
         private int departVariant;
         private float departAge;
@@ -273,9 +271,7 @@ namespace DeepMine
             // Between sim ticks, advance the gait with the interpolated feet. Use the same
             // distance to seed a newly visible rig so it cannot start with a backwards step.
             double alpha = RenderView.StepAlpha;
-            double distance = m.DistanceTravelled;
-            if (alpha < 1.0 && !double.IsNaN(a.DrawFromDistance))
-                distance = a.DrawFromDistance + (distance - a.DrawFromDistance) * alpha;
+            bool sampled = RenderView.PoseOf(a, world, out double rootX, out double rootY, out double distance, out int facing);
             AnimRuntime rt;
             if (!runtimes.TryGetValue(a.Id, out rt))
             {
@@ -285,9 +281,6 @@ namespace DeepMine
                 runtimes[a.Id] = rt;
             }
             rt.Seen = true;
-            double rootX;
-            double rootY;
-            RenderView.RootOf(a, world, out rootX, out rootY);
             if (rt.Rig == null || rt.Variant != a.Variant)
             {
                 Return(rt);
@@ -335,10 +328,10 @@ namespace DeepMine
                 state = AnimState.Throw;
             }
             a.Anim = state;
-            double moved = distance - rt.LastDistance;
+            double moved = Math.Max(0, distance - rt.LastDistance);
             rt.LastDistance = distance;
             // Keep player input, stationary poses, jumps and tool contacts on their exact anchors.
-            if (!a.IsPlayer && !a.StageOut && m.Mode == MotorMode.Moving &&
+            if (!sampled && !a.IsPlayer && !a.StageOut && m.Mode == MotorMode.Moving &&
                 (state == AnimState.Walk || state == AnimState.Climb || state == AnimState.Ladder))
             {
                 WorldPoint shown = motion.WorkerRoot(new WorldPoint(rt.RootX, rt.RootY), new WorldPoint(rootX, rootY), moved);
@@ -387,7 +380,7 @@ namespace DeepMine
                 strike = new Vector2((float)(((a.SwingTargetX + 0.5) * WorldConstants.CellSize - rootX) * (m.Facing >= 0 ? 1 : -1)) * inv,
                     (float)((a.SwingTargetY + 0.5) * WorldConstants.CellSize - rootY) * inv);
             }
-            rt.Rig.Pose(state, m.Facing, rt.Cycle, rt.Time, swing, world.Defs.Balance.swingImpactFraction, strike);
+            rt.Rig.Pose(state, facing, rt.Cycle, rt.Time, swing, world.Defs.Balance.swingImpactFraction, strike);
             if (a.IsPlayer)
             {
                 rt.Rig.TickCoverRing();
@@ -421,17 +414,29 @@ namespace DeepMine
             return 1;
         }
 
-        /// <summary>
-        /// Before my miner is shown: feet that moved more than 1.5 m since the last frame are the bought return (or a
-        /// rescue). The rig that showed him stays where he was to fade out, a fresh one shows him where he landed.
-        /// </summary>
+        /// <summary>At high speed even a normal fall can move several metres between frames.</summary>
+        public struct TeleportTracker
+        {
+            private AgentMotor previous;
+            private int serial;
+            private double x, y;
+
+            public bool Observe(AgentMotor motor)
+            {
+                bool placed = previous == motor && serial != motor.PlacementSerial &&
+                    (Math.Abs(motor.X - x) > TeleportMeters || Math.Abs(motor.Y - y) > TeleportMeters);
+                previous = motor;
+                serial = motor.PlacementSerial;
+                x = motor.X;
+                y = motor.Y;
+                return placed;
+            }
+        }
+
+        /// <summary>Keep the old rig at departure to fade out and show a fresh one at arrival.</summary>
         private void WatchTeleport()
         {
-            AgentMotor m = world.Player.Motor;
-            bool jumped = lastPlayerKnown && (Math.Abs(m.X - lastPlayerX) > TeleportMeters || Math.Abs(m.Y - lastPlayerY) > TeleportMeters);
-            lastPlayerKnown = true;
-            lastPlayerX = m.X;
-            lastPlayerY = m.Y;
+            bool jumped = playerPlacement.Observe(world.Player.Motor);
             if (!jumped)
             { return; }
             AnimRuntime rt;

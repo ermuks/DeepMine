@@ -105,6 +105,7 @@ namespace DeepMine
         /// <summary>Forget everything (a new scene, a test).</summary>
         public static void Reset()
         {
+            ResetMotion();
             baseX = default(FollowLock);
             baseY = default(FollowLock);
             lockX = default(FollowLock);
@@ -261,18 +262,77 @@ namespace DeepMine
             get { return (ry + phaseY + PixelGrid.Beta) / ppm; }
         }
 
-        /// <summary>
-        /// Where a body is drawn from, read from the simulation only: the motor position. The camera lock and the rig use
-        /// the same point.
-        /// </summary>
+        // The simulation may deliver a different number of ticks on successive
+        // frames. Filter the time at which the whole scene is viewed, rather
+        // than dragging each miner towards a different screen-space position.
+        public struct TravelClock
+        {
+            private double lag, rate, previousRemainder;
+            public double Advance(int ticks, double alpha, float seconds, float speed)
+            {
+                if (seconds <= 0f || seconds >= .067f || speed <= 1f)
+                {
+                    this = default;
+                    return 0;
+                }
+                // On activation the previous frame already showed its latest
+                // completed step. Do not manufacture an extra interpolation tick.
+                double remainder = 1 - alpha;
+                double advance = Math.Max(0, ticks + previousRemainder - remainder);
+                previousRemainder = remainder;
+                // Keep a small reserve for a frame that completes fewer ticks.
+                // Match the measured rate gradually, catching up when the reserve
+                // grows. Neither predict a future tick nor rewind a displayed one.
+                double limit = Math.Min(10.0, speed);
+                double available = lag + advance;
+                double expected = rate * seconds;
+                double blend = 1.0 - Math.Exp(-17.0 * seconds);
+                double next = expected + (advance - expected) * blend + (lag - .2 * limit) * blend * blend;
+                double last = lag;
+                lag = Math.Min(limit, Math.Max(0.0, available - Math.Max(0, next)));
+                rate = (last + advance - lag) / seconds;
+                return lag + remainder;
+            }
+        }
+
+        private static TravelClock travelClock;
+        private static double travelAge;
+        private static GameWorld travelWorld;
+
+        internal static void AdvanceMotion(GameWorld world, int ticks, float dt, float speed)
+        {
+            if (travelWorld != world) ResetMotion();
+            travelWorld = world;
+            travelAge = travelClock.Advance(ticks, StepAlpha, dt, speed);
+        }
+
+        internal static void ResetMotion()
+        {
+            travelClock = default;
+            travelWorld = null;
+            travelAge = 0;
+        }
+
+        /// <summary>Camera, player marker and rig all follow the same point.</summary>
         public static void RootOf(Agent a, GameWorld w, out double x, out double y)
         {
+            PoseOf(a, w, out x, out y, out _, out _);
+        }
+
+        internal static bool PoseOf(Agent a, GameWorld w, out double x, out double y, out double distance, out int facing)
+        {
+            if (travelAge > 0 && travelWorld == w && a.SampleTravel(travelAge, out x, out y, out distance, out facing))
+                return true;
             AgentMotor m = a.Motor;
             x = m.X;
             y = m.Y;
+            distance = m.DistanceTravelled;
+            facing = m.Facing;
             // The world moves in steps of 1/60 s whatever the display rate: between two steps a body is drawn part of the
             // way (a frame that ran no step still shows movement). A jump of more than a metre in one step is a placement.
             double t = StepAlpha;
+            if (t < 1.0 && !double.IsNaN(a.DrawFromDistance))
+                distance = a.DrawFromDistance + (distance - a.DrawFromDistance) * t;
             if (t < 1.0 && !double.IsNaN(m.DrawFromX))
             {
                 double dx = x - m.DrawFromX;
@@ -283,6 +343,7 @@ namespace DeepMine
                     y = m.DrawFromY + dy * t;
                 }
             }
+            return false;
         }
 
         /// <summary>How far the drawn picture is from the last sim step but one (0) to the last one (1). 1: the last step as it is.</summary>

@@ -221,6 +221,21 @@ namespace DeepMine
         {
             open = 0;
             NavEdge e = new NavEdge();
+            if (minLandY <= y && ((x | y) & 1) == 0 && nav.IsWallInterior(x, y))
+            {
+                // A certified wall interior has three live drop rays followed
+                // by five climb links, always in this order. No floor, ledge,
+                // jump or cluster seam can interrupt one of these links.
+                Drop(nav, physics, x - 1, y, y, Step, minLandY, deferFalls, ref sink, ref e);
+                Drop(nav, physics, x + 1, y, y, Step, minLandY, deferFalls, ref sink, ref e);
+                Drop(nav, physics, x, y - 1, y, 0f, minLandY, deferFalls, ref sink, ref e);
+                Emit(ref sink, ref e, x - 2, y, StepKind.Climb, 2f * Step, 0f, 0f);
+                Emit(ref sink, ref e, x + 2, y, StepKind.Climb, 2f * Step, 0f, 0f);
+                Emit(ref sink, ref e, x - 2, y + 2, StepKind.Climb, Diagonal, Diagonal, 0f);
+                Emit(ref sink, ref e, x, y + 2, StepKind.Climb, 0f, 2f * Step, 0f);
+                Emit(ref sink, ref e, x + 2, y + 2, StepKind.Climb, Diagonal, Diagonal, 0f);
+                return;
+            }
             NavFlags here = nav.Flags(x, y);
             bool floorHere = (here & NavFlags.Floor) != 0;
             bool frameHere = OnFrame(nav, x, y);
@@ -263,15 +278,7 @@ namespace DeepMine
                             }
                         }
                         // Dropping into the pit remains an alternative to crossing it.
-                        int ly;
-                        if (deferFalls)
-                        {
-                            Emit(ref sink, ref e, tx, y, StepKind.Fall, Step, 0f, 0f);
-                        }
-                        else if (Land(nav, tx, y, minLandY, out ly))
-                        {
-                            Emit(ref sink, ref e, tx, ly, StepKind.Fall, Step, 0f, physics.FallSeconds((y - ly) * Step) + 0.05f);
-                        }
+                        Drop(nav, physics, tx, y, y, Step, minLandY, deferFalls, ref sink, ref e);
                     }
                 }
                 for (int dy = -1; dy <= 1; dy += 2)
@@ -343,15 +350,7 @@ namespace DeepMine
                 }
                 else
                 {
-                    int ly;
-                    if (deferFalls)
-                    {
-                        Emit(ref sink, ref e, x, y - 1, StepKind.Fall, 0f, 0f, 0f);
-                    }
-                    else if (Land(nav, x, y - 1, minLandY, out ly))
-                    {
-                        Emit(ref sink, ref e, x, ly, StepKind.Fall, 0f, 0f, physics.FallSeconds((y - ly) * Step) + 0.05f);
-                    }
+                    Drop(nav, physics, x, y - 1, y, 0f, minLandY, deferFalls, ref sink, ref e);
                 }
             }
             if ((here & NavFlags.Wall) != 0 && ((x | y) & 1) == 0)
@@ -407,6 +406,19 @@ namespace DeepMine
                         Emit(ref sink, ref e, tx, ty, StepKind.Climb, Diagonal, Diagonal, 0f);
                     }
                 }
+            }
+        }
+
+        private static void Drop<T>(NavGrid nav, PathEngine physics, int tx, int fromY, int y, float walk,
+            int minLandY, bool deferred, ref T sink, ref NavEdge edge) where T : struct, INavEdgeSink
+        {
+            if (deferred)
+            {
+                Emit(ref sink, ref edge, tx, fromY, StepKind.Fall, walk, 0f, 0f);
+            }
+            else if (Land(nav, tx, fromY, minLandY, out int ly))
+            {
+                Emit(ref sink, ref edge, tx, ly, StepKind.Fall, walk, 0f, physics.FallSeconds((y - ly) * Step) + 0.05f);
             }
         }
 

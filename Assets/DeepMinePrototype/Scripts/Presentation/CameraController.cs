@@ -700,9 +700,14 @@ namespace DeepMine
             float metersPerPixel = 1f / (ShownPixelsPerCell * WorldConstants.PixelsPerUnit);
             followIn.X = m.X;
             followIn.FootY = m.Y;
+            if (RenderView.PoseOf(world.Player, world, out double sampleX, out double sampleY, out _, out int sampleFacing))
+            {
+                followIn.X = sampleX;
+                followIn.FootY = sampleY;
+            }
             followIn.HalfBody = b.agentHeightMeters * 0.5;
             followIn.HalfWidth = b.agentWidthMeters * 0.5;
-            followIn.Facing = m.Facing;
+            followIn.Facing = sampleFacing;
             followIn.ViewWidth = ViewSize.Width * metersPerPixel;
             followIn.ViewHeight = ViewSize.Height * metersPerPixel;
             followIn.CampMinX = CampPicture ? CampFrameMinX : 0.0;

@@ -48,6 +48,8 @@ namespace DeepMine
     {
         public double X;
         public double Y;
+        /// <summary>Transient marker for a placement between render frames, including recalls and rescues.</summary>
+        public int PlacementSerial { get; private set; }
         /// <summary>Where the body was before the sim step that is being drawn (NaN: none yet). For drawing only (RenderView.RootOf).</summary>
         public double DrawFromX = double.NaN;
         public double DrawFromY = double.NaN;
@@ -218,6 +220,7 @@ namespace DeepMine
         public void PlaceAt(NavGrid nav, int nx, int ny)
         {
             WorldPoint p = nav.FootOf(nx, ny);
+            PlacementSerial++;
             if (Mode == MotorMode.Jumping)
             {
                 // Moved in mid-air: the part of the jump already flown is settled now, so "jump, get moved" never clears hop debt.
@@ -1506,8 +1509,55 @@ namespace DeepMine
         internal double DrawFromDistance = double.NaN;
         internal float DrawFromSwingTime;
 
+        // Samples stay on the path the motor actually took, including corners.
+        // They are never used for commands, collisions, saving or simulation.
+        private struct TravelSample
+        {
+            public double X, Y, Distance;
+            public int Facing;
+        }
+        private const int HistoryLength = 16;
+        private readonly TravelSample[] travel = new TravelSample[HistoryLength];
+        private int travelHead, travelCount, travelPlacement;
+
+        private TravelSample CurrentTravel()
+        {
+            return new TravelSample { X = Motor.X, Y = Motor.Y, Distance = Motor.DistanceTravelled, Facing = Motor.Facing };
+        }
+
+        internal bool SampleTravel(double age, out double x, out double y, out double distance, out int facing)
+        {
+            x = Motor.X;
+            y = Motor.Y;
+            distance = Motor.DistanceTravelled;
+            facing = Motor.Facing;
+            if (age <= 0 || travelCount == 0 || travelPlacement != Motor.PlacementSerial ||
+                Motor.Mode != MotorMode.Moving || !Motor.MovedThisFrame || StageOut || IsSwinging || UnloadTimer > 0f)
+                return false;
+
+            // Respond on the very first frame after starting a walk.
+            age = Math.Min(age, travelCount * .6);
+            int recent = (int)age;
+            double t = age - recent;
+            TravelSample b = recent == 0 ? CurrentTravel() : travel[(travelHead - recent) & (HistoryLength - 1)];
+            TravelSample a = travel[(travelHead - recent - 1) & (HistoryLength - 1)];
+            x = b.X + (a.X - b.X) * t;
+            y = b.Y + (a.Y - b.Y) * t;
+            distance = b.Distance + (a.Distance - b.Distance) * t;
+            facing = b.Facing;
+            return true;
+        }
+
         internal void CaptureDrawState()
         {
+            if (travelPlacement != Motor.PlacementSerial || Motor.Mode != MotorMode.Moving || !Motor.MovedThisFrame)
+            {
+                travelPlacement = Motor.PlacementSerial;
+                travelCount = 0;
+            }
+            travel[travelHead] = CurrentTravel();
+            travelHead = (travelHead + 1) & (HistoryLength - 1);
+            if (travelCount < 2 * HistoryLength) travelCount++;
             Motor.DrawFromX = Motor.X;
             Motor.DrawFromY = Motor.Y;
             DrawFromDistance = Motor.DistanceTravelled;

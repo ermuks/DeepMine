@@ -4,6 +4,36 @@ namespace DeepMine.Tests
 {
     public class NavigationTests
     {
+        private struct WallEdges : INavEdgeSink
+        {
+            public System.Collections.Generic.List<NavEdge> Moves;
+            public void OnEdge(ref NavEdge edge) => Moves.Add(edge);
+        }
+
+        [Test]
+        public void ShaftRaysRespectProbeOrderScanLimitsAndNewFloors()
+        {
+            GameWorld w = TestWorlds.NewWithoutCaves(643);
+            DebugWorldTools.Carve(w, -2.56, -32.0, 5.12, 0.0);
+            var edges = new WallEdges { Moves = new System.Collections.Generic.List<NavEdge>() };
+            NavEdges.Ground(w.Nav, w.Engine, 8, -120, ref edges);
+            Assert.AreEqual(8, edges.Moves.Count);
+            int[] xs = { 7, 9, 8, 6, 10, 6, 8, 10 };
+            for (int i = 0; i < xs.Length; i++)
+            {
+                Assert.AreEqual(xs[i], edges.Moves[i].Tx);
+                Assert.AreEqual(i < 3 ? -320 : i < 5 ? -120 : -118, edges.Moves[i].Ty);
+                Assert.AreEqual(i < 3 ? StepKind.Fall : StepKind.Climb, edges.Moves[i].Kind);
+            }
+            Assert.IsFalse(w.Nav.FindLanding(8, -120, 199, out _));
+            Assert.IsTrue(w.Nav.FindLanding(8, -120, 200, out int floor));
+            Assert.AreEqual(-320, floor);
+            Assert.IsTrue(w.Terrain.SetCell(80, -2200, w.Defs.Materials.IdOf("Stone")));
+            Assert.IsFalse(w.Nav.FindLanding(8, -120, 98, out _));
+            Assert.IsTrue(w.Nav.FindLanding(8, -120, 99, out int higher));
+            Assert.AreEqual(-219, higher);
+        }
+
         [Test]
         public void WalkSpeedIsFourKmPerHour()
         {

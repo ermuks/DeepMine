@@ -25,6 +25,29 @@ namespace DeepMine.Tests
         }
 
         [Test]
+        public void FastForwardDrawClockDampsBurstsWithoutReversingTime()
+        {
+            var clock = new RenderView.TravelClock();
+            double age = 0, last = 0, variation = 0;
+            const float dt = 1f / 60f;
+            for (int i = 0; i < 80; i++)
+            {
+                int ran = (i & 1) == 0 ? 2 : 10;
+                double next = clock.Advance(ran, 1.0, dt, 10f);
+                double shown = ran + age - next;
+                Assert.GreaterOrEqual(shown, 0.0);
+                Assert.That(next, Is.InRange(0.0, 10.0));
+                if (i > 10) variation += Math.Abs(shown - last);
+                age = next;
+                last = shown;
+            }
+            Assert.Less(variation / 69, 3.0, "the raw batches differ by eight ticks");
+            Assert.AreEqual(0.0, clock.Advance(1, 1.0, dt, 1f));
+            Assert.AreEqual(0.0, clock.Advance(0, 1.0, 0f, 10f));
+            Assert.AreEqual(0.0, clock.Advance(10, 1.0, .2f, 10f));
+        }
+
+        [Test]
         public void FastForwardLimitsGaitWithoutChangingNormalOrShortSteps()
         {
             const float dt = 1f / 60f;
@@ -63,6 +86,36 @@ namespace DeepMine.Tests
             Assert.AreEqual(large, normal.WorkerRoot(start, large, .70));
             var pause = new CharacterViewManager.MotionFrame(0f, 10f, .02f);
             Assert.AreEqual(large, pause.WorkerRoot(start, large, .70));
+        }
+
+        [Test]
+        public void FastForwardTravelNeverFlashesButRealPlacementsStillDo()
+        {
+            GameWorld w = TestWorlds.NewWithoutCaves(610);
+            AgentMotor m = w.Player.Motor;
+            var tracker = new CharacterViewManager.TeleportTracker();
+            m.PlaceAt(w.Nav, 0, 0);
+            Assert.IsFalse(tracker.Observe(m), "first frame");
+
+            m.X += 2.0;
+            m.DistanceTravelled += 2.0;
+            Assert.IsFalse(tracker.Observe(m), "fast walk");
+            m.Y -= 2.33;
+            m.DistanceTravelled += 2.3; // A fall counts only completed navigation rows.
+            Assert.IsFalse(tracker.Observe(m), "fast fall");
+            m.Y += 1.8;
+            m.DistanceTravelled += 1.8;
+            Assert.IsFalse(tracker.Observe(m), "jump");
+
+            m.Teleport(w.Nav, -40, 0);
+            m.X += .6;
+            m.DistanceTravelled += .6;
+            Assert.IsTrue(tracker.Observe(m), "recall followed by walking in the same frame");
+            Assert.IsFalse(tracker.Observe(m), "show the effect only once");
+            m.PlaceAt(w.Nav, -32, 0);
+            Assert.IsFalse(tracker.Observe(m), "minor position correction");
+            m.PlaceAt(w.Nav, 0, 0);
+            Assert.IsTrue(tracker.Observe(m), "rescue");
         }
 
         [Test]

@@ -844,6 +844,7 @@ namespace DeepMine
         public float EffectiveSpeed = 1f;
         private double stepDebt;
         private double stepMsMean;
+        private double recentCapacity;
 
         /// <summary>
         /// Runs the sim steps this frame owes: frame time x speed, in whole steps. A frame that has no time for all of
@@ -861,6 +862,15 @@ namespace DeepMine
             stepDebt += FixedStep ? speed / FixedStepHz : Mathf.Min(rawDt, SimulationClock.MaxFrameDelta) * speed;
             // A quarter step of slack: a frame a little short of a step still runs it, so x1 at 60 Hz is one step per frame.
             int want = StepsOwed(stepDebt);
+            // Under load, repay debt gradually instead of spending all the
+            // stored ticks in one light frame. The tick itself is unchanged.
+            if (!FixedStep && speed > 1f && rawDt > 0f)
+            {
+                double ramp = recentCapacity > 0 ? Math.Max(speed * .4, recentCapacity + 1.5) : speed;
+                double frames = Math.Min(rawDt, 1f / 30f) / SimStep;
+                int limit = (int)Math.Ceiling(Math.Min(speed + 1.0, ramp) * frames - .001);
+                want = Math.Min(want, Math.Max(1, limit));
+            }
             int ran = 0;
             if (want > 0)
             {
@@ -898,6 +908,17 @@ namespace DeepMine
             // Drawing between the last two steps: the part of a step the frame clock is past the last one.
             double alpha = (stepDebt + 0.25 * SimStep) / SimStep;
             RenderView.StepAlpha = FixedStep ? 1.0 : (alpha < 0.0 ? 0.0 : (alpha > 1.0 ? 1.0 : alpha));
+            if (!FixedStep && speed > 1f)
+            {
+                RenderView.AdvanceMotion(world, ran, rawDt, speed);
+                if (rawDt > 0f && ran > 0)
+                {
+                    double rate = ran * SimStep / rawDt;
+                    recentCapacity = recentCapacity == 0 ? rate : (recentCapacity + rate) * .5;
+                }
+            }
+            else
+                RenderView.ResetMotion();
             if (rawDt > 0f)
             {
                 EffectiveSpeed = EffectiveSpeed * 0.95f + 0.05f * (ran * SimStep / rawDt);
@@ -915,6 +936,7 @@ namespace DeepMine
             frameIndex = (frameIndex + 1) % frameTimes.Length;
             StartupProfilerDriver.NoteControllable();
             HandleGlobalKeys();
+            if (paused || menuOpen || LegacyFrameLoop) RenderView.ResetMotion();
             float t0 = Time.realtimeSinceStartup;
             if (!paused && !menuOpen && !LegacyFrameLoop)
             {
@@ -1988,6 +2010,7 @@ namespace DeepMine
             speed = Mathf.Clamp(multiplier, 0.1f, 50f);
             // Game time still owed at the old speed is not run at the new one.
             stepDebt = Math.Min(stepDebt, SimStep);
+            recentCapacity = 0;
             // Speeds up to the unlocked one (economy.speed) are the player's; anything faster is a developer tool.
             if (speed > (world != null ? world.UnlockedSpeed : 1) + 0.01f)
             {

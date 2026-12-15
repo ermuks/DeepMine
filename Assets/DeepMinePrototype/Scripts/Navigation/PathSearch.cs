@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Runtime.CompilerServices;
 
 namespace DeepMine
 {
@@ -9,7 +10,10 @@ namespace DeepMine
     {
         public static readonly WaypointComparer Instance = new WaypointComparer();
         public bool Equals(long a, long b) => a == b;
-        public int GetHashCode(long key)
+        public int GetHashCode(long key) => Hash(key);
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        internal static int Hash(long key)
         {
             unchecked
             {
@@ -165,20 +169,71 @@ namespace DeepMine
             public long Key;
             public int Parent;
             public float G;
+            public int Next;
             public StepKind Kind;
             public bool Closed;
         }
 
         internal sealed class SearchState
         {
-            public readonly List<NodeRec> Nodes = new List<NodeRec>(4096);
-            public readonly Dictionary<long, int> Index = new Dictionary<long, int>(4096, WaypointComparer.Instance);
-            public readonly List<KeyValuePair<float, int>> Heap = new List<KeyValuePair<float, int>>(4096);
+            // Nodes are append-only during a search. Store the collision chain in
+            // each record, so an edge probe reads the node and its cost together.
+            // Heads and Next are one-based, while heap and parent indices stay zero-based.
+            private const int InitialSize = 4096;
+            public NodeRec[] Nodes = new NodeRec[InitialSize];
+            private int[] heads = new int[InitialSize * 2];
+            private int count;
+            public readonly List<KeyValuePair<float, int>> Heap = new List<KeyValuePair<float, int>>(InitialSize);
+
+            [MethodImpl(MethodImplOptions.AggressiveInlining)]
+            public int Find(long key, out int bucket)
+            {
+                bucket = WaypointComparer.Hash(key) & (heads.Length - 1);
+                for (int link = heads[bucket]; link != 0; link = Nodes[link - 1].Next)
+                {
+                    if (Nodes[link - 1].Key == key) return link - 1;
+                }
+                return -1;
+            }
+
+            public int Add(int bucket, long key, int parent, float g, StepKind kind)
+            {
+                if (count == Nodes.Length)
+                {
+                    Grow();
+                    bucket = WaypointComparer.Hash(key) & (heads.Length - 1);
+                }
+                int idx = count++;
+                Nodes[idx] = new NodeRec { Key = key, Parent = parent, G = g, Kind = kind, Next = heads[bucket] };
+                heads[bucket] = idx + 1;
+                return idx;
+            }
+
+            private void Grow()
+            {
+                Array.Resize(ref Nodes, count * 2);
+                heads = new int[Nodes.Length * 2];
+                for (int i = 0; i < count; i++)
+                {
+                    int bucket = WaypointComparer.Hash(Nodes[i].Key) & (heads.Length - 1);
+                    Nodes[i].Next = heads[bucket];
+                    heads[bucket] = i + 1;
+                }
+            }
 
             public void Reset()
             {
-                Nodes.Clear();
-                Index.Clear();
+                // A short repair can reuse a much larger sale-point search.
+                if (count < heads.Length / 16)
+                {
+                    for (int i = 0; i < count; i++)
+                        heads[WaypointComparer.Hash(Nodes[i].Key) & (heads.Length - 1)] = 0;
+                }
+                else
+                {
+                    Array.Clear(heads, 0, heads.Length);
+                }
+                count = 0;
                 Heap.Clear();
             }
         }
@@ -330,22 +385,19 @@ namespace DeepMine
 
         private void Push(PathQuery q, SearchState s, long key, int parent, float g, StepKind kind)
         {
-            int idx;
-            if (s.Index.TryGetValue(key, out idx))
+            int idx = s.Find(key, out int bucket);
+            if (idx >= 0)
             {
-                NodeRec existing = s.Nodes[idx];
+                ref NodeRec existing = ref s.Nodes[idx];
                 if (existing.Closed || existing.G <= g)
                 { return; }
                 existing.G = g;
                 existing.Parent = parent;
                 existing.Kind = kind;
-                s.Nodes[idx] = existing;
             }
             else
             {
-                idx = s.Nodes.Count;
-                s.Nodes.Add(new NodeRec { Key = key, Parent = parent, G = g, Kind = kind, Closed = false });
-                s.Index[key] = idx;
+                idx = s.Add(bucket, key, parent, g, kind);
             }
             int nx;
             int ny;
@@ -368,11 +420,10 @@ namespace DeepMine
                     return used;
                 }
                 int idx = HeapPop(s.Heap);
-                NodeRec rec = s.Nodes[idx];
+                ref NodeRec rec = ref s.Nodes[idx];
                 if (rec.Closed)
                 { continue; }
                 rec.Closed = true;
-                s.Nodes[idx] = rec;
                 used++;
                 q.Expanded++;
                 TotalExpanded++;
@@ -436,8 +487,8 @@ namespace DeepMine
                 int gx;
                 int gy;
                 q.Evaluator.GetResult(out gx, out gy);
-                int idx;
-                if (s.Index.TryGetValue(GroundKey(gx, gy), out idx))
+                int idx = s.Find(GroundKey(gx, gy), out _);
+                if (idx >= 0)
                 {
                     Reconstruct(q, s, idx);
                     return;
@@ -462,8 +513,8 @@ namespace DeepMine
             SearchState s = from.Search;
             if (s == null)
             { return false; }
-            int idx;
-            if (!s.Index.TryGetValue(GroundKey(nx, ny), out idx) || !s.Nodes[idx].Closed)
+            int idx = s.Find(GroundKey(nx, ny), out _);
+            if (idx < 0 || !s.Nodes[idx].Closed)
             { return false; }
             Fill(into, s, idx);
             return true;
@@ -522,44 +573,53 @@ namespace DeepMine
 
         // ------------------------------------------------------------------ binary heap
 
+        // Move the hole instead of swapping records. Equal keys stay in place
+        // and an equal pair of children favours the left, preserving route ties.
         internal static void HeapPush(List<KeyValuePair<float, int>> h, float f, int idx)
         {
-            h.Add(new KeyValuePair<float, int>(f, idx));
-            int i = h.Count - 1;
+            int i = h.Count;
+            var entry = new KeyValuePair<float, int>(f, idx);
             while (i > 0)
             {
                 int p = (i - 1) >> 1;
-                if (h[p].Key <= h[i].Key)
+                var parent = h[p];
+                if (parent.Key <= f)
                 { break; }
-                KeyValuePair<float, int> t = h[p];
-                h[p] = h[i];
-                h[i] = t;
+                if (i == h.Count) h.Add(parent);
+                else h[i] = parent;
                 i = p;
             }
+            if (i == h.Count) h.Add(entry);
+            else h[i] = entry;
         }
 
         internal static int HeapPop(List<KeyValuePair<float, int>> h)
         {
             int result = h[0].Value;
-            int lastIdx = h.Count - 1;
-            h[0] = h[lastIdx];
-            h.RemoveAt(lastIdx);
+            int n = h.Count - 1;
+            var last = h[n];
+            h.RemoveAt(n);
+            if (n == 0) return result;
             int i = 0;
-            int n = h.Count;
-            while (true)
+            while (i < (n >> 1))
             {
-                int l = i * 2 + 1;
-                if (l >= n)
+                int child = i * 2 + 1;
+                var next = h[child];
+                if (child + 1 < n)
+                {
+                    var right = h[child + 1];
+                    if (right.Key < next.Key)
+                    {
+                        child++;
+                        next = right;
+                    }
+                }
+                if (last.Key <= next.Key)
                 { break; }
-                int r = l + 1;
-                int m = (r < n && h[r].Key < h[l].Key) ? r : l;
-                if (h[i].Key <= h[m].Key)
-                { break; }
-                KeyValuePair<float, int> t = h[m];
-                h[m] = h[i];
-                h[i] = t;
-                i = m;
+                h[i] = next;
+                i = child;
             }
+            h[i] = last;
             return result;
         }
     }

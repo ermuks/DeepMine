@@ -41,6 +41,8 @@ namespace DeepMine
             public readonly uint[] Support = new uint[S];
             public readonly uint[] Floor = new uint[S];
             public readonly uint[] Wall = new uint[S];
+            public uint ClearColumns;
+            public readonly uint[] WallInterior = new uint[S];
             public bool DerivedValid;
             public int LastUsed;
             public int FrameCells;
@@ -840,6 +842,22 @@ namespace DeepMine
                 c.Support[i] = (uint)((grip | (wall >> 1)) & 0xFFFFFFFFUL);
                 c.Wall[i] = (uint)((wall >> 1) & ~grip & 0xFFFFFFFFUL);
             }
+            // A bit at x certifies the whole vertical span for a fall. The
+            // back-wall links need a clear two-cell margin on all four sides.
+            uint through = uint.MaxValue;
+            for (int i = 0; i < S; i++)
+            {
+                through &= c.Fit[i] & ~c.Floor[i];
+            }
+            c.ClearColumns = through;
+            for (int i = 2; i < S - 2; i += 2)
+            {
+                uint rowsOpen = uint.MaxValue;
+                for (int k = i - 2; k <= i + 2; k++)
+                    rowsOpen &= c.Fit[k] & c.Wall[k];
+                c.WallInterior[i] = rowsOpen & (rowsOpen << 1) & (rowsOpen >> 1)
+                    & (rowsOpen << 2) & (rowsOpen >> 2);
+            }
             c.DerivedValid = true;
             DerivedRebuilds++;
         }
@@ -903,6 +921,12 @@ namespace DeepMine
                 | (((c.Support[r] >> b) & 1u) << 1)
                 | (((c.Floor[r] >> b) & 1u) << 2)
                 | (((c.Wall[r] >> b) & 1u) << 3));
+        }
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        internal bool IsWallInterior(int nx, int ny)
+        {
+            return (GetDerived(nx, ny).WallInterior[ny & Mask] & (1u << (nx & Mask))) != 0;
         }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -1047,6 +1071,15 @@ namespace DeepMine
                     scan = GetDerived(nx, row);
                 }
                 int r = row & Mask;
+                if ((scan.ClearColumns & column) != 0)
+                {
+                    // Jump to the next chunk or the first cached row, whichever
+                    // comes first. Keep the same logical scan cost and run history.
+                    int skip = r;
+                    if (cached && run.Hi < row) skip = Math.Min(skip, row - run.Hi - 1);
+                    d += skip;
+                    continue;
+                }
                 if ((scan.Fit[r] & column) == 0)
                 {
                     landY = row + 1;
