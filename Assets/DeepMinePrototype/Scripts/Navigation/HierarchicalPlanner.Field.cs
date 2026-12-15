@@ -70,7 +70,7 @@ namespace DeepMine
         private readonly HashSet<long> fieldGoalClusters = new HashSet<long>();
         private readonly List<FieldNode> fieldNodes = new List<FieldNode>();
         private readonly Stack<int> fieldFree = new Stack<int>();
-        private readonly Dictionary<long, int> fieldEntryIndex = new Dictionary<long, int>();
+        private readonly Dictionary<long, int> fieldEntryIndex = new Dictionary<long, int>(WaypointComparer.Instance);
         private float[] fieldG = new float[0];
         private float[] fieldNext = new float[0];
         private int[] fieldClosed = new int[0];

@@ -70,6 +70,7 @@ namespace DeepMine
             public long Key;
             public int Version;
             public bool Built;
+            public bool OpenWallRoom;
             public long LastUsed;
             public long LastUsedAge;
             public short[] ExitSlot;
@@ -100,6 +101,7 @@ namespace DeepMine
 
         internal sealed class SourceTree
         {
+            public VectorFan Fan;
             public int Version;
             public int SrcLi;
             public readonly short[] Parent = new short[Cells];
@@ -109,6 +111,7 @@ namespace DeepMine
 
             public void Prepare()
             {
+                Fan = null;
                 TargetCount = 0;
                 for (int i = 0; i < Cells; i++)
                 {
@@ -142,7 +145,7 @@ namespace DeepMine
         internal sealed class QueryState
         {
             public readonly List<AState> States = new List<AState>(512);
-            public readonly Dictionary<long, int> Entries = new Dictionary<long, int>(256);
+            public readonly Dictionary<long, int> Entries = new Dictionary<long, int>(256, WaypointComparer.Instance);
             public readonly List<KeyValuePair<float, int>> Heap = new List<KeyValuePair<float, int>>(512);
             public readonly HashSet<long> GoalClusters = new HashSet<long>();
             public readonly Dictionary<long, SourceTree> GoalTrees = new Dictionary<long, SourceTree>();
@@ -216,7 +219,7 @@ namespace DeepMine
         private readonly List<int> chainScratch = new List<int>();
         private readonly List<short> liScratch = new List<short>();
         private readonly List<Cluster> evictScratch = new List<Cluster>();
-        private readonly Dictionary<long, int> nodeTargetIndex = new Dictionary<long, int>(64);
+        private readonly Dictionary<long, int> nodeTargetIndex = new Dictionary<long, int>(64, WaypointComparer.Instance);
         private static readonly Comparison<Cluster> ByLastUsed = (a, b) => a.LastUsed.CompareTo(b.LastUsed);
         // Cluster versions come from one counter, so a cluster rebuilt after eviction never matches trees made before.
         private int versionSeed;
@@ -253,6 +256,7 @@ namespace DeepMine
         public int TreeCount;
         public long Queries;
         public long AbstractExpansions;
+        /// <summary>Logical work, including expansions avoided by vector routes, for deterministic scheduling.</summary>
         public long LocalExpansions;
         public long TreeHits;
         public long TreeMisses;
@@ -855,6 +859,8 @@ namespace DeepMine
                 RegisterJumpReads(c);
             }
             c.Built = true;
+            c.OpenWallRoom = VectorRoutesEnabled && c.Jumps.Count == 0 && scanned == Cells
+                && nav.IsOpenWallRoom(c.Cx, c.Cy);
             // Charged to whoever needed the build (query or field step): one unit per node scanned plus fall scan rows.
             long rows = nav.LandingRowsScanned - rows0;
             buildWork += 1 + scanned + (int)Math.Min(rows >> 4, 1 << 20);
@@ -948,7 +954,7 @@ namespace DeepMine
         /// Cluster-restricted Dijkstra from srcLi. Fills tree parents and, when collecting, one abstract edge per distinct
         /// target. With a goal query it stops at the cheapest goal (exits farther than the goal cannot lead to a better one).
         /// </summary>
-        private int RunLocal(Cluster c, int srcLi, float walk, float climb, PathQuery goalQuery, SourceTree tree, bool collect, out int goalLi)
+        private int RunLocal(Cluster c, int srcLi, float walk, float climb, PathQuery goalQuery, SourceTree tree, bool collect, out int goalLi, VectorFan recording = null)
         {
             stamp++;
             if (stamp == int.MaxValue)
@@ -984,6 +990,7 @@ namespace DeepMine
                 if (closed[li] == stamp)
                 { continue; }
                 closed[li] = stamp;
+                if (recording != null) recording.Record(li, tree.Parent, accW[li], accC[li]);
                 work++;
                 int x = x0 + (li & Mask);
                 int y = y0 + (li >> Shift);
@@ -997,7 +1004,7 @@ namespace DeepMine
                     int ex = c.ExitSlot[li];
                     if (ex >= 0)
                     {
-                        AddTargets(c, ex, li, tree, walk, climb);
+                        AddTargets(c, ex, li, tree, walk, climb, accW[li], accC[li], accF[li]);
                     }
                 }
                 sink.From = li;
@@ -1030,11 +1037,9 @@ namespace DeepMine
             }
         }
 
-        private void AddTargets(Cluster c, int ex, int li, SourceTree t, float walk, float climb)
+        private void AddTargets(Cluster c, int ex, int li, SourceTree t, float walk, float climb,
+            float w0, float c0, float f0)
         {
-            float w0 = accW[li];
-            float c0 = accC[li];
-            float f0 = accF[li];
             int cs = c.CrossStart[ex];
             int ce = cs + c.CrossCount[ex];
             for (int i = cs; i < ce; i++)
@@ -1084,8 +1089,15 @@ namespace DeepMine
                 t = RentTree();
                 c.Trees[treeKey] = t;
             }
-            int goal;
-            work += RunLocal(c, li, refWalk, refClimb, null, t, true, out goal);
+            if (VectorRoutesEnabled && c.OpenWallRoom && (li & (1 | CS)) == 0 && refClimb <= refWalk)
+            {
+                work += ConnectRoom(c, li, t);
+            }
+            else
+            {
+                int goal;
+                work += RunLocal(c, li, refWalk, refClimb, null, t, true, out goal);
+            }
             if (TreeCount > MaxTrees)
             {
                 Evict(c);
@@ -1542,6 +1554,11 @@ namespace DeepMine
                 }
             }
             SourceTree temp = null;
+            if (t != null && t.Fan != null)
+            {
+                if (t.Fan.CanReach(dstLi)) return AppendVectors(q, c, t.Fan, dstLi);
+                t = null;
+            }
             if (t == null || t.Parent[dstLi] == -1)
             {
                 c = EnsureBuilt(ck);

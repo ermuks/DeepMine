@@ -155,6 +155,95 @@ namespace DeepMine.Tests
             AssertValidPath(w, hier);
         }
 
+        private static PathQuery HallQuery(GameWorld w, int startX, int startY, int goalX, int goalY)
+        {
+            // Request exact nodes on the back wall. A stand-point query could snap to the floor.
+            PathQuery q = w.NewQuery(w.Player, 0);
+            q.Mode = GoalMode.Node;
+            q.StartNx = startX;
+            q.StartNy = startY;
+            q.GoalNx = goalX;
+            q.GoalNy = goalY;
+            q.MaxNodes = 2000000;
+            w.Paths.ClearCache();
+            w.Paths.RunImmediate(q);
+            Assert.AreEqual(QueryStatus.Succeeded, q.Status);
+            Assert.IsTrue(q.UsedHierarchy);
+            Assert.AreEqual(goalX, q.EndNx);
+            Assert.AreEqual(goalY, q.EndNy);
+            return q;
+        }
+
+        private static void CompareHallRoute(GameWorld grid, GameWorld vectors, int sx, int sy, int gx, int gy)
+        {
+            PathQuery expected = HallQuery(grid, sx, sy, gx, gy);
+            PathQuery actual = HallQuery(vectors, sx, sy, gx, gy);
+            Assert.AreEqual(expected.CostSeconds, actual.CostSeconds);
+            CollectionAssert.AreEqual(expected.Steps, actual.Steps, "same movement and tie breaking");
+            Assert.AreEqual(expected.Expanded, actual.Expanded, "same work charged to the scheduler");
+            Assert.AreEqual(grid.Hierarchy.AbstractExpansions, vectors.Hierarchy.AbstractExpansions);
+            Assert.AreEqual(grid.Hierarchy.LocalExpansions, vectors.Hierarchy.LocalExpansions);
+            Assert.AreEqual(grid.Nav.LandingRowsScanned, vectors.Nav.LandingRowsScanned);
+            Assert.AreEqual(grid.Nav.LandingCacheHits, vectors.Nav.LandingCacheHits);
+        }
+
+        [Test]
+        public void OpenHallVectorsPreserveRoutesAndWorkAfterTheFloorMoves()
+        {
+            TestWorlds.Bare = false;
+            GameWorld grid = TestWorlds.NewWithoutCaves(609);
+            GameWorld vectors = TestWorlds.NewWithoutCaves(609);
+            Assert.IsTrue(vectors.Hierarchy.VectorRoutesEnabled);
+            grid.Hierarchy.VectorRoutesEnabled = false;
+            foreach (GameWorld w in new[] { grid, vectors })
+            {
+                // Several identical 3.2 m clusters, with spare room around the route on all sides.
+                DebugWorldTools.Carve(w, -12.8, -20, 12.8, -3.2);
+            }
+
+            CompareHallRoute(grid, vectors, -96, -128, 96, -128);
+            CompareHallRoute(grid, vectors, 96, -128, -96, -96);
+            CompareHallRoute(grid, vectors, -96, -128, 0, -200);
+            Assert.AreEqual(0, grid.Hierarchy.VectorSearches);
+            Assert.Greater(vectors.Hierarchy.VectorSearches, 0);
+            Assert.Greater(vectors.Hierarchy.VectorNodesSkipped, 0);
+            Assert.Greater(vectors.Hierarchy.VectorSegments, 0);
+
+            // The landing changed several clusters below the cached horizontal crossing.
+            DebugWorldTools.Carve(grid, -2.56, -24, 2.56, -20);
+            DebugWorldTools.Carve(vectors, -2.56, -24, 2.56, -20);
+            CompareHallRoute(grid, vectors, -96, -128, 96, -128);
+            CompareHallRoute(grid, vectors, -96, -128, 0, -240);
+        }
+
+        [Test]
+        public void DeepShaftVectorsDetourWhenAFoundationCutsTheRoute()
+        {
+            TestWorlds.Bare = false;
+            GameWorld grid = TestWorlds.NewWithoutCaves(610);
+            GameWorld vectors = TestWorlds.NewWithoutCaves(610);
+            grid.Hierarchy.VectorRoutesEnabled = false;
+            foreach (GameWorld w in new[] { grid, vectors })
+            {
+                DebugWorldTools.Carve(w, -2.56, -204.8, 5.12, 0.0);
+            }
+            CompareHallRoute(grid, vectors, 16, -1984, 16, -64);
+            Assert.Greater(vectors.Hierarchy.VectorSegments, 0);
+
+            // A new obstacle in the middle of a previously clear vertical span
+            // must invalidate that room, even when the entrance hasn't moved.
+            foreach (GameWorld w in new[] { grid, vectors })
+            {
+                byte stone = w.Defs.Materials.IdOf("Stone");
+                for (int x = 100; x < 240; x++)
+                    Assert.IsTrue(w.Terrain.SetCell(x, -9500, stone));
+            }
+            CompareHallRoute(grid, vectors, 16, -1984, 16, -64);
+            PathQuery detour = HallQuery(vectors, 16, -1984, 16, -64);
+            AssertValidPath(vectors, detour);
+            Assert.IsTrue(detour.Steps.Exists(step => step.Nx < 10 || step.Nx >= 24));
+        }
+
         [Test]
         public void NewShortcutIsSeenAfterMining()
         {

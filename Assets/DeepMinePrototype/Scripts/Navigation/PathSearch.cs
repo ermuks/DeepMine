@@ -3,6 +3,22 @@ using System.Collections.Generic;
 
 namespace DeepMine
 {
+    // Packed coordinates have many repeated diagonals. The default Int64
+    // hash (x ^ y) chains those waypoints together in the A* lookup table.
+    internal sealed class WaypointComparer : IEqualityComparer<long>
+    {
+        public static readonly WaypointComparer Instance = new WaypointComparer();
+        public bool Equals(long a, long b) => a == b;
+        public int GetHashCode(long key)
+        {
+            unchecked
+            {
+                uint h = (uint)key * 0x9e3779b1u + (uint)(key >> 32) * 0x85ebca77u;
+                return (int)(h ^ (h >> 16));
+            }
+        }
+    }
+
     public enum StepKind : byte
     {
         Walk = 0,
@@ -156,7 +172,7 @@ namespace DeepMine
         internal sealed class SearchState
         {
             public readonly List<NodeRec> Nodes = new List<NodeRec>(4096);
-            public readonly Dictionary<long, int> Index = new Dictionary<long, int>(4096);
+            public readonly Dictionary<long, int> Index = new Dictionary<long, int>(4096, WaypointComparer.Instance);
             public readonly List<KeyValuePair<float, int>> Heap = new List<KeyValuePair<float, int>>(4096);
 
             public void Reset()

@@ -938,6 +938,48 @@ namespace DeepMine
             return (c.Fit[r] & c.Floor[r] & (1u << (nx & Mask))) != 0;
         }
 
+        // A swept body must fit everywhere in the room, with only the climbable
+        // back wall for support. Include the left probe column and the row below
+        // the room so no side drop can land inside it. The rightmost origin is
+        // x=30, so the corresponding right probe is still inside this chunk.
+        internal bool IsOpenWallRoom(int cx, int cy)
+        {
+            if (!OpenIsFrame || cy >= 0) return false;
+            int x = cx << Shift, y = cy << Shift;
+            NavChunk room = GetDerived(x, y);
+            for (int r = 0; r < S; r++)
+            {
+                if ((room.Fit[r] & room.Wall[r]) != uint.MaxValue) return false;
+            }
+            NavChunk left = GetDerived(x - 1, y);
+            uint side = 1u << Mask;
+            for (int r = 0; r < S; r++)
+            {
+                if ((left.Fit[r] & left.Wall[r] & side) == 0) return false;
+            }
+            NavChunk below = GetDerived(x, y - 1);
+            if ((below.Fit[Mask] & below.Wall[Mask]) != uint.MaxValue) return false;
+            NavChunk corner = GetDerived(x - 1, y - 1);
+            return (corner.Fit[Mask] & corner.Wall[Mask] & side) != 0;
+        }
+
+        // The scheduler charges terrain scans to later searches. When every
+        // column already covers the complete local drop, these probes would
+        // all return on their first row without changing a run.
+        internal bool TryCountCachedDrops(int x, int y, int count)
+        {
+            if (HasPending) return false;
+            for (int nx = x - 1; nx < x + S; nx++)
+            {
+                ref Column slot = ref columns[nx & (columns.Length - 1)];
+                if (!slot.Valid || slot.X != nx || slot.Run.Lo > y - 1 || slot.Run.Hi < y + S - 3)
+                    return false;
+            }
+            LandingRowsScanned += count;
+            LandingCacheHits += count;
+            return true;
+        }
+
         /// <summary>Where an agent starting to fall from (nx,ny) comes to rest (first supported row). False if it never lands.</summary>
         public bool FindLanding(int nx, int ny, int maxDrop, out int landY)
         {
