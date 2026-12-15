@@ -734,6 +734,7 @@ namespace DeepMine
             {
                 // Where someone stood and took ground: the crew's work front (workers out of work near them walk there).
                 Crew.NoteWorkFront(a.Motor.Nx, a.Motor.Ny);
+                if (a is WorkerAgent worker) Crew.Colony.NoteStrike(worker);
             }
             a.LifetimeCellsMined += r.Removed;
             if (!a.IsPlayer && r.LevelBlocked > 0)

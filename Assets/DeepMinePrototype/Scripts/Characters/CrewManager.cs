@@ -38,6 +38,7 @@ namespace DeepMine
         public long SaleLegCount;
         public double ClimbSeconds;
         private readonly GameWorld w;
+        internal readonly ColonyDigPlan Colony;
         public readonly List<WorkerAgent> Workers = new List<WorkerAgent>();
         private readonly Dictionary<int, WorkerAgent> byId = new Dictionary<int, WorkerAgent>();
         private readonly Dictionary<long, int> reservations = new Dictionary<long, int>();
@@ -63,6 +64,7 @@ namespace DeepMine
         public CrewManager(GameWorld world)
         {
             w = world;
+            Colony = new ColonyDigPlan(w);
         }
 
         public int Count
@@ -455,10 +457,14 @@ namespace DeepMine
             a.UnloadTimer = 0f;
             a.Failures = 0;
             a.Order = WorkOrderMode.Downward;
+            a.ManualOrder = false;
+            a.Directed = false;
             a.HasZone = false;
             a.OrderStopped = false;
             a.AnchorX = a.Motor.X;
             a.AnchorY = a.Motor.Y;
+            a.LastJoinNy = int.MaxValue;
+            Colony.Begin(a);
             a.HasWorkSpot = false;
             a.NoWorkStreak = 0;
             a.WideFan = false;
@@ -619,6 +625,7 @@ namespace DeepMine
                 SetState(a, WorkerState.Resting);
                 return;
             }
+            if (JoinColony(a)) return;
             long hx;
             long hy;
             double score;
@@ -849,7 +856,7 @@ namespace DeepMine
                 a.DecisionTimer = 0.5f;
                 return;
             }
-            if (w.StageRules && !a.HasZone && NoWorkKnown(a.Motor.Nx, a.Motor.Ny, a.WideFan, double.NegativeInfinity))
+            if (w.StageRules && !a.HasZone && NoWorkKnown(a.Motor.Nx, a.Motor.Ny, SearchKind(a), double.NegativeInfinity))
             {
                 // Another worker has just searched from this very place with the same fan and found nothing: the same
                 // search would find the same (a crew starts every dig on one node).
@@ -905,6 +912,8 @@ namespace DeepMine
             if (bq.JumpClass != q.JumpClass || bq.AllowJumps != q.AllowJumps || bq.JumpFallback)
             { return false; }
             if (b.Order != a.Order || b.HasZone || b.WideFan != a.WideFan || b.Evaluator == null || !b.Evaluator.Harvest)
+            { return false; }
+            if (ColonyDigPlan.Applies(a) != ColonyDigPlan.Applies(b) || Colony.UsesCorridors(a) != Colony.UsesCorridors(b))
             { return false; }
             // "Dig down" ranks places by how near they are to where the worker got its order: only workers that share
             // that column are served in this search's order.
@@ -1054,7 +1063,7 @@ namespace DeepMine
             bool scout = ReferenceEquals(q, scoutQuery);
             if (!q.IsDone)
             {
-                if (!scout && q.Status == QueryStatus.Queued && w.StageRules && !a.HasZone && NoWorkKnown(q.StartNx, q.StartNy, a.WideFan, q.RequestedAt))
+                if (!scout && q.Status == QueryStatus.Queued && w.StageRules && !a.HasZone && NoWorkKnown(q.StartNx, q.StartNy, SearchKind(a), q.RequestedAt))
                 {
                     // Still waiting its turn, and the same search (place, fan) has failed for someone else meanwhile.
                     SharedNoWork++;
@@ -1099,7 +1108,7 @@ namespace DeepMine
             {
                 if (!scout && w.StageRules && !a.HasZone && q.Status == QueryStatus.Failed)
                 {
-                    NoteNoWork(q.StartNx, q.StartNy, a.WideFan);
+                    NoteNoWork(q.StartNx, q.StartNy, SearchKind(a));
                 }
                 OnNoWork(a);
                 return;
@@ -1228,6 +1237,13 @@ namespace DeepMine
 
         /// <summary>False: a walk to a job that breaks asks for a route to the same place with the long limit, as before (A/B measurements only).</summary>
         public bool BoundedJobReroute = true;
+
+        private bool JoinColony(WorkerAgent a)
+        {
+            if (!Colony.TryJoin(a, a.Motor.Ny)) return false;
+            SendToWork(a, a.WorkNx, a.WorkNy);
+            return true;
+        }
 
         private void ContinueMining(WorkerAgent a)
         {
@@ -1505,16 +1521,23 @@ namespace DeepMine
         private const double NoWorkMemoSeconds = 2.5;
         private readonly int[] noWorkMemoNx = new int[NoWorkMemoSize];
         private readonly int[] noWorkMemoNy = new int[NoWorkMemoSize];
-        private readonly bool[] noWorkMemoWide = new bool[NoWorkMemoSize];
+        private readonly int[] noWorkMemoKind = new int[NoWorkMemoSize];
         private readonly double[] noWorkMemoAt = { double.NegativeInfinity, double.NegativeInfinity, double.NegativeInfinity, double.NegativeInfinity, double.NegativeInfinity, double.NegativeInfinity, double.NegativeInfinity, double.NegativeInfinity };
         private int noWorkMemoNext;
 
-        private void NoteNoWork(int nx, int ny, bool wide)
+        // A corridor search can fail even when a manual order would find work at this node.
+        private int SearchKind(WorkerAgent a)
+        {
+            return (JobEvaluator.DownFan(a) ? 1 : 0) | (Colony.UsesCorridors(a) ? 2 : 0) |
+                (ColonyDigPlan.Applies(a) ? 4 : 0);
+        }
+
+        private void NoteNoWork(int nx, int ny, int kind)
         {
             int at = -1;
             for (int i = 0; i < NoWorkMemoSize; i++)
             {
-                if (noWorkMemoNx[i] == nx && noWorkMemoNy[i] == ny && noWorkMemoWide[i] == wide)
+                if (noWorkMemoNx[i] == nx && noWorkMemoNy[i] == ny && noWorkMemoKind[i] == kind)
                 {
                     at = i;
                     break;
@@ -1527,17 +1550,17 @@ namespace DeepMine
             }
             noWorkMemoNx[at] = nx;
             noWorkMemoNy[at] = ny;
-            noWorkMemoWide[at] = wide;
+            noWorkMemoKind[at] = kind;
             noWorkMemoAt[at] = w.Clock.SimTime;
         }
 
         /// <summary>A search from this node with this fan failed within the last moment, and not before `since`.</summary>
-        private bool NoWorkKnown(int nx, int ny, bool wide, double since)
+        private bool NoWorkKnown(int nx, int ny, int kind, double since)
         {
             double now = w.Clock.SimTime;
             for (int i = 0; i < NoWorkMemoSize; i++)
             {
-                if (noWorkMemoNx[i] == nx && noWorkMemoNy[i] == ny && noWorkMemoWide[i] == wide && now - noWorkMemoAt[i] <= NoWorkMemoSeconds && noWorkMemoAt[i] >= since)
+                if (noWorkMemoNx[i] == nx && noWorkMemoNy[i] == ny && noWorkMemoKind[i] == kind && now - noWorkMemoAt[i] <= NoWorkMemoSeconds && noWorkMemoAt[i] >= since)
                 { return true; }
             }
             return false;
@@ -1753,7 +1776,9 @@ namespace DeepMine
                 StageCollapse(a);
                 return;
             }
-            if (a.HasWorkSpot && w.Nav.IsValidNode(a.WorkNx, a.WorkNy))
+            a.LastJoinNy = int.MaxValue;
+            if (Colony.TryJoin(a, a.HasWorkSpot ? a.WorkNy : a.Motor.Ny) ||
+                (a.HasWorkSpot && w.Nav.IsValidNode(a.WorkNx, a.WorkNy)))
             {
                 SetState(a, WorkerState.ReturningToWork);
                 a.StatRouteCat = 0;

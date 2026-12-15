@@ -55,6 +55,7 @@ namespace DeepMine
         public int StatRouteCat;
         public bool StatBreakSearch;
         public bool HasWorkSpot;
+        internal int LastJoinNy = int.MaxValue;
         public int WorkNx;
         public int WorkNy;
         public float DecisionTimer;
@@ -432,7 +433,8 @@ namespace DeepMine
             }
             if (!hit)
             { return; }
-            score -= travelSeconds * (agent.Order == WorkOrderMode.HighValue ? 0.15 : 1.0);
+            score -= ColonyDigPlan.Applies(agent) ? Math.Min(0.3, travelSeconds * 0.002)
+                : travelSeconds * (agent.Order == WorkOrderMode.HighValue ? 0.15 : 1.0);
             found++;
             if (!hasBest || score > bestScore)
             {
@@ -514,7 +516,16 @@ namespace DeepMine
         {
             double offset = SweepOffsetDegrees(a.JobCellX, a.JobCellY, a.LifetimeStrikes, a.Id);
             if (BestTargetFrom(w, a, a.Motor.X, a.Motor.Y, offset, out bx, out by, out bestScore))
-            { return true; }
+            {
+                if (ColonyDigPlan.Applies(a) &&
+                    BestTargetHere(w, a, out long x, out long y, out double score) && score > bestScore)
+                {
+                    bx = x;
+                    by = y;
+                    bestScore = score;
+                }
+                return true;
+            }
             return BestTargetHere(w, a, out bx, out by, out bestScore);
         }
 
@@ -662,7 +673,11 @@ namespace DeepMine
                 }
                 return;
             }
-            switch (a.Order)
+            if (ColonyDigPlan.Applies(a))
+            {
+                if (!w.Crew.Colony.Score(a, hx, hy, mat, out score)) return;
+            }
+            else switch (a.Order)
             {
                 case WorkOrderMode.Downward:
                     score = -hy * 0.03 - Math.Abs(hx * 0.01 - a.AnchorX) * 1.5;

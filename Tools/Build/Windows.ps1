@@ -63,6 +63,7 @@ try {
     if ($Verify) {
         $tests = 'AiJumpRouteTests;AudioBankTests;CeilingDropTests;ControlSchemeTests;DigCommandTests;FrameEverywhereTests;GoalFieldTests;HierarchyTests;JumpPhysicsTests;JumpRouteCostTests;MovementMotorTests;NavigationTests;PlayerCommandTests;PortraitTests;RecruitTierTests;RouteReuseTests;SkillWebTests;StageDigAimTests;StageMovementSpeedTests;StageRulesTests;UiBPanelTests;UiCDeviceSettingsTests;UiCSystemPanelTests;UiCTutorialTests'
         $tests += ';MiningPoseTests;RenderViewTests;PixelGridTests;FollowLockTests;OcclusionWiringTests;FollowCameraTests'
+        $tests += ';StageCrewDigTests;WorkerSearchTests;WorkerRecoveryTests'
         $testArgs = $editor + ' -runTests -testPlatform EditMode -testFilter "' + $tests + '" -testResults "' + $val + '/EditMode.xml"'
         Invoke-GameProcess $Unity $testArgs "$val/editor.log"
         $result = ([xml](Get-Content -Raw -LiteralPath "$val/EditMode.xml")).'test-run'
