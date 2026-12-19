@@ -24,6 +24,8 @@
 .env.*
 *.csproj
 !Tools/Economy/Playthrough/Playthrough.csproj
+/Tools/Economy/Playthrough/bin/
+/Tools/Economy/Playthrough/obj/
 *.sln
 *.slnx
 *.user

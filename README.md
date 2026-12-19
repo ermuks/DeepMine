@@ -1,4 +1,8 @@
-# DEEP MINE (가제) — Unity 2D 프로토타입
+# DEEP MINE
+
+**새 PC에서 작업을 이어갈 때는 [개발 인계 및 검증 목록](HANDOFF.md)을 먼저 확인하세요.** 현재 목표는 1,000m 유전에서 송유관을 설치하는 것입니다. 연속 채굴, 인부 파견과 현장 합류, 이전 지층의 지름길을 이용한 보급이 구현되어 있습니다.
+
+Unity Hub에서 저장소 루트를 **6000.5.5f1**로 열고 `Assets/DeepMinePrototype/Scenes/Main.unity`를 실행하세요. 개인 세이브와 빌드 출력은 Git으로 이동하지 않습니다.
 
 ## 통합 Windows 빌드
 
@@ -14,7 +18,11 @@
 - 검증 결과와 플레이 녹음은 `Validation/Integrated/<커밋 앞 12자리>/`에 남습니다. 이전 통합 빌드는 `Builds/Previous-*`에 보존합니다.
 - 기존의 세션별 빌드는 자동으로 갱신되지 않습니다. 아래 초기 프로토타입 설명과 현재 구현이 다르면 `Assets/DeepMinePrototype/Data`와 런타임 코드를 기준으로 확인합니다.
 
-1 cm 지형을 직접 한 칸씩 캐는 광부에서 시작해 인부·장비·승강기를 키워 지하 100,000 m를 목표로 하는 2D 채굴 인크리멘탈 타이쿤 프로토타입입니다.
+---
+
+## 초기 프로토타입 기록
+
+아래는 초기 사양의 기록입니다. 현재 진행 목표, 조작, 경제와 테스트 절차는 위 인계 문서와 현재 코드를 기준으로 확인하세요.
 
 - **Unity Editor 6000.5.5f1** (설치 확인됨, 프로젝트 업그레이드 없음) · URP 17.5 **2D Renderer** · Input System 1.19 (입력 경로 하나: Input System only) · uGUI 2.5
 - 외부 유료 에셋·네트워크 서비스·LLM 없음. 월드 아트는 `DeepMine_StarterPack`의 PNG를 바탕으로 하고, 도구·월드 장식·UI 아이콘·UI 부품은 `Tools/`의 생성 스크립트가 그린 PNG입니다(`Tools/CharacterArt`, `Tools/WorldPolish`, `Tools/UiIcons`)

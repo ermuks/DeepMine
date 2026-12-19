@@ -465,7 +465,15 @@ namespace DeepMine.Tests
                 // the wall and an actual loaded worker crosses it in both directions.
                 DebugWorldTools.Carve(w, 4, -2.5, 5.9, -1.7);
                 DebugWorldTools.Carve(w, 6.1, -2.5, 8, -1.7);
-                var worker = DebugWorldTools.SpawnWorker(w, 5, -2.5);
+                // Continuous games already start with one miner. Spawning a
+                // second one unlocks orders independently of the first haul.
+                Assert.AreEqual(1, w.Crew.Count);
+                Assert.Zero(w.CrewSales);
+                var worker = w.Crew.Workers[0];
+                worker.Backpack.Clear();
+                w.Nav.NodeOfFoot(5, -2.5, out int startX, out int startY);
+                worker.Motor.PlaceAt(w.Nav, startX, startY);
+                w.TickColony(1f / 60);
                 var cut = MiningShape.Make(MiningShapeType.Square, 80, 1, 600, -210, 1, 0);
                 w.Mining.Strike(cut, w.Player.Gate, w.Player.Backpack, new StrikeResult(w.Defs.Materials.Count), true, true);
                 yield return new WaitForSecondsRealtime(.4f);
