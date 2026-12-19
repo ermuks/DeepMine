@@ -11,7 +11,10 @@ namespace DeepMine
     /// </summary>
     public sealed partial class HudController
     {
-        private const float QueueChipWidth = 104f;
+        private const float QueueChipWidth = Theme.S12 + Theme.IconInline + Theme.S8 + 28f + Theme.S8 + ActionHeight + Theme.S8;
+        // Reserve this space even with an empty queue so the order keys never jump under the pointer.
+        private float QueueLeft => Theme.Edge + capsuleWidth + Theme.S8;
+        internal float CrewCommandLeft => QueueLeft + QueueChipWidth + Theme.S8;
         private RectTransform queueChip;
         private CanvasGroup queueGroup;
         private Text queueCount;
@@ -31,14 +34,16 @@ namespace DeepMine
             Image bg = UiKit.Chip("Bg", queueChip);
             UiKit.Stretch(bg.rectTransform, 0, 0, 0, 0);
             queueHover = bg.gameObject.AddComponent<UiHoverFlag>();
-            Image pick = UiKit.Icon(queueChip, UiKit.Ic("pickaxe", 20f), 20f, Theme.Bone);
+            const float iconY = (CapsuleHeight - Theme.IconInline) * .5f;
+            Image pick = UiKit.Icon(queueChip, UiKit.Ic("pickaxe", Theme.IconInline), Theme.IconInline, Theme.Bone);
             pick.raycastTarget = false;
-            UiKit.TopLeft(pick.rectTransform, Theme.S12, 10f, 20f, 20f);
-            queueCount = UiKit.Lift(UiKit.Bold(queueChip, "", Theme.F15, Theme.Bone, TextAnchor.MiddleLeft));
+            UiKit.TopLeft(pick.rectTransform, Theme.S12, iconY, Theme.IconInline, Theme.IconInline);
+            queueCount = UiKit.Lift(UiKit.Bold(queueChip, "", Theme.F18, Theme.Bone, TextAnchor.MiddleLeft));
             queueCount.raycastTarget = false;
-            UiKit.TopLeft(queueCount.rectTransform, Theme.S12 + 20f + Theme.S8, 10f, 28f, 20f);
-            queueCancel = UiKit.IconButton(queueChip, UiKit.Ic("close", 16f), 32f, 16f, ButtonKind.Ghost, CancelQueue);
-            UiKit.Place(queueCancel.Rt, new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), new Vector2(-4f, 0f), new Vector2(32f, 32f));
+            UiKit.TopLeft(queueCount.rectTransform, Theme.S12 + Theme.IconInline + Theme.S8, 0f, 28f, CapsuleHeight);
+            queueCancel = UiKit.IconButton(queueChip, UiKit.Ic("close"), ActionHeight, Theme.IconInline, ButtonKind.Secondary, CancelQueue);
+            MineArt.ShiftButton(queueCancel);
+            UiKit.Place(queueCancel.Rt, new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), new Vector2(-Theme.S8, 0f), new Vector2(ActionHeight, ActionHeight));
             queueCancel.Tip(loc.T("tip.cancel"), null);
             queueChip.gameObject.SetActive(false);
         }
@@ -65,7 +70,7 @@ namespace DeepMine
             if (on && capsuleWidth != queueAtWidth)
             {
                 queueAtWidth = capsuleWidth;
-                UiKit.Place(queueChip, Vector2.zero, Vector2.zero, Vector2.zero, new Vector2(Theme.Edge + capsuleWidth + Theme.S8, Theme.Edge + (CapsuleHeight - ChipHeight) * 0.5f), new Vector2(QueueChipWidth, ChipHeight));
+                UiKit.Place(queueChip, Vector2.zero, Vector2.zero, Vector2.zero, new Vector2(QueueLeft, Theme.Edge), new Vector2(QueueChipWidth, CapsuleHeight));
             }
             if (on != queueUp)
             {

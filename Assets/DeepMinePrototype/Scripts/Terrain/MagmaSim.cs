@@ -76,6 +76,54 @@ namespace DeepMine
             get { return active.Count; }
         }
 
+        // A live index of exposed melt. Navigation uses 16 cm buckets
+        // for clearance. Actual burns always use the original body probe.
+        private readonly Dictionary<long, int> flow = new Dictionary<long, int>();
+        private void CountFlow(int x, int y, int delta)
+        {
+            long key = KeyOf(x >> 4, y >> 4);
+            flow.TryGetValue(key, out int n);
+            if (n + delta <= 0) flow.Remove(key);
+            else flow[key] = n + delta;
+        }
+
+        internal bool HotPassage(double x, double y, double lower = 0, bool belowFeet = false)
+        {
+            if (active.Count == 0) return false;
+            int cx = (int)DMath.CellOfMeters(x), cy = (int)DMath.CellOfMeters(y);
+            int half = (int)Math.Ceiling(w.Defs.Balance.agentWidthMeters * 50) + 6;
+            int bottom = cy - 10 - (int)Math.Ceiling(lower * 100);
+            int top = belowFeet ? cy : cy + (int)Math.Ceiling(w.Defs.Balance.agentHeightMeters * 100) + 5;
+            if (bottom > boundsMaxY || top < boundsMinY || cx + half < boundsMinX || cx - half > boundsMaxX) return false;
+            for (int j = Math.Max(bottom, boundsMinY) >> 4; j <= Math.Min(top, boundsMaxY) >> 4; ++j)
+                for (int i = (cx - half) >> 4; i <= (cx + half) >> 4; ++i)
+                    if (flow.ContainsKey(KeyOf(i, j))) return true;
+            return false;
+        }
+
+        internal bool BlocksTravel(double x0, double y0, double x1, double y1, StepKind kind)
+        {
+            if (active.Count == 0) return false;
+            // A worker already on the margin can still climb out. Check
+            // an entire planned drop, including the approach to the lip.
+            if (kind == StepKind.Fall && y1 < y0)
+                return HotPassage(x1, y0, y0 - y1);
+            return HotPassage(x1, y1) && (!HotPassage(x0, y0) || Reaches(x1, y1));
+        }
+
+        // Only already exposed parcels count. This is queried on a move
+        // order, never during path expansion or per simulation step.
+        internal bool NearFlow(double x, double y, double radius)
+        {
+            foreach (var p in active)
+            {
+                double dx = (p.X + .5) * WorldConstants.CellSize - x;
+                double dy = (p.Y + .5) * WorldConstants.CellSize - y;
+                if (dx * dx + dy * dy <= radius * radius) return true;
+            }
+            return false;
+        }
+
         private static long KeyOf(int x, int y)
         {
             return DMath.PackXY(x, y);
@@ -103,6 +151,7 @@ namespace DeepMine
             p.Life = DMath.Lerp(lifeMin, lifeMax, DMath.HashTo01(DMath.Hash3(x, y, stepCount, FlowSeed)));
             indexOf[key] = active.Count;
             active.Add(p);
+            CountFlow(x, y, 1);
             Grow(x, y);
         }
 
@@ -125,6 +174,7 @@ namespace DeepMine
         private void RemoveAt(int i)
         {
             Parcel p = active[i];
+            CountFlow(p.X, p.Y, -1);
             indexOf.Remove(KeyOf(p.X, p.Y));
             int last = active.Count - 1;
             if (i != last)
@@ -140,6 +190,7 @@ namespace DeepMine
         public void Rebuild(double now)
         {
             active.Clear();
+            flow.Clear();
             indexOf.Clear();
             cursor = 0;
             nextStep = now + StepSeconds;
@@ -337,6 +388,11 @@ namespace DeepMine
                 terrain.TotalCellsRemoved--;
                 terrain.SetCell(nx, ny, magma);
                 indexOf.Remove(KeyOf(x, y));
+                if ((x >> 4) != (nx >> 4) || (y >> 4) != (ny >> 4))
+                {
+                    CountFlow(x, y, -1);
+                    CountFlow(nx, ny, 1);
+                }
                 p.X = nx;
                 p.Y = ny;
                 active[i] = p;
@@ -371,6 +427,27 @@ namespace DeepMine
             {
                 Activate(x, y, now);
             }
+        }
+
+        // Predict with the exact same contact test as Burn. Clip to the live
+        // bounds before sampling this short walk or climb in half-cell steps.
+        internal bool SweptContact(double x, double y, double ex, double ey, out double cx, out double cy)
+        {
+            cx=x;
+            cy=y;
+            double half=w.Defs.Balance.agentWidthMeters*.5+.04;
+            if (active.Count==0 || Math.Max(x,ex)+half < boundsMinX*.01 ||
+                Math.Min(x,ex)-half > boundsMaxX*.01 ||
+                Math.Max(y,ey)+w.Defs.Balance.agentHeightMeters+.04 < boundsMinY*.01 ||
+                Math.Min(y,ey)-.06 > boundsMaxY*.01) return false;
+            int n=Math.Max(1,(int)Math.Ceiling(Math.Max(Math.Abs(ex-x),Math.Abs(ey-y))*200));
+            for (int i=1;i<=n;i++)
+            {
+                cx=x+(ex-x)*i/n;
+                cy=y+(ey-y)*i/n;
+                if (Reaches(cx,cy)) return true;
+            }
+            return false;
         }
 
         // ------------------------------------------------------------------ harm

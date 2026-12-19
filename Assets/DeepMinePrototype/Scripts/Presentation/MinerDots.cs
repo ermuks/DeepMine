@@ -2,6 +2,15 @@ using UnityEngine;
 
 namespace DeepMine
 {
+    // The same cold steel, jade, amethyst and gold inlays on the miner's
+    // cap, the pack clasp and the small seals on supplies.
+    internal static class RankMetal
+    {
+        internal static readonly int[] Shade={0,0,0x304565,0x154c52,0x572947,0x7f3428};
+        internal static readonly int[] Body={0,0,0x87adca,0x43b9a1,0xb27cd1,0xffb02d};
+        internal static readonly int[] Light={0,0,0xe1f8ff,0xc3ffe0,0xffd8f0,0xfff5bf};
+    }
+
     // Pixel art shared by the static UI portrait and the world rig’s local sprites.
     internal struct MinerDots
     {
@@ -37,14 +46,21 @@ namespace DeepMine
                 Set('q', 0x573345); Set('n', 0x5e6f92);
                 Set('r', id == 0 ? 0xf35838 : 0xe98537);
                 for (int j = 0; j < 3; ++j) Set((char)('1' + j), Cloth[id, j]);
+                for (int stars=2; stars<=5; ++stars)
+                {
+                    Set((char)('A'+stars),RankMetal.Shade[stars]);
+                    Set((char)('G'+stars),RankMetal.Body[stars]);
+                    Set((char)('M'+stars),RankMetal.Light[stars]);
+                }
             }
             return result;
         }
 
         private readonly Color32[] img, paint;
         private readonly int width, height, ox, oy;
+        private readonly int stars;
 
-        internal MinerDots(Color32[] buffer, int w, int originX, int originY, int variant)
+        internal MinerDots(Color32[] buffer, int w, int originX, int originY, int variant,int stars=1)
         {
             img = buffer;
             width = w;
@@ -52,6 +68,7 @@ namespace DeepMine
             ox = originX;
             oy = originY;
             paint = Palette[variant];
+            this.stars = Mathf.Clamp(stars,1,5);
         }
 
         private void Edge(int i)
@@ -67,7 +84,13 @@ namespace DeepMine
             y += oy;
             if (x <= 0 || x >= width - 1 || y <= 0 || y >= height - 1) return;
             int i = y * width + x;
-            img[i] = paint[colour];
+            img[i] = paint[colour switch
+            {
+                '-' => 'A'+stars,
+                '+' => 'G'+stars,
+                '*' => 'M'+stars,
+                _ => colour
+            }];
             if (width == Width)
             {
                 Edge(i - 1); Edge(i + 1); Edge(i - width); Edge(i + width);
@@ -104,6 +127,7 @@ namespace DeepMine
             Row(x - 8, y + 6, "puaauuuuuuuuaaub");
             Row(x - 9, y + 5, "oyhhwwhhhyyyyyyogo");
             Row(x - 8, y + 4, "uppbooooooooppbu");
+            if (stars>1) CapTrim(x,y,back);
             if (back) Row(x - 2, y + 6, "bhdc");
             else
             {
@@ -115,7 +139,50 @@ namespace DeepMine
             }
         }
 
-        private void Face(int x, int y, bool back, bool blink)
+        // Officer's marks stay inside the shell. The lamp (and survey lens)
+        // still occupies the right half, and the brim never covers the eyes.
+        private void CapTrim(int x,int y,bool back)
+        {
+            Row(x-8,y+6,"---++------++---");
+            int left=x-(back?4:7);
+            switch(stars)
+            {
+                case 2: // Polished steel band
+                    Row(left,y+11,"...-*+-");
+                    Row(left,y+10,"..-*+-");
+                    Row(left,y+9, ".-*+-");
+                    Row(left,y+8, "-*+-");
+                    Row(left,y+7, "-++-");
+                    break;
+                case 3: // Paired jade ribs
+                    Row(left,y+11,"...-*-*-");
+                    Row(left,y+10,"..-*-*-");
+                    Row(left,y+9, ".-*-*-");
+                    Row(left,y+8, "-+-+-");
+                    Row(left,y+7, "-+-+-");
+                    break;
+                case 4: // Cut stone set in a dark bezel
+                    Row(left,y+11,"...---");
+                    Row(left,y+10,"..-+*+-");
+                    Row(left,y+9, ".-**+++-");
+                    Row(left,y+8, ".-+*+++-");
+                    Row(left,y+7, "..-+++-");
+                    Row(left,y+6, "...-+-");
+                    Row(left,y+5, "++*--*++");
+                    break;
+                case 5: // Gilded three-prong crest on an enamel plate
+                    Row(left,y+11,"...-*-");
+                    Row(left,y+10,".-*-*-*-");
+                    Row(left,y+9, ".-+++++-");
+                    Row(left,y+8, ".--***--");
+                    Row(left,y+7, "..-----");
+                    Row(x-8,y+5,"**++++****++++**");
+                    Row(x-7,y+4,"---++----++---");
+                    break;
+            }
+        }
+
+        private void Face(int x, int y, bool back, bool blink, bool blank = false)
         {
             if (back)
             {
@@ -125,9 +192,9 @@ namespace DeepMine
             }
             else
             {
-                Row(x - 7, y + 3, blink ? "smllmmmmmmmmms" : "smllmwwmmmwwms");
-                Row(x - 7, y + 2, "smlmmwwmmmwwms");
-                Row(x - 6, y + 1, blink ? "smlmmmmmmmms" : "smlmwwmmmwws");
+                Row(x - 7, y + 3, blank || blink ? "smllmmmmmmmmms" : "smllmwwmmmwwms");
+                Row(x - 7, y + 2, blank ? "smlmmmmmmmmmms" : "smlmmwwmmmwwms");
+                Row(x - 6, y + 1, blank || blink ? "smlmmmmmmmms" : "smlmwwmmmwws");
             }
             Row(x - 5, y, "ssmmmmmmms");
         }
@@ -163,6 +230,12 @@ namespace DeepMine
                 Row(cx - 8, cy - 2, "cbhba");
                 Row(cx - 8, cy - 3, "cbubuub");
                 Row(cx - 8, cy - 4, ".uuaa");
+                if(stars>1)
+                {
+                    Row(cx-8,cy-1,"-++-");
+                    Row(cx-8,cy-2,"-*-");
+                    if(stars>=4) Row(cx-8,cy-3,"-++-");
+                }
             }
             else
             {
@@ -171,6 +244,13 @@ namespace DeepMine
                 Row(cx - 3, cy - 2, "bahyab");
                 Row(cx - 3, cy - 3, "ccuucb");
                 Row(cx - 3, cy - 4, "ubbbbu");
+                if(stars>1)
+                {
+                    Row(cx-3,cy-1,"-+**+-");
+                    Row(cx-3,cy-2,"--++--");
+                    if(stars>=3) Row(cx-2,cy-3,"-++-");
+                    if(stars==5) Row(cx-3,cy-4,"-****-");
+                }
             }
         }
 
@@ -185,12 +265,12 @@ namespace DeepMine
 
         // Each drawing is made once, in the joint's own axes. The return value is the
         // position of the joint pivot relative to the drawing origin, in texels.
-        internal Vector2 DrawPart(RigJoint joint, bool back, bool blink)
+        internal Vector2 DrawPart(RigJoint joint, bool back, bool blink, bool blankFace = false)
         {
             switch (joint)
             {
                 case RigJoint.Head:
-                    Face(0, 0, back, blink);
+                    Face(0, 0, back, blink, blankFace);
                     return new Vector2(0, -1.6f);
                 case RigJoint.Helmet:
                     Cap(0, -6, back);

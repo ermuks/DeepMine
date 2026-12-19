@@ -19,9 +19,9 @@ namespace DeepMine
         private const int RailCrew = 3;
         private const int RailMap = 4;
         private const int RailMore = 5;
-        private const float RailButton = 48f;
+        private const float RailButton = ActionHeight;
         private const float RailPad = 4f;
-        private const float RailGap = 4f;
+        private const float RailGap = Theme.S8;
         private const float RailMenuGap = 12f;
         private const float PopoverWidth = 300f;
         private const float PopoverPad = 16f;
@@ -122,8 +122,8 @@ namespace DeepMine
             Menu.Add(UiKit.Ic("goal"), loc.T("menu.goal"), () => Panels.Show(PanelId.Goal), true, Panels.Open == PanelId.Goal, false, null);
             // Settings, saving and leaving are the system panel's (Esc, storyboard S7; critique L6): what stays here is
             // what is opened in the middle of play. "Settings" remains as the way in for the mouse.
-            Menu.Add(UiKit.Ic("eye_off"), loc.T("menu.hide_hud"), () => SetChromeVisible(false), true, false, false, GameKeys.LabelOf(GameAction.HideHud));
-            Menu.Add(UiKit.Ic("settings"), loc.T("hud.settings"), () => Front.OpenSystem(SystemPage.Settings), true, false, false, GameKeys.LabelOf(GameAction.Settings));
+            Menu.Add(UiKit.Ic("eye_off"), loc.T("menu.hide_hud"), () => SetChromeVisible(false), true, null, false, GameKeys.LabelOf(GameAction.HideHud));
+            Menu.Add(UiKit.Ic("settings"), loc.T("hud.settings"), () => Front.OpenSystem(SystemPage.Settings), true, null, false, GameKeys.LabelOf(GameAction.Settings));
             // Under the dock, not under the button: the menu keeps the same 8 px from the rail as from everything else.
             Menu.Show(railDock, 280f, false, railButtons[RailMore]);
         }
@@ -161,11 +161,10 @@ namespace DeepMine
             float lineHeight = Mathf.Ceil(line.preferredHeight);
             line.rectTransform.sizeDelta = new Vector2(PopoverWidth - 2f * PopoverPad, lineHeight);
             y += lineHeight + Theme.S16;
-            recruitPopBuy = UiKit.Button(p, null, "", Theme.F15, ButtonKind.Buy, BuyRecruitUnlock);
-            UiKit.TopLeft(recruitPopBuy.Rt, PopoverPad, y, PopoverWidth - 2f * PopoverPad, Theme.ControlH);
-            recruitPopBuy.SetOffFg(Theme.Mid);
+            recruitPopBuy = UiKit.Button(p, null, "", Theme.F18, ButtonKind.Buy, BuyRecruitUnlock);
+            UiKit.TopLeft(recruitPopBuy.Rt, PopoverPad, y, PopoverWidth - 2f * PopoverPad, ActionHeight);
             recruitPopProgress = ProgressLine(recruitPopBuy.Rt);
-            p.sizeDelta = new Vector2(PopoverWidth, y + Theme.ControlH + PopoverPad);
+            p.sizeDelta = new Vector2(PopoverWidth, y + ActionHeight + PopoverPad);
             crewPop = new UiPopover(popLayer, true);
             p = crewPop.Panel;
             // "인부" with no price: a price beside it read as the price of one worker (H3); the button is the unlock.
@@ -176,11 +175,10 @@ namespace DeepMine
             y += 20f + Theme.S16;
             // While hiring itself is still locked this button is the unlock (as on the recruit button's panel): it
             // must not lead to a second panel that only says "not yet".
-            crewPopGo = UiKit.Button(p, UiKit.Ic("recruit"), "", Theme.F15, ButtonKind.Secondary, CrewPopoverAction);
-            UiKit.TopLeft(crewPopGo.Rt, PopoverPad, y, PopoverWidth - 2f * PopoverPad, Theme.ControlH);
-            crewPopGo.SetOffFg(Theme.Mid);
+            crewPopGo = UiKit.Button(p, UiKit.Ic("recruit"), "", Theme.F18, ButtonKind.Secondary, CrewPopoverAction);
+            UiKit.TopLeft(crewPopGo.Rt, PopoverPad, y, PopoverWidth - 2f * PopoverPad, ActionHeight);
             crewPopProgress = ProgressLine(crewPopGo.Rt);
-            p.sizeDelta = new Vector2(PopoverWidth, y + Theme.ControlH + PopoverPad);
+            p.sizeDelta = new Vector2(PopoverWidth, y + ActionHeight + PopoverPad);
         }
 
         /// <summary>

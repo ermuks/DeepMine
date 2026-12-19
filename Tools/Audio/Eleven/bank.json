@@ -1,0 +1,788 @@
+{
+  "flow": "9DDMuPFrFrDARgLiozKL",
+  "models": {
+    "music": "eleven_music_v2_5",
+    "effects": "eleven_text_to_sound_v3"
+  },
+  "clips": {
+    "earth_1": {
+      "key": "Mk7iS0N5jnGOenNZePQ6",
+      "length": 0.14,
+      "layers": [
+        {"key":"q7HDwGTYSNSkYqXexHvp","source":"earth","db":-3,"length":0.195,"delay":0.008,"speed":1.06}
+      ]
+    },
+    "sand_1": {
+      "key": "JMsSnQe84UHei2CUWzF4",
+      "length": 0.198,
+      "speed": 1.09,
+      "layers": [
+        {"key":"mIO4j6w4kVOHjwtRCJuc","source":"sand","db":-10,"length":0.153,"delay":0.008,"speed":0.94},
+        {"key":"d7iT7Yrvwqtlk1xrz4BN","source":"step","db":-4,"length":0.134,"delay":0,"speed":1}
+      ]
+    },
+    "softrock_1": {
+      "key": "So5EiD6jEW8v2X4qdodg",
+      "length": 0.174,
+      "speed": 0.94,
+      "layers": [
+        {"key":"RDsy10rt1t9sPio10uS1","source":"softrock","db":-4,"length":0.215,"delay":0.006,"speed":1.15},
+        {"key":"GSaQlGU8cvSfYEhDWBPa","source":"stone","db":-7,"length":0.127,"delay":0,"speed":0.92}
+      ]
+    },
+    "stone_1": {
+      "key": "Ptf0yYN3oOaJnFpGLxM5",
+      "length": 0.21,
+      "layers": [
+        {"key":"hi4WKLCihhXTxa6hlcXi","source":"stone","db":-3,"length":0.16,"delay":0,"speed":0.94},
+        {"key":"oznWwKeXA7gzPvj62t0c","source":"seam","db":-9,"length":0.148,"delay":0.004,"speed":1.17}
+      ]
+    },
+    "ore_1": {
+      "key": "nmkOkakaJGVwS6zkIsNm",
+      "length": 0.191,
+      "speed": 0.98,
+      "layers": [
+        {"key":"KJtr01WMj6JrxrSpkAqN","source":"stone","db":1,"length":0.115,"delay":0,"speed":0.94},
+        {"key":"izrb37mqoSX8FSVdkIk5","source":"vein","db":-12,"length":0.13,"delay":0.019,"speed":1}
+      ]
+    },
+    "earth_2": {
+      "key": "NY1yhnvntDzWFZxUk7fP",
+      "length": 0.14,
+      "speed": 0.96,
+      "layers": [
+        {"key":"vNi36R46lA8gKm5H5FO3","source":"earth","db":-3,"length":0.195,"delay":0.008,"speed":1.0176}
+      ]
+    },
+    "sand_2": {
+      "key": "8r5HYQry56o3F91hnUZT",
+      "length": 0.198,
+      "speed": 1.0464,
+      "layers": [
+        {"key":"MRnvML4sZokRtAnJ2kDw","source":"sand","db":-10,"length":0.153,"delay":0.008,"speed":0.9023999999999999},
+        {"key":"VPDuzk4VGBM6Lx9ms1AQ","source":"step","db":-4,"length":0.134,"delay":0,"speed":0.96}
+      ]
+    },
+    "softrock_2": {
+      "key": "NtJCFnyR0jszcvUrjwod",
+      "length": 0.174,
+      "speed": 0.9023999999999999,
+      "layers": [
+        {"key":"K1kLoIMOlRj6t3ASrZ2n","source":"softrock","db":-4,"length":0.215,"delay":0.006,"speed":1.1039999999999999},
+        {"key":"mgHgLvE6chon4xLbERI5","source":"stone","db":-7,"length":0.127,"delay":0,"speed":0.8832}
+      ]
+    },
+    "stone_2": {
+      "key": "Pkdj4wBaSnKKkyd9QLRb",
+      "length": 0.21,
+      "speed": 0.96,
+      "layers": [
+        {"key":"mgHgLvE6chon4xLbERI5","source":"stone","db":-3,"length":0.16,"delay":0.003,"speed":0.9023999999999999},
+        {"key":"AvRDJkfSo8hdtG75txTo","source":"seam","db":-9,"length":0.148,"delay":0.004,"speed":1.17}
+      ]
+    },
+    "ore_2": {
+      "key": "sxssbaZQO5tWS95ploEN",
+      "length": 0.191,
+      "speed": 0.97,
+      "layers": [
+        {"key":"cGNRCDDNUIj2gPPZnPE3","source":"stone","db":1,"length":0.115,"delay":0,"speed":0.9023999999999999},
+        {"key":"bghcu2Nva9r2sXZSqn1V","source":"vein","db":-12,"length":0.13,"delay":0.019,"speed":0.96}
+      ]
+    },
+    "earth_3": {
+      "key": "DHh0ytIItOD1130ccFzp",
+      "length": 0.14,
+      "speed": 1.04,
+      "layers": [
+        {"key":"nHDPEdqhQqndll01CQzF","source":"earth","db":-3,"length":0.195,"delay":0.008,"speed":1.1024}
+      ]
+    },
+    "sand_3": {
+      "key": "YRElDDa2msHWjwYqyR3n",
+      "length": 0.198,
+      "speed": 1.1336000000000002,
+      "layers": [
+        {"key":"1OdvnZOjgtLDgNaR5Y58","source":"sand","db":-10,"length":0.153,"delay":0.008,"speed":0.9776},
+        {"key":"WIUdzggzzSxxAc7xQlPb","source":"step","db":-4,"length":0.134,"delay":0,"speed":1.04}
+      ]
+    },
+    "softrock_3": {
+      "key": "R6NhBGpcflrZIrHhlAvg",
+      "length": 0.174,
+      "speed": 0.9776,
+      "layers": [
+        {"key":"joKdjjInQEIIzkaw5b30","source":"softrock","db":-4,"length":0.215,"delay":0.006,"speed":1.196},
+        {"key":"GSaQlGU8cvSfYEhDWBPa","source":"stone","db":-7,"length":0.127,"delay":0,"speed":0.9568000000000001}
+      ]
+    },
+    "stone_3": {
+      "key": "KJtr01WMj6JrxrSpkAqN",
+      "length": 0.21,
+      "speed": 1.04,
+      "layers": [
+        {"key":"GSaQlGU8cvSfYEhDWBPa","source":"stone","db":-3,"length":0.16,"delay":0.006,"speed":0.9776},
+        {"key":"oznWwKeXA7gzPvj62t0c","source":"seam","db":-9,"length":0.148,"delay":0.004,"speed":1.17}
+      ]
+    },
+    "ore_3": {
+      "key": "WUrMfb7uo3ghuB4MJCeQ",
+      "length": 0.191,
+      "speed": 0.92,
+      "layers": [
+        {"key":"Pkdj4wBaSnKKkyd9QLRb","source":"stone","db":1,"length":0.115,"delay":0,"speed":0.9776},
+        {"key":"0T4kjZpGAo2W3YgdlMF2","source":"vein","db":-12,"length":0.13,"delay":0.019,"speed":1.04}
+      ]
+    },
+    "earth_4": {
+      "key": "5ugxgauhYMps6ARluBBQ",
+      "length": 0.14,
+      "speed": 0.93,
+      "layers": [
+        {"key":"q7HDwGTYSNSkYqXexHvp","source":"earth","db":-3,"length":0.195,"delay":0.008,"speed":0.9858000000000001}
+      ]
+    },
+    "sand_4": {
+      "key": "5h8fKVDM8ABY4Ev5uA5q",
+      "length": 0.198,
+      "speed": 1.0137,
+      "layers": [
+        {"key":"mIO4j6w4kVOHjwtRCJuc","source":"sand","db":-10,"length":0.153,"delay":0.008,"speed":0.8742},
+        {"key":"utvzlaYnoNTCRfzoEYig","source":"step","db":-4,"length":0.134,"delay":0,"speed":0.93}
+      ]
+    },
+    "softrock_4": {
+      "key": "VtmcSsueiT0M4V6FW037",
+      "length": 0.174,
+      "speed": 0.8742,
+      "layers": [
+        {"key":"2C4fU2x7s2VhNi0SNNWO","source":"softrock","db":-4,"length":0.215,"delay":0.006,"speed":1.0695},
+        {"key":"mgHgLvE6chon4xLbERI5","source":"stone","db":-7,"length":0.127,"delay":0,"speed":0.8556}
+      ]
+    },
+    "stone_4": {
+      "key": "cGNRCDDNUIj2gPPZnPE3",
+      "length": 0.21,
+      "speed": 0.93,
+      "layers": [
+        {"key":"mgHgLvE6chon4xLbERI5","source":"stone","db":-3,"length":0.16,"delay":0,"speed":0.8742},
+        {"key":"AvRDJkfSo8hdtG75txTo","source":"seam","db":-9,"length":0.148,"delay":0.004,"speed":1.17}
+      ]
+    },
+    "ore_4": {
+      "key": "QpW2ccd1ZfIhlesKKIGt",
+      "length": 0.191,
+      "speed": 0.87,
+      "layers": [
+        {"key":"Ptf0yYN3oOaJnFpGLxM5","source":"stone","db":1,"length":0.115,"delay":0,"speed":0.8742},
+        {"key":"izrb37mqoSX8FSVdkIk5","source":"vein","db":-12,"length":0.13,"delay":0.019,"speed":0.93}
+      ]
+    },
+    "earth_5": {
+      "key": "Mk7iS0N5jnGOenNZePQ6",
+      "length": 0.14,
+      "speed": 1.07,
+      "layers": [
+        {"key":"vNi36R46lA8gKm5H5FO3","source":"earth","db":-3,"length":0.195,"delay":0.008,"speed":1.1342}
+      ]
+    },
+    "sand_5": {
+      "key": "JMsSnQe84UHei2CUWzF4",
+      "length": 0.198,
+      "speed": 1.1663000000000001,
+      "layers": [
+        {"key":"1OdvnZOjgtLDgNaR5Y58","source":"sand","db":-10,"length":0.153,"delay":0.008,"speed":1.0058},
+        {"key":"d7iT7Yrvwqtlk1xrz4BN","source":"step","db":-4,"length":0.134,"delay":0,"speed":1.07}
+      ]
+    },
+    "softrock_5": {
+      "key": "So5EiD6jEW8v2X4qdodg",
+      "length": 0.174,
+      "speed": 1.0058,
+      "layers": [
+        {"key":"joKdjjInQEIIzkaw5b30","source":"softrock","db":-4,"length":0.215,"delay":0.006,"speed":1.2305},
+        {"key":"GSaQlGU8cvSfYEhDWBPa","source":"stone","db":-7,"length":0.127,"delay":0,"speed":0.9844}
+      ]
+    },
+    "stone_5": {
+      "key": "KJtr01WMj6JrxrSpkAqN",
+      "length": 0.21,
+      "speed": 1.07,
+      "layers": [
+        {"key":"hi4WKLCihhXTxa6hlcXi","source":"stone","db":-3,"length":0.16,"delay":0.003,"speed":1.0058},
+        {"key":"oznWwKeXA7gzPvj62t0c","source":"seam","db":-9,"length":0.148,"delay":0.004,"speed":1.17}
+      ]
+    },
+    "ore_5": {
+      "key": "sxssbaZQO5tWS95ploEN",
+      "length": 0.191,
+      "speed": 0.87,
+      "layers": [
+        {"key":"KJtr01WMj6JrxrSpkAqN","source":"stone","db":1,"length":0.115,"delay":0,"speed":1.0058},
+        {"key":"0T4kjZpGAo2W3YgdlMF2","source":"vein","db":-12,"length":0.13,"delay":0.019,"speed":1.07}
+      ]
+    },
+    "earth_6": {
+      "key": "NY1yhnvntDzWFZxUk7fP",
+      "length": 0.14,
+      "speed": 0.99,
+      "layers": [
+        {"key":"nHDPEdqhQqndll01CQzF","source":"earth","db":-3,"length":0.195,"delay":0.008,"speed":1.0494}
+      ]
+    },
+    "sand_6": {
+      "key": "8r5HYQry56o3F91hnUZT",
+      "length": 0.198,
+      "speed": 1.0791000000000002,
+      "layers": [
+        {"key":"MRnvML4sZokRtAnJ2kDw","source":"sand","db":-10,"length":0.153,"delay":0.008,"speed":0.9306},
+        {"key":"WIUdzggzzSxxAc7xQlPb","source":"step","db":-4,"length":0.134,"delay":0,"speed":0.99}
+      ]
+    },
+    "softrock_6": {
+      "key": "NtJCFnyR0jszcvUrjwod",
+      "length": 0.174,
+      "speed": 0.9306,
+      "layers": [
+        {"key":"K1kLoIMOlRj6t3ASrZ2n","source":"softrock","db":-4,"length":0.215,"delay":0.006,"speed":1.1384999999999998},
+        {"key":"mgHgLvE6chon4xLbERI5","source":"stone","db":-7,"length":0.127,"delay":0,"speed":0.9108}
+      ]
+    },
+    "stone_6": {
+      "key": "Ptf0yYN3oOaJnFpGLxM5",
+      "length": 0.21,
+      "speed": 0.99,
+      "layers": [
+        {"key":"mgHgLvE6chon4xLbERI5","source":"stone","db":-3,"length":0.16,"delay":0.006,"speed":0.9306},
+        {"key":"AvRDJkfSo8hdtG75txTo","source":"seam","db":-9,"length":0.148,"delay":0.004,"speed":1.17}
+      ]
+    },
+    "ore_6": {
+      "key": "nmkOkakaJGVwS6zkIsNm",
+      "length": 0.191,
+      "speed": 1.04,
+      "layers": [
+        {"key":"Pkdj4wBaSnKKkyd9QLRb","source":"stone","db":1,"length":0.115,"delay":0,"speed":0.9306},
+        {"key":"bghcu2Nva9r2sXZSqn1V","source":"vein","db":-12,"length":0.13,"delay":0.019,"speed":0.99}
+      ]
+    },
+    "step_1": {
+      "key": "utvzlaYnoNTCRfzoEYig",
+      "length": 0.185,
+      "speed": 1.02
+    },
+    "step_2": {
+      "key": "VPDuzk4VGBM6Lx9ms1AQ",
+      "length": 0.185,
+      "speed": 1.02
+    },
+    "step_3": {
+      "key": "d7iT7Yrvwqtlk1xrz4BN",
+      "length": 0.185,
+      "speed": 1.02
+    },
+    "step_4": {
+      "key": "WIUdzggzzSxxAc7xQlPb",
+      "length": 0.185,
+      "speed": 1.02
+    },
+    "step_5": {
+      "key": "JGaBkyb6zaqza6G2W3mA",
+      "length": 0.185,
+      "speed": 1.02
+    },
+    "rung_1": {
+      "key": "SCBJIyyDzl87DPEEMzlL",
+      "length": 0.156,
+      "speed": 1.08,
+      "layers": [
+        {"key":"VPDuzk4VGBM6Lx9ms1AQ","source":"step","db":-6,"length":0.11}
+      ]
+    },
+    "rung_2": {
+      "key": "FnXmPyakCiyQqIjDieX5",
+      "length": 0.156,
+      "speed": 1.08,
+      "layers": [
+        {"key":"d7iT7Yrvwqtlk1xrz4BN","source":"step","db":-6,"length":0.11}
+      ]
+    },
+    "rung_3": {
+      "key": "DQxSHN0JvNQaAKKlyXEz",
+      "length": 0.156,
+      "speed": 1.08,
+      "layers": [
+        {"key":"WIUdzggzzSxxAc7xQlPb","source":"step","db":-6,"length":0.11}
+      ]
+    },
+    "land_1": {
+      "key": "2agcuGFJ32F46L0oXkO1",
+      "length": 0.223,
+      "layers": [
+        {"key":"VPDuzk4VGBM6Lx9ms1AQ","source":"step","db":-7,"length":0.123}
+      ]
+    },
+    "land_2": {
+      "key": "NKTSYJhqlhw6L6VxEfcl",
+      "length": 0.223,
+      "layers": [
+        {"key":"d7iT7Yrvwqtlk1xrz4BN","source":"step","db":-7,"length":0.123}
+      ]
+    },
+    "swing_1": {
+      "key": "cuEHn2XTB7hiKZiMMm7Y",
+      "length": 0.14,
+      "speed": 0.93
+    },
+    "swing_2": {
+      "key": "6R45x60ZOL1kTCD8B9KB",
+      "length": 0.14,
+      "speed": 0.96
+    },
+    "swing_3": {
+      "key": "DVMPR6jHa7fSJKS5cdy6",
+      "source": "throw",
+      "length": 0.14,
+      "speed": 0.91
+    },
+    "blocked_1": {
+      "key": "mgHgLvE6chon4xLbERI5",
+      "source": "stone",
+      "length": 0.139,
+      "speed": 0.88,
+      "layers": [
+        {"key":"Ptf0yYN3oOaJnFpGLxM5","source":"stone","db":-4,"length":0.084,"delay":0,"speed":1.08}
+      ]
+    },
+    "blocked_2": {
+      "key": "hi4WKLCihhXTxa6hlcXi",
+      "source": "stone",
+      "length": 0.139,
+      "speed": 0.85,
+      "layers": [
+        {"key":"cGNRCDDNUIj2gPPZnPE3","source":"stone","db":-4,"length":0.084,"delay":0,"speed":1.08}
+      ]
+    },
+    "collect_1": {
+      "key": "sMPrjKbinxSs44TilstO",
+      "length": 0.217,
+      "speed": 0.91,
+      "layers": [
+        {"key":"Ptf0yYN3oOaJnFpGLxM5","source":"stone","db":-4,"length":0.122,"delay":0,"speed":1.19}
+      ]
+    },
+    "collect_2": {
+      "key": "utGEPnbqN0K3GE39D1Gh",
+      "length": 0.217,
+      "speed": 0.91,
+      "layers": [
+        {"key":"cGNRCDDNUIj2gPPZnPE3","source":"stone","db":-4,"length":0.122,"delay":0,"speed":1.19}
+      ]
+    },
+    "collect_3": {
+      "key": "H9g2pzWsg4DHnhd6Sn9b",
+      "length": 0.217,
+      "speed": 0.91,
+      "layers": [
+        {"key":"KJtr01WMj6JrxrSpkAqN","source":"stone","db":-4,"length":0.122,"delay":0,"speed":1.19}
+      ]
+    },
+    "sale_1": {
+      "key": "uZUa5jT8gZhfIwxLXKQF",
+      "length": 0.367,
+      "layers": [
+        {"key":"bghcu2Nva9r2sXZSqn1V","source":"vein","db":-4,"length":0.16,"delay":0.03,"speed":0.9},
+        {"key":"Ptf0yYN3oOaJnFpGLxM5","source":"stone","db":-6,"length":0.142}
+      ]
+    },
+    "sale_2": {
+      "key": "wFywJoBn3rm3xzm5HUlv",
+      "length": 0.367,
+      "layers": [
+        {"key":"izrb37mqoSX8FSVdkIk5","source":"vein","db":-4,"length":0.16,"delay":0.03,"speed":0.9},
+        {"key":"cGNRCDDNUIj2gPPZnPE3","source":"stone","db":-6,"length":0.142}
+      ]
+    },
+    "blast_1": {
+      "key": "w6AjYR7AVm2xSwLdtXVQ",
+      "length": 1.04,
+      "layers": [
+        {"key":"9NBCbiOfXwTZICSZA5hn","source":"partition","db":-6,"length":0.53,"delay":0.01,"speed":1.11},
+        {"key":"i7kea5o3FCF1X8sIPCLn","source":"seam","db":-8,"length":0.41,"delay":0.015}
+      ]
+    },
+    "blast_2": {
+      "key": "MQlgLYAqsmAYvvDZgfyC",
+      "length": 1.04,
+      "layers": [
+        {"key":"R8qunZ2lDGeSaeAC29gy","source":"partition","db":-6,"length":0.53,"delay":0.01,"speed":1.11},
+        {"key":"AvRDJkfSo8hdtG75txTo","source":"seam","db":-8,"length":0.41,"delay":0.015}
+      ]
+    },
+    "paper_1": {
+      "key": "HDAv3Sl9xyTEllA8YCR8",
+      "length": 0.205,
+      "speed": 1.19
+    },
+    "paper_2": {
+      "key": "BqJwJ1KADPRzJysocjnk",
+      "length": 0.205,
+      "speed": 1.19
+    },
+    "toggle_1": {
+      "key": "kUvOTl6BxuSAc4QLCuz3",
+      "length": 0.108,
+      "speed": 1.04
+    },
+    "toggle_2": {
+      "key": "gbLsvpca9XLCaaKhYtgO",
+      "length": 0.108,
+      "speed": 1.04
+    },
+    "click_1": {
+      "key": "OEf8vZv7Nl66E33Z3lcq",
+      "length": 0.107,
+      "speed": 1.01,
+      "layers": [
+        {"key":"kUvOTl6BxuSAc4QLCuz3","source":"toggle","db":-9,"length":0.058,"delay":0,"speed":1.11}
+      ]
+    },
+    "click_2": {
+      "key": "epHeqbiUbrXqwJChOKGG",
+      "length": 0.107,
+      "speed": 1.04,
+      "layers": [
+        {"key":"vV1FrGuLUQXLxvI1Pzlw","source":"toggle","db":-9,"length":0.058,"delay":0,"speed":1.11}
+      ]
+    },
+    "click_3": {
+      "key": "ILQPDaHBZAsyVIte1tGZ",
+      "length": 0.107,
+      "speed": 0.97,
+      "layers": [
+        {"key":"X0u6Nglultc9dwUdglOv","source":"toggle","db":-9,"length":0.058,"delay":0,"speed":1.11}
+      ]
+    },
+    "hover_1": {
+      "key": "HDAv3Sl9xyTEllA8YCR8",
+      "source": "paper",
+      "length": 0.088,
+      "speed": 1.12,
+      "layers": [
+        {"key":"x1INrsHriw772Qn4fNE6","source":"hover","db":-13,"length":0.073,"delay":0,"speed":1.14}
+      ]
+    },
+    "hover_2": {
+      "key": "BqJwJ1KADPRzJysocjnk",
+      "source": "paper",
+      "length": 0.088,
+      "speed": 1.19,
+      "layers": [
+        {"key":"dQQnWzk4VZiR30naAP77","source":"hover","db":-13,"length":0.073,"delay":0,"speed":1.14}
+      ]
+    },
+    "hover_3": {
+      "key": "GmKHdgjJT0poiydaB6PF",
+      "source": "paper",
+      "length": 0.088,
+      "speed": 1.23,
+      "layers": [
+        {"key":"yBl3DFmUrumSKb8tR1oD","source":"hover","db":-13,"length":0.073,"delay":0,"speed":1.14}
+      ]
+    },
+    "depart": {
+      "key": "zqclUwCl8K5YupzrvN9i",
+      "length": 0.76,
+      "speed": 1.11,
+      "layers": [
+        {"key":"VPDuzk4VGBM6Lx9ms1AQ","source":"step","db":-5,"length":0.126},
+        {"key":"fsPWjj2FqQ4EVCl7bKEW","source":"upgrade","db":-6,"length":0.32,"delay":0.036,"speed":1.2}
+      ]
+    },
+    "return": {
+      "key": "1Yg2y3xBGsQRBRR15DoJ",
+      "source": "land",
+      "length": 0.234,
+      "speed": 1.07,
+      "layers": [
+        {"key":"ycl36W9HdUYeTtk9MZEI","source":"journal","db":-3,"length":0.214,"delay":0,"speed":1.28},
+        {"key":"sMqjzwBpL0DBMN2IRsPk","source":"sale","db":-6,"length":0.245,"delay":0.062}
+      ]
+    },
+    "throw": {
+      "key": "DVMPR6jHa7fSJKS5cdy6",
+      "length": 0.192,
+      "speed": 1.04,
+      "layers": [
+        {"key":"BqJwJ1KADPRzJysocjnk","source":"paper","db":-7,"length":0.176}
+      ]
+    },
+    "tired": {
+      "key": "7nIo8Co24GQRIjaQQbda",
+      "length": 0.36,
+      "speed": 1.04
+    },
+    "full": {
+      "key": "X0u6Nglultc9dwUdglOv",
+      "source": "toggle",
+      "length": 0.103,
+      "speed": 0.92,
+      "layers": [
+        {"key":"P4gdd9DMQx1NexBnPnKh","source":"journal","db":-2,"length":0.248},
+        {"key":"FnXmPyakCiyQqIjDieX5","source":"rung","db":-8,"length":0.111}
+      ]
+    },
+    "clear": {
+      "key": "6kmnpblH3ZR6SKymOAjc",
+      "length": 0.39,
+      "layers": [
+        {"key":"LeqVof2jaSZSgRc2ME6n","source":"sale","db":-1,"length":0.45,"delay":0.056},
+        {"key":"ISPulHC6Q9xrNJgXKVc2","source":"relic","db":-6,"length":0.67,"delay":0.13},
+        {"key":"Pkdj4wBaSnKKkyd9QLRb","source":"stone","db":-5,"length":0.156}
+      ]
+    },
+    "open": {
+      "key": "GmKHdgjJT0poiydaB6PF",
+      "source": "paper",
+      "length": 0.213,
+      "speed": 1.02,
+      "layers": [
+        {"key":"WKYSfKMee4rphxFHNQtx","source":"open","db":-6,"length":0.215,"delay":0,"speed":1.27}
+      ]
+    },
+    "back": {
+      "key": "YfUZU4kbKthfy6bZSKHi",
+      "source": "journal",
+      "length": 0.19,
+      "speed": 1.28,
+      "layers": [
+        {"key":"HDAv3Sl9xyTEllA8YCR8","source":"paper","db":-6,"length":0.174,"delay":0,"speed":1.22}
+      ]
+    },
+    "reject": {
+      "key": "GSaQlGU8cvSfYEhDWBPa",
+      "source": "stone",
+      "length": 0.139,
+      "speed": 1.12,
+      "layers": [
+        {"key":"tzLKPHceTxIwfTdNLMQl","source":"paper","db":-6,"length":0.123}
+      ]
+    },
+    "hire": {
+      "key": "WprIPVqFu5aV5Cw4w9UJ",
+      "source": "resumes",
+      "length": 0.24,
+      "speed": 1.17,
+      "layers": [
+        {"key":"DQxSHN0JvNQaAKKlyXEz","source":"rung","db":-3,"length":0.123,"delay":0.089},
+        {"key":"kUvOTl6BxuSAc4QLCuz3","source":"toggle","db":-9,"length":0.09,"delay":0.09}
+      ]
+    },
+    "upgrade": {
+      "key": "9FebeB3CLwkcPuDe5yUY",
+      "length": 0.392,
+      "speed": 1.03,
+      "layers": [
+        {"key":"vV1FrGuLUQXLxvI1Pzlw","source":"toggle","db":-3,"length":0.093,"delay":0.182},
+        {"key":"cGNRCDDNUIj2gPPZnPE3","source":"stone","db":-6,"length":0.152,"delay":0.18}
+      ]
+    },
+    "skills": {
+      "key": "PED3VChvkoydyD3Gvo0r",
+      "length": 0.425,
+      "speed": 1.19,
+      "layers": [
+        {"key":"qvFAVS0ffZHhPeuuaxZd","source":"atlas","db":1,"length":0.334,"delay":0,"speed":1.26},
+        {"key":"Vp7Ght6BtnqcZaKPdjP3","source":"upgrade","db":-3,"length":0.24,"delay":0.061,"speed":1.05}
+      ]
+    },
+    "resumes": {
+      "key": "IdFSjdExJXT6SzlDiBTO",
+      "length": 0.347,
+      "speed": 1.17,
+      "layers": [
+        {"key":"BqJwJ1KADPRzJysocjnk","source":"paper","db":-3,"length":0.195,"delay":0,"speed":1.23}
+      ]
+    },
+    "crew": {
+      "key": "P4gdd9DMQx1NexBnPnKh",
+      "source": "journal",
+      "length": 0.25,
+      "speed": 1.2,
+      "layers": [
+        {"key":"NeP0U946288cHYME24jN","source":"atlas","db":-4,"length":0.232,"delay":0,"speed":1.3},
+        {"key":"SCBJIyyDzl87DPEEMzlL","source":"rung","db":-5,"length":0.14,"delay":0.103}
+      ]
+    },
+    "atlas": {
+      "key": "KcFi30WX71e8CvX5ljOp",
+      "length": 0.385,
+      "speed": 1.08
+    },
+    "journal": {
+      "key": "Xst4Edqt5Af8JF2pkSOj",
+      "length": 0.318,
+      "speed": 1.12,
+      "layers": [
+        {"key":"HDAv3Sl9xyTEllA8YCR8","source":"paper","db":-4,"length":0.17,"delay":0.057}
+      ]
+    },
+    "vein_1": {
+      "key": "bghcu2Nva9r2sXZSqn1V",
+      "length": 0.422,
+      "speed": 0.9,
+      "layers": [
+        {"key":"nmkOkakaJGVwS6zkIsNm","source":"ore","db":-2,"length":0.197,"delay":0.009,"speed":0.93},
+        {"key":"Ptf0yYN3oOaJnFpGLxM5","source":"stone","db":-1,"length":0.157},
+        {"key":"uZUa5jT8gZhfIwxLXKQF","source":"sale","db":-5,"length":0.232,"delay":0.029}
+      ]
+    },
+    "vein_2": {
+      "key": "izrb37mqoSX8FSVdkIk5",
+      "length": 0.422,
+      "speed": 0.9,
+      "layers": [
+        {"key":"QpW2ccd1ZfIhlesKKIGt","source":"ore","db":-2,"length":0.197,"delay":0.009,"speed":0.93},
+        {"key":"cGNRCDDNUIj2gPPZnPE3","source":"stone","db":-1,"length":0.157},
+        {"key":"LeqVof2jaSZSgRc2ME6n","source":"sale","db":-5,"length":0.232,"delay":0.029}
+      ]
+    },
+    "vein_3": {
+      "key": "0T4kjZpGAo2W3YgdlMF2",
+      "length": 0.422,
+      "speed": 0.9,
+      "layers": [
+        {"key":"sxssbaZQO5tWS95ploEN","source":"ore","db":-2,"length":0.197,"delay":0.009,"speed":0.93},
+        {"key":"KJtr01WMj6JrxrSpkAqN","source":"stone","db":-1,"length":0.157},
+        {"key":"wFywJoBn3rm3xzm5HUlv","source":"sale","db":-5,"length":0.232,"delay":0.029}
+      ]
+    },
+    "seam_1": {
+      "key": "i7kea5o3FCF1X8sIPCLn",
+      "length": 0.45,
+      "speed": 1.05,
+      "layers": [
+        {"key":"GSaQlGU8cvSfYEhDWBPa","source":"stone","db":-3,"length":0.151},
+        {"key":"R6NhBGpcflrZIrHhlAvg","source":"softrock","db":-6,"length":0.176,"delay":0.04}
+      ]
+    },
+    "seam_2": {
+      "key": "AvRDJkfSo8hdtG75txTo",
+      "length": 0.45,
+      "speed": 1.05,
+      "layers": [
+        {"key":"mgHgLvE6chon4xLbERI5","source":"stone","db":-3,"length":0.151},
+        {"key":"So5EiD6jEW8v2X4qdodg","source":"softrock","db":-6,"length":0.176,"delay":0.04}
+      ]
+    },
+    "seam_3": {
+      "key": "XLvjxKhgl3XdR2fuIL4V",
+      "length": 0.45,
+      "speed": 1.05,
+      "layers": [
+        {"key":"hi4WKLCihhXTxa6hlcXi","source":"stone","db":-3,"length":0.151},
+        {"key":"VtmcSsueiT0M4V6FW037","source":"softrock","db":-6,"length":0.176,"delay":0.04}
+      ]
+    },
+    "wet_1": {
+      "key": "29wzfJwFfWO9zpZzeHTp",
+      "length": 0.48,
+      "layers": [
+        {"key":"AvRDJkfSo8hdtG75txTo","source":"seam","db":-4,"length":0.27},
+        {"key":"Ptf0yYN3oOaJnFpGLxM5","source":"stone","db":-5,"length":0.15}
+      ]
+    },
+    "wet_2": {
+      "key": "xWlvNTjJFIpGdckSDMdK",
+      "length": 0.48,
+      "layers": [
+        {"key":"XLvjxKhgl3XdR2fuIL4V","source":"seam","db":-4,"length":0.27},
+        {"key":"cGNRCDDNUIj2gPPZnPE3","source":"stone","db":-5,"length":0.15}
+      ]
+    },
+    "spring": {
+      "key": "tEzBguqDPXvIjdtsyHA0",
+      "length": 0.94
+    },
+    "cavern": {
+      "key": "ouG1GdfRgvQT6gFsRTLx",
+      "length": 1.73,
+      "speed": 1.02,
+      "layers": [
+        {"key":"cGNRCDDNUIj2gPPZnPE3","source":"stone","db":-6,"length":0.194},
+        {"key":"R8qunZ2lDGeSaeAC29gy","source":"partition","db":-10,"length":0.53,"delay":0.077}
+      ]
+    },
+    "fossil": {
+      "key": "4tLCSzVAXhMOdBEgCX4l",
+      "length": 0.572,
+      "speed": 1.17,
+      "layers": [
+        {"key":"AvRDJkfSo8hdtG75txTo","source":"seam","db":-7,"length":0.26,"delay":0.058}
+      ]
+    },
+    "crystal": {
+      "key": "pQnmAsybGPoa78KfFpp6",
+      "length": 0.593,
+      "layers": [
+        {"key":"cGNRCDDNUIj2gPPZnPE3","source":"stone","db":-5,"length":0.077},
+        {"key":"sxssbaZQO5tWS95ploEN","source":"ore","db":-6,"length":0.12}
+      ]
+    },
+    "oil": {
+      "key": "kgRa77UUSkfnjylg2g2Z",
+      "length": 0.76,
+      "speed": 1.04,
+      "layers": [
+        {"key":"rt5u3x93uiyWhpOWJlTO","source":"wet","db":-6,"length":0.4}
+      ]
+    },
+    "partition": {
+      "key": "33U12UxuIMNT9PS7Mala",
+      "length": 0.771,
+      "layers": [
+        {"key":"oznWwKeXA7gzPvj62t0c","source":"seam","db":-5,"length":0.409,"delay":0.025}
+      ]
+    },
+    "relic": {
+      "key": "ISPulHC6Q9xrNJgXKVc2",
+      "length": 0.778,
+      "speed": 1.13,
+      "layers": [
+        {"key":"izrb37mqoSX8FSVdkIk5","source":"vein","db":-4,"length":0.29,"delay":0.029},
+        {"key":"nmkOkakaJGVwS6zkIsNm","source":"ore","db":-5,"length":0.292,"delay":0.09,"speed":0.91}
+      ]
+    },
+    "magma": {
+      "key": "xPW4nytReXSmaVt7XiI7",
+      "length": 0.48,
+      "speed": 1.08,
+      "layers": [
+        {"key":"i7kea5o3FCF1X8sIPCLn","source":"seam","db":-8,"length":0.4}
+      ]
+    },
+    "install": {
+      "key": "kiY94IxrLOxZhjxYb7jO",
+      "length": 0.96,
+      "speed": 0.95,
+      "layers": [
+        {"key":"leP6L5bgKif02egLsVku","source":"depart","db":-3,"length":0.41},
+        {"key":"fsPWjj2FqQ4EVCl7bKEW","source":"upgrade","db":-5,"length":0.352,"delay":0.166},
+        {"key":"kUvOTl6BxuSAc4QLCuz3","source":"toggle","db":-5,"length":0.133,"delay":0.445}
+      ]
+    },
+    "rain": {
+      "key": "LRgeqR8vfXgAI5DMwNIp"
+    },
+    "surface": {
+      "key": "LxArcK3nzlZ7ild76cQQ"
+    },
+    "cave": {
+      "key": "09HfvIJ1O2L35undqmiW"
+    },
+    "music": {
+      "key": "3ohMA8Coq8VP1mpeVoN4"
+    }
+  }
+}

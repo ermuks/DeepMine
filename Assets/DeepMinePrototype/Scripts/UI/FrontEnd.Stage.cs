@@ -8,8 +8,7 @@ using UnityEngine.UI;
 namespace DeepMine
 {
     /// <summary>
-    /// Stage rules, between digs: the screen fades, my miner stands alone at the sale point on the left and four buttons
-    /// on the right lead on (skills, the next dig, resumes, the main screen). Skills is a full-screen web of icons: a click
+    /// The hiring office covers the last mine position between digs. Skills is a full-screen web of icons: a click
     /// on one opens a card right above it with its name, what one more level changes (the number in bold) and one wide
     /// button carrying the price.
     /// </summary>
@@ -18,19 +17,14 @@ namespace DeepMine
         private const float StageFade = 0.35f;
         /// <summary>The panel on the right between digs: this share of the screen's width, at any size or aspect.</summary>
         public const float HubShare = 0.384f;
-        /// <summary>The preparation screen's bottom buttons: squares this big, the top block this wide.</summary>
-        private const float HubTile = 168f;
-        private const float HubTopWidth = 752f;
+        private const float HubActionWidth = StripWidth - 32f;
         private static readonly Vector2 SkillSpacing = new Vector2(296f, 192f);
         private const float SkillDetailZoom = .83f;
         private const float SkillLabelZoom = .59f;
         private const float SkillTile = 112f;
         private const float SkillRim = 5f;
-        private static readonly Color SkillLit = MineArt.Paint(0x244744);
-        private static readonly Color SkillLitHover = MineArt.Paint(0x31615a);
         private static readonly Color SkillRimColor = MineArt.Paint(0xffc34b);
-        private static readonly Color SkillDark = MineArt.Paint(0x303948);
-        private static readonly Color SkillDarkHover = MineArt.Paint(0x49566a);
+        private static readonly Color SkillDark = MineArt.Paint(MineArt.DisabledFace);
         private static readonly Color SkillTrack = MineArt.Paint(0x141721);
         private const float SkillCheckSize = 36f;
         private const float SkillCardWidth = 392f;
@@ -39,7 +33,7 @@ namespace DeepMine
         private sealed class SkillNode
         {
             public UpgradeDef Def;
-            /// <summary>Which tile of the skill's chain: 0 levels 1-5, 1 levels 6-10, ...</summary>
+            /// <summary>Zero-based tile in this skill's chain.</summary>
             public int Tier;
             /// <summary>The levels this tile sells, 1-based, inclusive.</summary>
             public int First;
@@ -50,18 +44,16 @@ namespace DeepMine
             public Image Icon;
             public Image Badge;
             public Image BadgeBack;
-            /// <summary>The tile's own face over the button: bright once bought, dark before.</summary>
+            /// <summary>The tile face reflects the pinned choice and its unlock requirements.</summary>
             public Image Face;
             /// <summary>The yellow rim closes when the next level can be bought.</summary>
             public Image Rim;
             /// <summary>The rim gauge: five bars round the edge (top right half, right, bottom, left, top left half).</summary>
             public RectTransform[] Bars;
             public float FillShown = -1f;
-            public bool Lit;
             public bool HoverShown;
             public Image Check;
             public Image Mount;
-            public bool Available;
             public Text Level;
             public Sprite Glyph;
             public Vector2 Centre;
@@ -112,11 +104,15 @@ namespace DeepMine
         private RectTransform fadeRoot;
         private CanvasGroup fadeGroup;
         private RectTransform hubRoot;
-        private UiKit.UiButton hubResumes;
         /// <summary>Between digs, once the stage's depth is dug: pays for the next stage (null when there is nothing to pay).</summary>
         private UiKit.UiButton hubUnlock;
-        private Text hubBalance;
-        private readonly UiKit.UiButton[] hubButtons = new UiKit.UiButton[4];
+        private Text hubBalance, hubIncome, hubIncomeLabel;
+        private Text officeStratum, officeDepth;
+        private UiKit.Bar officeProgress;
+        private float reportDelay;
+        private int reportLayer, reportDepth, reportMining, reportHauling, reportRecovering;
+        private System.Numerics.BigInteger reportIncome, reportWallet;
+        private Text hubCrewCount;
         private UiKit.UiButton skillClose;
         private bool hubHiddenForSheet;
         private RectTransform skillRoot;
@@ -170,18 +166,18 @@ namespace DeepMine
 
         public bool SkillWebOpen
         {
-            get { return skillRoot != null; }
+            get { return notebookRoot != null || skillRoot != null; }
         }
 
         public bool StageResumesOpen
         {
-            get { return hubResumes != null && hubResumes.Interactable; }
+            get { return hubRoot != null && w.StagePhase==StagePhase.Hub; }
         }
 
         /// <summary>Esc's target: the preparation screen has a full-screen page (skills, resumes) open over it.</summary>
         public bool StagePageOpen
         {
-            get { return skillRoot != null || resumeRoot != null; }
+            get { return WorkshopOpen || StaffOpen || SkillWebOpen || resumeRoot != null || OilEndingOpen || RelicBookOpen || LampOpen; }
         }
 
         public bool StageFading
@@ -192,8 +188,28 @@ namespace DeepMine
         /// <summary>Escape between digs: closes the card, then the web. True if it did something.</summary>
         public bool StageBack()
         {
-            if (resumeRoot != null)
+            if (PlacingCrewSign) { CancelCrewSign(); return true; }
+            if (WorkshopOpen) { CloseWorkshop(); MineAudio.Cue("back"); return true; }
+            if (StaffOpen) { if(!TryBackFromStaffPromotion()) CloseStaff(); return true; }
+            if (LampOpen)
             {
+                CloseLamp();
+            }
+            else if (ColonyMapOpen)
+            {
+                CloseColonyMap();
+            }
+            else if (RelicBookOpen)
+            {
+                CloseRelicBook();
+            }
+            else if (OilEndingOpen)
+            {
+                CloseOilEnding();
+            }
+            else if (resumeRoot != null)
+            {
+                if (HandleDrawBack()) return true;
                 CloseResumes();
             }
             else if (skillCard != null && skillCard.gameObject.activeSelf)
@@ -204,6 +220,7 @@ namespace DeepMine
             {
                 CloseSkillWeb();
             }
+            else if (notebookRoot != null) CloseNotebook();
             else
             { return false; }
             MineAudio.Cue("back");
@@ -214,13 +231,23 @@ namespace DeepMine
         {
             if (!w.StageRules)
             { return; }
-            TickStageStrip(dt);
+            if (Commuting) TickCommute(dt);
+            TickStageStrip(Commuting ? 0f : dt);
+            TickRelics(dt);
+            TickColonyView(dt);
+            TickExplorationView(dt);
+            TickCrewOrders(dt);
+            TickRelicSignal(dt);
+            TickParty(dt);
             if (w.StagePhase != stageSeen && !stageBusy)
             {
                 stageSeen = w.StagePhase;
                 if (stageSeen == StagePhase.Hub)
                 {
-                    FadeThrough(ShowHub);
+                    // A worker-only shift can finish while the owner is comparing
+                    // parts. Keep the same bench open and rebuild the office behind it.
+                    if (WorkshopOpen) ShowHub();
+                    else FadeThrough(ShowHub);
                 }
                 else if (hubRoot != null)
                 {
@@ -231,15 +258,24 @@ namespace DeepMine
             if (hubRoot != null)
             {
                 // A sheet, the main menu or a full-screen page opens over the buttons: they step aside while it is up.
-                bool sheet = hud.Panels.Open != PanelId.None || SystemOpen || host.MenuOpen || skillRoot != null || resumeRoot != null;
+                bool sheet = hud.Panels.Open != PanelId.None || SystemOpen || host.MenuOpen || (StagePageOpen && !StaffOpen);
                 if (sheet != hubHiddenForSheet)
                 {
                     hubHiddenForSheet = sheet;
                     hubRoot.gameObject.SetActive(!sheet);
                     if (!sheet) RefreshHubUnlock();
                 }
+                if (!sheet && !Commuting)
+                {
+                    if (w.ContinuousMining) TickMineReport(dt);
+                    TickOffice(dt);
+                    if(pendingPromotionReview!=null) OpenPendingPromotion();
+                }
             }
+            if (OilEndingOpen) TickOilEnding();
+            if (WorkshopOpen) TickWorkshop(dt);
             TickResumes(dt);
+            if (notebookRoot != null && skillRoot == null) TickNotebook(dt);
             if (skillRoot != null)
             {
                 TickSkillZoom(UiTime.Delta);
@@ -290,104 +326,274 @@ namespace DeepMine
 
         // ------------------------------------------------------------------ between digs
 
+        // All three pages place money, the page title and the back action against the same screen anchors.
+        private RectTransform StageHeader(RectTransform parent, string title, out Text balance)
+        {
+            RectTransform frame = UiKit.Rect("Stage header", parent);
+            UiKit.TopStrip(frame, 0, 0, 0, 92);
+            MineArt.Lintel(frame);
+            RectTransform controls = UiKit.Rect("Controls", frame);
+            UiKit.TopStrip(controls, 16, 16, 2, 70);
+            Image coin = UiKit.Icon(controls, UiKit.Ic("coin"), 32, Color.white);
+            UiKit.TopLeft(coin.rectTransform, 24, 19, 32, 32);
+            balance = UiKit.Line(controls, UiFmt.Money(w.Wallet.BalanceCents), Theme.F24, Theme.Amber, TextAnchor.MiddleLeft);
+            balance.name = "Balance";
+            UiKit.TopLeft(balance.rectTransform, 66, 12, 176, 46);
+            if (!string.IsNullOrEmpty(title))
+            {
+                Text heading = UiKit.Line(controls, title, Theme.F32, Theme.Bone, TextAnchor.MiddleCenter);
+                UiKit.Center(heading.rectTransform, 0, 0, 400, 52);
+            }
+            return controls;
+        }
+
+        // The mine and the office share the same reading order and scale.
+        private static void PlaceStageProgress(Image emblem, Text stage, Text depth, UiKit.Bar bar)
+        {
+            UiKit.TopLeft(emblem.rectTransform, 12, 12, 44, 44);
+            stage.horizontalOverflow = HorizontalWrapMode.Overflow;
+            UiKit.TopLeft(stage.rectTransform, 66, 0, 128, StripHeight);
+            UiKit.TopLeft(depth.rectTransform, 200, 6, StripBar, 30);
+            UiKit.TopLeft(UiKit.BarRect(bar), 200, 38, StripBar, 14);
+        }
+
+        private void SetStageDepth(Text depth, double reached)
+        {
+            depth.color = w.StageCleared ? Theme.Positive : Theme.Bone;
+            if (!w.ContinuousMining && w.StageCleared && w.NextStageUnlocked)
+            {
+                depth.text = NextPost();
+                return;
+            }
+            depth.text = UiFmt.Length(reached) + " / " + UiFmt.Length(w.StageGoalDepth);
+            if (depth.preferredWidth > StripBar)
+                depth.text = reached.ToString("0.#", CultureInfo.InvariantCulture) + " / " +
+                    w.StageGoalDepth.ToString("0.#", CultureInfo.InvariantCulture) + UiFmt.Nb + "m";
+        }
+
+        private string CrewCountText()
+        {
+            return loc.F("stage.crew_count", UiFmt.Count(w.Crew.ActiveCount));
+        }
+
         private void ShowHub()
         {
             HideHub();
             hud.Panels.Close();
             hud.SetStageHub(true);
-            // The game preparation screen: the mine stays in view, the logo and the stage's result on top, the four
-            // actions as one row of icon buttons at the bottom. My miner is in the middle of the screen.
             host.CameraCtl.FollowBiasPixels = 0f;
-            host.CameraCtl.ReturnToPlayer();
+            host.CameraCtl.FrameHub(true);
             hubRoot = UiKit.Rect("StageHub", layer);
             UiKit.Stretch(hubRoot, 0, 0, 0, 0);
             UiKit.OwnCanvas(hubRoot, true);
-            // The result board sits above the miner. Only a cleared stage needs the price row.
-            RectTransform top = UiKit.Rect("Shift report", hubRoot);
-            float height = w.CanUnlockNextStage ? 196 : 140;
-            UiKit.Place(top, new Vector2(.5f,1), new Vector2(.5f,1), new Vector2(.5f,1), new Vector2(0,-28), new Vector2(HubTopWidth,height));
-            MineArt.Frame(top, Theme.Ink800, true).raycastTarget = true;
-            MineArt.Rivet(top, 12, 12);
-            MineArt.Rivet(top, HubTopWidth-18, 12);
-            Image emblem = UiKit.Icon(top,UiKit.Ic(w.StageCleared ? "check" : "pickaxe"),48,Color.white);
-            UiKit.TopLeft(emblem.rectTransform,26,17,48,48);
-            Text title = UiKit.Line(top,loc.F("stage.title",w.StageNumber),Theme.F32,Theme.Bone,TextAnchor.MiddleLeft);
-            UiKit.TopLeft(title.rectTransform,88,18,238,44);
-            // The current balance pays the unlock. The smaller green value belongs to this run.
-            Text earned = UiKit.Line(top,"+" + UiFmt.Money(w.StageEarnedCents),Theme.F18,Theme.Positive,TextAnchor.MiddleRight);
-            UiKit.TopLeft(earned.rectTransform,312,18,158,44);
-            Image purse = UiKit.Icon(top,UiKit.Ic("coin"),32,Color.white);
-            UiKit.TopLeft(purse.rectTransform,506,24,32,32);
-            hubBalance = UiKit.Line(top,UiFmt.Money(w.Wallet.BalanceCents),Theme.F24,Theme.Amber,TextAnchor.MiddleRight);
-            UiKit.TopLeft(hubBalance.rectTransform,540,18,180,44);
-            UiKit.Bar bar = UiKit.MakeBar(top,w.StageCleared ? Theme.Positive : Theme.Info);
-            UiKit.TopLeft(UiKit.BarRect(bar),32,74,HubTopWidth-64,16);
+            BuildOffice();
+
+            RectTransform header = StageHeader(officeControls, null, out hubBalance);
+            BuildOfficeControls(header);
+            var topCenter = new Vector2(.5f, 1);
+            RectTransform top = UiKit.Rect("Shift report", officeControls);
+            UiKit.Place(top, topCenter, topCenter, topCenter, new Vector2(0, -Theme.Edge), new Vector2(StripWidth, StripHeight));
+            MineArt.ShiftPlate(top, true).raycastTarget = true;
+            Image emblem = MineArt.ShiftEmblem(top, UiKit.Ic(w.StageCleared ? "check" : "pickaxe"));
+            var stage = UiKit.Bold(top, loc.F("stage.title", w.StageNumber), Theme.F18, Theme.Bone, TextAnchor.MiddleLeft);
+            var depth = UiKit.Line(top, "", Theme.F18, Theme.Bone, TextAnchor.MiddleCenter);
+            var bar = UiKit.MakeBar(top, w.StageCleared ? Theme.Positive : Theme.Amber);
+            MineArt.ShiftGauge(bar);
+            PlaceStageProgress(emblem, stage, depth, bar);
             bar.Set(w.StageProgress);
-            double reached = Math.Max(0.0, Math.Min(w.StageDeepMeters,w.StageGoalDepth));
-            Text depth = UiKit.Line(top,UiFmt.Length(reached) + " / " + UiFmt.Length(w.StageGoalDepth),Theme.F18,Theme.Bone,TextAnchor.MiddleCenter);
-            UiKit.TopStrip(depth.rectTransform,24,24,96,26);
-            if (w.CanUnlockNextStage)
+            double reached = Math.Max(0, Math.Min(w.StageDeepMeters, w.StageGoalDepth));
+            SetStageDepth(depth, Math.Floor(reached * 10.0) / 10.0);
+            hubIncomeLabel = UiKit.Line(top, loc.T("stage.shift_income"), Theme.F18, Theme.Bone, TextAnchor.MiddleCenter);
+            hubIncome = UiKit.Line(top, "", Theme.F18, Theme.Positive, TextAnchor.MiddleCenter);
+            hubIncome.name = "ShiftIncome";
+            hubHiddenForSheet = false;
+            if (w.ContinuousMining)
+            {
+                officeStratum = stage;
+                officeDepth = depth;
+                officeProgress = bar;
+                reportLayer = reportDepth = reportMining = reportHauling = reportRecovering = -1;
+                reportIncome = reportWallet = -1;
+                reportDelay = 0;
+                const float left = 200 + StripBar + 12;
+                hubIncomeLabel.name = "Office crew activity";
+                UiKit.TopLeft(hubIncomeLabel.rectTransform, left, 5, StripWidth - left - 12, 28);
+                UiKit.TopLeft(hubIncome.rectTransform, left, 33, StripWidth - left - 12, 27);
+                hubIncomeLabel.resizeTextForBestFit = true;
+                hubIncomeLabel.resizeTextMinSize = 13;
+                hubIncomeLabel.resizeTextMaxSize = Theme.F18;
+                TickMineReport(0);
+                return;
+            }
+            RefreshHubSales();
+
+            bool oil = w.FinalStage && (w.CanInstallOilPipe || w.OilPipeInstalled);
+            // No pre-shift loadout. The desk explains both permanent upgrades.
+            if (!oil && !w.CanUnlockNextStage && (w.StageNumber != 1 || w.StageCleared || w.StageRuns > 1)) return;
+            var actions = UiKit.Rect("Shift actions", officeControls);
+            UiKit.Place(actions, topCenter, topCenter, topCenter, new Vector2(0,-Theme.Edge-StripHeight-8),
+                new Vector2(HubActionWidth, 52));
+            if (oil)
+            {
+                hubOil = UiKit.Button(actions, UiKit.Ic("pickaxe"), "", Theme.F18, ButtonKind.Light, OpenOilEnding);
+                UiKit.Stretch(hubOil.Rt, 0, 0, 0, 0);
+                MineArt.ShiftButton(hubOil);
+                RefreshHubUnlock();
+            }
+            else if (w.CanUnlockNextStage)
             {
                 int next = w.StageNumber + 1;
                 string price = loc.F("stage.unlock",next) + "   " + UiFmt.Money(w.StageUnlockCost(next));
-                hubUnlock = UiKit.Button(top,UiKit.Ic("lock"),price,Theme.F18,ButtonKind.Light,UnlockNextStage);
-                UiKit.TopStrip(hubUnlock.Rt,24,24,130,46);
+                hubUnlock = UiKit.Button(actions,UiKit.Ic("lock"),price,Theme.F18,ButtonKind.Light,UnlockNextStage);
+                UiKit.Stretch(hubUnlock.Rt, 0, 0, 0, 0);
+                MineArt.ShiftButton(hubUnlock);
                 RefreshHubUnlock();
             }
-            // Bottom: dig, skills, resumes, main menu, left to right. The dig is the one lit button.
-            float rowWidth = 4f * HubTile + 3f * Theme.S16 + 2f * Theme.S16;
-            RectTransform row = UiKit.Rect("Actions", hubRoot);
-            UiKit.Place(row, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, Theme.S32), new Vector2(rowWidth, 148f));
-            Image rowBack = MineArt.Frame(row, Theme.Ink800);
-            rowBack.raycastTarget = true;
-            UiKit.Stretch(rowBack.rectTransform, 0, 0, 0, 0);
-            bool recruit = w.Upgrades.Level("crew.recruit") > 0;
-            bool nextStage = w.StageCleared && w.NextStageUnlocked;
-            // StageStarted supplies the departure sound after the fade.
-            hubButtons[1] = HubTileButton(row, 0, "pickaxe", loc.T(nextStage ? "stage.dig_next" : "stage.dig"),
-                ButtonKind.Light, StartDig, fallbackClick: false);
-            hubButtons[0] = HubTileButton(row, 1, "upgrade", loc.T("stage.skills"), ButtonKind.Secondary, OpenSkillWeb);
-            hubResumes = HubTileButton(row, 2, "recruit", loc.T("stage.resumes"), ButtonKind.Secondary, OpenResumes);
-            hubResumes.SetInteractable(recruit);
-            if (!recruit) hubResumes.SetIcon(UiKit.Ic("lock"));
-            hubButtons[2] = hubResumes;
-            hubButtons[3] = HubTileButton(row, 3, "exit", loc.T("stage.main"), ButtonKind.Secondary, () => host.OpenMainMenu());
-            hubHiddenForSheet = false;
+            else BuildSaleTip(actions);
         }
 
-        /// <summary>One square of the bottom row: the icon large, its name small under it.</summary>
-        private static UiKit.UiButton HubTileButton(RectTransform row, int slot, string icon, string label,
-            ButtonKind kind, UnityEngine.Events.UnityAction onClick, bool fallbackClick = true)
+        private string CrewActivity(out int working, out int hauling)
         {
-            UiKit.UiButton b = UiKit.Blank(row, kind, onClick, fallbackClick);
-            UiKit.Place(b.Rt, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(Theme.S16 + slot * (HubTile + Theme.S16), 0f), new Vector2(HubTile, 116f));
-            b.Icon = UiKit.Icon(b.Rt, UiKit.Ic(icon), 48f, Color.white);
-            UiKit.Center(b.Icon.rectTransform, 0, 16, 48, 48);
-            b.Label = UiKit.Line(b.Rt, label, Theme.F18, Color.white, TextAnchor.MiddleCenter);
-            UiKit.BottomStrip(b.Label.rectTransform,4,4,12,30);
-            b.Apply();
-            return b;
+            working = hauling = 0;
+            foreach (var worker in w.Crew.Workers)
+            {
+                if (worker.Dismissing || worker.Dismissed || worker.StageOut || worker.StageHidden) continue;
+                switch (worker.State)
+                {
+                    case WorkerState.ReturningToCamp:
+                    case WorkerState.Selling:
+                        ++hauling;
+                        break;
+                    case WorkerState.Stopped:
+                    case WorkerState.Stuck:
+                    case WorkerState.Idle:
+                    case WorkerState.WaitingNearPlayer:
+                        break;
+                    default:
+                        ++working;
+                        break;
+                }
+            }
+            string activity = ColonyText("작업 ", "Working ", "作業 ") + working +
+                ColonyText("   운반 ", "   Hauling ", "   運搬 ") + hauling;
+            if (w.RecoveringCrew > 0)
+                activity += ColonyText("   복귀 중 ", "   Resting ", "   復帰中 ") + w.RecoveringCrew;
+            return activity;
+        }
+
+        private void TickMineReport(float dt)
+        {
+            reportDelay -= dt;
+            if (reportDelay > 0 && reportLayer == w.StageNumber && (hubOil != null || !w.CanInstallOilPipe)) return;
+            reportDelay = .25f;
+            int tenths = (int)Math.Floor(Math.Max(0d, w.StageDeepMeters) * 10);
+            if (tenths != reportDepth || reportLayer != w.StageNumber)
+            {
+                reportLayer = w.StageNumber;
+                reportDepth = tenths;
+                officeStratum.text = loc.F("stage.title", reportLayer);
+                SetStageDepth(officeDepth, tenths / 10d);
+                officeProgress.Set(w.StageProgress);
+            }
+            string activity = CrewActivity(out int working, out int hauling);
+            if (working != reportMining || hauling != reportHauling || w.RecoveringCrew != reportRecovering)
+            {
+                reportMining = working;
+                reportHauling = hauling;
+                reportRecovering = w.RecoveringCrew;
+                hubIncomeLabel.text = activity;
+                observeCrew.SetInteractable(w.Crew.ActiveCount > reportRecovering);
+            }
+            if (reportWallet != w.Wallet.BalanceCents || reportIncome != w.StageEarnedCents)
+                RefreshHubSales();
+
+            // The crew can find the oil while the owner stays at the desk.
+            // Add the action in place, without dismissing a worker or page.
+            if (hubOil == null && w.FinalStage && (w.CanInstallOilPipe || w.OilPipeInstalled))
+            {
+                var actions = UiKit.Rect("Oil pipe", officeControls);
+                var pivot = new Vector2(.5f, 1);
+                UiKit.Place(actions, pivot, pivot, pivot, new Vector2(0, -Theme.Edge-StripHeight-8),
+                    new Vector2(HubActionWidth, 52));
+                hubOil = UiKit.Button(actions, UiKit.Ic("pickaxe"), "", Theme.F18, ButtonKind.Light, OpenOilEnding);
+                UiKit.Stretch(hubOil.Rt, 0, 0, 0, 0);
+                MineArt.ShiftButton(hubOil);
+                RefreshHubUnlock();
+            }
         }
 
         private void HideHub()
         {
+            pendingPromotionReview=null;
+            CloseRelicBook();
+            CloseOilEnding();
+            hubOil = null;
+            CloseStaff();
             CloseSkillWeb();
+            CloseNotebook();
             CloseResumes();
             if (hubRoot == null)
             { return; }
+            hubRoot.gameObject.SetActive(false);
             UnityEngine.Object.Destroy(hubRoot.gameObject);
+            officeActors = null;
+            officeRoom = officeControls = null;
             hud.SetStageHub(false);
+            host.CameraCtl.FrameHub(false);
             host.CameraCtl.FollowBiasPixels = 0f;
             hubRoot = null;
-            hubResumes = null;
+            System.Array.Clear(officeProps, 0, officeProps.Length);
+            officeLesson = null;
+            hubRelicCount = null;
             hubUnlock = null;
-            hubBalance = null;
+            hubBalance = hubIncome = hubIncomeLabel = null;
+            observeCrew = null;
+            officeStratum = officeDepth = null;
+            officeProgress = null;
+            hubCrewCount = null;
+        }
+
+        private void RefreshHubSales()
+        {
+            if (hubIncome == null) return;
+            hubBalance.text = UiFmt.Money(w.Wallet.BalanceCents);
+            if (w.ContinuousMining)
+            {
+                reportWallet = w.Wallet.BalanceCents;
+                reportIncome = w.StageEarnedCents;
+                hubIncome.text = loc.T("stage.shift_income") + "   +" + UiFmt.Money(reportIncome);
+                hubIncome.color = reportIncome > 0 ? Theme.Positive : Theme.Mid;
+                return;
+            }
+            hubIncome.text = "+" + UiFmt.Money(w.StageEarnedCents);
+            hubIncome.color = w.StageEarnedCents > 0 ? Theme.Positive : Theme.Mid;
+            const float left = 200 + StripBar + 12, width = StripWidth - left - 16;
+            float amountWidth = Mathf.Ceil(hubIncome.preferredWidth);
+            float labelWidth = Mathf.Ceil(hubIncomeLabel.preferredWidth);
+            float spare = width - labelWidth - amountWidth - 12;
+            if (spare < 0)
+            {
+                UiKit.TopLeft(hubIncomeLabel.rectTransform, left, 6, width, 26);
+                UiKit.TopLeft(hubIncome.rectTransform, left, 32, width, 28);
+            }
+            else
+            {
+                float x = left + Mathf.Floor(spare * .5f);
+                UiKit.TopLeft(hubIncomeLabel.rectTransform, x, 0, labelWidth, StripHeight);
+                UiKit.TopLeft(hubIncome.rectTransform, x + labelWidth + 12, 0, amountWidth, StripHeight);
+            }
         }
 
         /// <summary>The unlock button can be pressed only with the price in hand (skills bought in between change that).</summary>
         private void RefreshHubUnlock()
         {
             if (hubBalance != null) hubBalance.text = UiFmt.Money(w.Wallet.BalanceCents);
+            if (hubCrewCount != null) hubCrewCount.text = CrewCountText();
+            if (hubOil != null)
+            {
+                hubOil.SetText(loc.T(w.OilPipeInstalled ? "stage.oil_replay" : "stage.oil_install"));
+                hubOil.SetIcon(UiKit.Ic(w.OilPipeInstalled ? "play" : "pickaxe"));
+            }
             if (hubUnlock == null)
             { return; }
             bool canUnlock = w.Wallet.BalanceCents >= w.StageUnlockCost(w.StageNumber + 1);
@@ -404,40 +610,20 @@ namespace DeepMine
             ShowHub();
         }
 
-        private void StartDig()
-        {
-            if (stageBusy)
-            { return; }
-            FadeThrough(() =>
-            {
-                hud.Panels.Close();
-                HideHub();
-                // The next dig ends with a new pile: the stamped ones from this one go.
-                resumesHired.Clear();
-                w.StartStage();
-                stageSeen = w.StagePhase;
-                host.CameraCtl.ReturnToPlayer();
-            });
-        }
-
         // ------------------------------------------------------------------ the web of skills
 
         private static bool SkillInWeb(UpgradeDef d)
         {
             // A retired skill (player.power: the stage's pickaxe now) is not a tile at all, not a lock that never opens.
-            return !d.retired && d.web != null && d.web.Length >= 2;
+            return !d.retired && !PlayerTraining.Replaces(d.id) && d.web != null && d.web.Length >= 2;
         }
 
         /// <summary>Levels on one tile: a skill of more levels goes on as a chain of tiles, further out on its branch.</summary>
-        private const int SkillTierLevels = UpgradeService.TierLevels;
-
-        /// <summary>How many tiles the skill has: one per 5 levels, as far as the data places them (webMore).</summary>
+        /// <summary>How many tiles the skill has, including its last partial tile.</summary>
         private static int SkillTiles(UpgradeDef d)
         {
             int levels = d.costs != null ? d.costs.Length : 0;
-            int want = Math.Max(1, (levels + SkillTierLevels - 1) / SkillTierLevels);
-            int placed = 1 + (d.webMore != null ? d.webMore.Length / 2 : 0);
-            return Math.Min(want, placed);
+            return UpgradeService.TierCount(levels);
         }
 
         /// <summary>Grid spot of one tile of the skill: the first at web, the later ones from webMore.</summary>
@@ -479,15 +665,18 @@ namespace DeepMine
                 case "crew.carry":
                     return "carry_light";
                 case "player.maxStamina":
-                    return "heart";
+                    return "dig_power";
                 case "player.mineRate":
                     return "dig_speed";
                 case "player.power":
                 case "crew.power":
                     return "dig_power";
                 case "player.dynamite":
-                case "crew.dynamite":
                     return "dynamite";
+                case "player.dynamiteRadius":
+                    return "dig_range";
+                case "player.dynamiteInterval":
+                    return "speed";
                 case "economy.sell":
                     return "sell";
                 case "player.haggle":
@@ -509,7 +698,8 @@ namespace DeepMine
         {
             if (skillRoot != null)
             { return; }
-            MineAudio.Cue("open");
+            if (notebookRoot != null) notebookRoot.gameObject.SetActive(false);
+            MineAudio.Cue("skills");
             hud.Panels.Close();
             skillRoot = UiKit.Rect("SkillWeb", layer);
             UiKit.Stretch(skillRoot, 0, 0, 0, 0);
@@ -538,22 +728,15 @@ namespace DeepMine
             skillZoomT = -1f;
             MineArt.Shaft(ground.transform);
             MinerPortrait.Place(ground.transform, 0, new Vector2(.164f,.047f), Vector2.zero, 1, 90);
-            RectTransform header = UiKit.Rect("Workshop", skillRoot);
-            UiKit.TopStrip(header, 0, 0, 0, 92);
-            MineArt.Lintel(header);
-            RectTransform controls = UiKit.Rect("Controls", header);
-            UiKit.TopStrip(controls, 16, 16, 2, 70);
-            header = controls;
-            Image coin = UiKit.Icon(header, UiKit.Ic("coin"), 32, Color.white);
-            UiKit.TopLeft(coin.rectTransform,24,19,32,32);
-            skillMoney = UiKit.Line(header,"",Theme.F24,Theme.Amber,TextAnchor.MiddleLeft);
-            UiKit.TopLeft(skillMoney.rectTransform,66,12,400,46);
-            skillMoneyShown = null;
-            float keyX = skillRoot.rect.width < 1320f ? 198 : 253;
-            SkillStatusKey(header, true, keyX, loc.T("skill.ready"));
-            SkillStatusKey(header, false, keyX+153, loc.T("up.max"));
-            Text heading = UiKit.Line(header, loc.T("stage.skills"), Theme.F32, Theme.Bone, TextAnchor.MiddleCenter);
-            UiKit.Center(heading.rectTransform,0,0,400,52);
+            RectTransform header = StageHeader(skillRoot, ManagementTitle(), out skillMoney);
+            skillMoneyShown = skillMoney.text;
+            const float keyX = 253f;
+            if (w.StageNumber >= 6) BuildCrewSignShop(header, keyX);
+            else
+            {
+                SkillStatusKey(header, true, keyX, loc.T("skill.ready"));
+                SkillStatusKey(header, false, keyX+153, loc.T("up.max"));
+            }
             UiKit.UiButton fit = UiKit.Button(header, UiKit.Ic("fit"), loc.T("skill.fit"), Theme.F18, ButtonKind.Secondary, FitSkills);
             SkillFitRect = fit.Rt;
             UiKit.Place(fit.Rt,Vector2.one,Vector2.one,Vector2.one,new Vector2(-220,-11),new Vector2(160,48));
@@ -616,6 +799,7 @@ namespace DeepMine
 
         private void CloseSkillWeb()
         {
+            signShop = null;
             if (skillRoot == null)
             { return; }
             UnityEngine.Object.Destroy(skillRoot.gameObject);
@@ -625,13 +809,8 @@ namespace DeepMine
             skillNeedLines = null;
             skillCard = null;
             skillCardNode = null;
-            if (hubRoot != null && hubResumes != null)
-            {
-                // Hiring may have been unlocked in there.
-                bool hired = w.Upgrades.Level("crew.recruit") > 0;
-                hubResumes.SetIcon(UiKit.Ic(hired ? "recruit" : "lock"));
-                hubResumes.SetInteractable(hired);
-            }
+            SkillFitRect = null;
+            if (notebookRoot != null) { notebookRoot.gameObject.SetActive(true); RefreshNotebook(); }
             RefreshHubUnlock();
         }
 
@@ -708,9 +887,8 @@ namespace DeepMine
                     SkillNode node = new SkillNode();
                     node.Def = d;
                     node.Tier = t;
-                    node.First = t * SkillTierLevels + 1;
-                    // The last placed tile takes whatever levels are left.
-                    node.Last = t == tiles - 1 ? Math.Max(node.First, levels) : (t + 1) * SkillTierLevels;
+                    node.First = UpgradeService.FirstLevelOfTier(t);
+                    node.Last = Math.Min(levels, UpgradeService.FirstLevelOfTier(t + 1) - 1);
                     node.Glyph = glyph;
                     Vector2 p = SkillSpot(d, t);
                     node.Centre = Vector2.Scale(p - skillMid, new Vector2(SkillSpacing.x, -SkillSpacing.y));
@@ -821,7 +999,7 @@ namespace DeepMine
             {
                 if (!w.Upgrades.FirstUnmet(node.Def, out id, out level))
                 { return false; }
-                if (level <= 1 && node.Def.from != null && Array.IndexOf(node.Def.from, id) >= 0)
+                if (!PlayerTraining.Replaces(id) && level <= 1 && node.Def.from != null && Array.IndexOf(node.Def.from, id) >= 0)
                 {
                     id = null;
                     level = 0;
@@ -925,6 +1103,7 @@ namespace DeepMine
         private void MakeSkillNode(SkillNode node)
         {
             node.Button = UiKit.Blank(skillField, ButtonKind.Secondary, () => OnSkillNode(node));
+            UiKit.ClearHit(node.Button);
             RectTransform rt = node.Button.Rt;
             UiKit.Center(rt, node.Centre.x, node.Centre.y, SkillTile, SkillTile);
             node.Mount = UiKit.Flat("Setting", rt, Color.white);
@@ -969,24 +1148,24 @@ namespace DeepMine
             node.BadgeBack.raycastTarget = false;
             UiKit.Place(node.BadgeBack.rectTransform, new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(0.5f, 0.5f), new Vector2(-6f, 6f), new Vector2(36f, 36f));
             Sprite hat = UiKit.Ic("helmet");
-            node.Badge = UiKit.Icon(rt, hat != null ? hat : UiKit.Ic("miner"), Theme.IconInline, Theme.Amber);
+            node.Badge = UiKit.Icon(rt, hat != null ? hat : UiKit.Ic("miner"), Theme.IconInline, Color.white);
             UiKit.Place(node.Badge.rectTransform, new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(0.5f, 0.5f), new Vector2(-6f, 6f), new Vector2(26f, 26f));
             node.Level = UiKit.Line(rt, "", Theme.F18, Theme.Bone, TextAnchor.UpperLeft);
             node.Level.horizontalOverflow = HorizontalWrapMode.Overflow;
             node.Level.raycastTarget = false;
             UiKit.TopLeft(node.Level.rectTransform, 11, 6, 60, 24);
             // Bottom left: the glyph of the skill this tile waits for and the level it needs (hidden while it waits for none).
-            node.NeedIcon = UiKit.Icon(rt, node.Glyph, 18f, Theme.Bone);
+            node.NeedIcon = UiKit.Icon(rt, node.Glyph, 18f, UiKit.MutedIcon);
             node.NeedIcon.raycastTarget = false;
             UiKit.Place(node.NeedIcon.rectTransform, new Vector2(0f, 0f), new Vector2(0f, 0f), new Vector2(0.5f, 0.5f), new Vector2(15f, 14f), new Vector2(18f, 18f));
-            node.NeedLevel = UiKit.Lift(UiKit.Line(rt, "", Theme.F13, Theme.Bone, TextAnchor.MiddleLeft));
+            node.NeedLevel = UiKit.Lift(UiKit.Line(rt, "", Theme.F13, UiKit.MutedInk, TextAnchor.MiddleLeft));
             node.NeedLevel.horizontalOverflow = HorizontalWrapMode.Overflow;
             node.NeedLevel.raycastTarget = false;
             UiKit.Place(node.NeedLevel.rectTransform, new Vector2(0f, 0f), new Vector2(0f, 0f), new Vector2(0f, 0.5f), new Vector2(26f, 14f), new Vector2(28f, 16f));
             node.NeedIcon.gameObject.SetActive(false);
             node.NeedLevel.gameObject.SetActive(false);
             Sprite needHat = UiKit.Ic("helmet");
-            node.NeedCrew = UiKit.Icon(rt, needHat != null ? needHat : UiKit.Ic("miner"), 12f, Theme.Amber);
+            node.NeedCrew = UiKit.Icon(rt, needHat != null ? needHat : UiKit.Ic("miner"), 12f, UiKit.MutedIcon);
             node.NeedCrew.raycastTarget = false;
             UiKit.Place(node.NeedCrew.rectTransform, new Vector2(0f, 0f), new Vector2(0f, 0f), new Vector2(0.5f, 0.5f), new Vector2(23f, 22f), new Vector2(12f, 12f));
             node.NeedCrew.gameObject.SetActive(false);
@@ -1042,19 +1221,21 @@ namespace DeepMine
                     return;
                 }
                 skillCardPinned = true;
+                ShowSkillFace(node);
                 ShowNeedOf(node);
                 return;
             }
             ShowSkillCardFor(node);
             skillCardPinned = true;
+            ShowSkillFace(node);
             ShowNeedOf(node);
         }
 
         /// <summary>The card over this tile (pointing at a tile is enough; a click keeps it there).</summary>
         private void ShowSkillCardFor(SkillNode node)
         {
+            ClearSkillPin();
             skillCardNode = node;
-            skillCardPinned = false;
             skillCard.gameObject.SetActive(true);
             skillCard.SetAsLastSibling();
             PlaceSkillCard();
@@ -1217,12 +1398,19 @@ namespace DeepMine
             {
                 skillCard.gameObject.SetActive(false);
             }
+            ClearSkillPin();
             skillCardNode = null;
+        }
+
+        private void ClearSkillPin()
+        {
+            if (!skillCardPinned) return;
             skillCardPinned = false;
+            if (skillCardNode != null) ShowSkillFace(skillCardNode);
         }
 
         /// <summary>The chain's later tiles carry a numeral after the name: II for levels 6-10, III, IV.</summary>
-        private static readonly string[] TierNumeral = { "I", "II", "III", "IV", "V", "VI" };
+        private static readonly string[] TierNumeral = { "I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X", "XI" };
 
         private void BuySkill()
         {
@@ -1236,6 +1424,7 @@ namespace DeepMine
             }
             MineAudio.Cue("upgrade");
             w.NoteIntervention(InterventionKind.Upgrade);
+            if (host is GameBootstrap boot) boot.SaveGame(true);
             RefreshSkillWeb();
             WriteSkillCard();
             node.BuyT = 0f;
@@ -1287,17 +1476,31 @@ namespace DeepMine
         private string SkillValue(UpgradeDef d, int level)
         {
             float v = d.values[Mathf.Clamp(level, 0, d.values.Length - 1)];
+            switch (d.id)
+            {
+                case "player.maxStamina": return UiFmt.Stamina(w.EquippedStamina(v));
+                case "player.mineRate": v = w.EquippedRate(v); break;
+                case "player.carry":
+                case "crew.carry":
+                    if (w.ContinuousMining) return "+" + GameWorld.HaulPercent(v) + "%";
+                    v = w.EquippedDrain(v, d.id == "player.carry");
+                    break;
+                case "player.dynamiteInterval": v = w.EquippedInterval(v); break;
+                case "player.dynamiteRadius": v = w.EquippedRadius(v); break;
+                case "crew.slots": v = w.DrawLimit(0,(int)v); break;
+            }
             switch (d.unit)
             {
                 case "range":
                 {
-                    int[] sizes = w.Stage.digSizes;
-                    return sizes[Mathf.Clamp(level, 0, sizes.Length - 1)].ToString(CultureInfo.InvariantCulture) + " cm";
+                    bool player = d.id == "player.range";
+                    return w.DigDiameterCm(w.BonusRange(level, player), player).ToString(CultureInfo.InvariantCulture) + " cm";
                 }
                 case "grams":
-                    return UiFmt.Mass((long)v * Math.Max(1, w.Stage.valueDivisor));
+                    long grams = w.EquippedCapacity((long)v, d.id == "player.backpack") * Math.Max(1, w.Stage.valueDivisor);
+                    return UiFmt.PackLimit(grams);
                 case "speed":
-                    if (d.id == "player.moveSpeed") v *= w.MovementSpeedFactor;
+                    if (d.id == "player.moveSpeed") v = w.EquippedWalk(v * w.MovementSpeedFactor);
                     return v.ToString("0.0#", CultureInfo.InvariantCulture) + " m/s";
                 case "permille":
                     return "x" + (v / 1000f).ToString("0.0#", CultureInfo.InvariantCulture);
@@ -1307,6 +1510,10 @@ namespace DeepMine
                     return v.ToString("0.0#", CultureInfo.InvariantCulture) + "/s";
                 case "times":
                     return "×" + ((int)v).ToString(CultureInfo.InvariantCulture);
+                case "radius":
+                    return Mathf.RoundToInt(v * 100f).ToString(CultureInfo.InvariantCulture) + " cm";
+                case "seconds":
+                    return v.ToString("0.##", CultureInfo.InvariantCulture) + " s";
                 default:
                     return ((int)v).ToString(CultureInfo.InvariantCulture);
             }
@@ -1355,17 +1562,19 @@ namespace DeepMine
             }
             if (!w.Upgrades.ForSale(d))
             {
-                // Closed for now: nothing for its next level to do in this mine yet (crew.power with no hard ground), or deeper.
+                bool noEffect = w.Upgrades.EffectLocked(d);
                 SetSkillCardTall(false, "");
                 skillCardBuy.SetIcon(UiKit.Ic("lock"));
-                skillCardBuy.SetText(loc.T(w.Upgrades.EffectLocked(d) ? "skill.no_effect" : "up.locked"));
+                skillCardBuy.SetText(loc.T(noEffect ? "skill.no_effect" : "up.locked"));
                 skillCardBuy.SetKind(ButtonKind.Secondary);
                 skillCardBuy.SetInteractable(false);
                 return;
             }
-            SetSkillCardTall(false, "");
             long cost = w.Upgrades.NextCost(d);
             bool can = w.Wallet.CanAfford(cost);
+            string balance = can ? ColonyText("강화 후  ","After  ","強化後  ") + UiFmt.Money(w.Wallet.BalanceCents-cost)
+                : UiFmt.Money(cost-w.Wallet.BalanceCents) + ColonyText(" 부족"," short"," 不足");
+            SetSkillCardTall(true, balance);
             skillCardBuy.SetIcon(UiKit.Ic("coin"));
             skillCardBuy.SetText(loc.F("up.buy_unlock",UiFmt.Money(cost)));
             skillCardBuy.SetKind(can ? ButtonKind.Primary : ButtonKind.Secondary);
@@ -1376,6 +1585,7 @@ namespace DeepMine
         {
             if (skillNodes == null)
             { return; }
+            signShop?.SetInteractable(!w.SignOwned && w.CanBuySign);
             string money = UiFmt.Money(w.Wallet.BalanceCents);
             if (money != skillMoneyShown)
             {
@@ -1420,7 +1630,7 @@ namespace DeepMine
                 int waitLevel;
                 if (reveal != 0 && !node.Owned && SkillTileWaits(node, out waitId, out waitLevel))
                 {
-                    reveal = 0;
+                    reveal = PlayerTraining.Replaces(waitId) ? 1 : 0;
                 }
                 ShowSkillNode(node, reveal);
                 ShowSkillFill(node);
@@ -1553,10 +1763,8 @@ namespace DeepMine
             }
             if (reveal == 0)
             { return; }
-            node.Available = can;
             node.Mount.sprite = MineArt.Socket(can);
             SizeSkillText(node);
-            node.Legend.color = can ? Theme.Amber : Theme.Bone;
             if ((came || freed) && !DeviceSettings.ReduceMotion)
             {
                 StartSkillAppear(node, came && newLines);
@@ -1564,7 +1772,6 @@ namespace DeepMine
             bool crew = SkillIsCrew(d) && reveal == 2;
             node.Badge.gameObject.SetActive(crew);
             node.BadgeBack.gameObject.SetActive(crew);
-            node.Lit = reveal == 2 && level >= node.First;
             node.Check.gameObject.SetActive(can || maxed);
             if (can || maxed) node.Check.sprite = MineArt.SkillPin(can,maxed);
             node.HoverShown = node.Button.Fx != null && node.Button.Fx.Hover;
@@ -1583,31 +1790,29 @@ namespace DeepMine
             if (reveal == 1)
             {
                 node.Icon.sprite = UiKit.Ic("lock");
-                node.Icon.color = Theme.Alpha(Color.white,.60f);
+                node.Icon.color = UiKit.MutedIcon;
                 node.Level.text = "";
                 return;
             }
             node.Icon.sprite = node.Glyph;
-            node.Icon.color = waits ? Theme.Low : Color.white;
-            node.Level.color = Theme.Bone;
-            // Levels of this tile: 3/5.
+            node.Icon.color = node.Badge.color = waits ? UiKit.MutedIcon : Color.white;
+            // Only count the levels on this tile, including the shorter final tile.
             int size = node.Last - node.First + 1;
             int mine = level - node.First + 1;
             // Past the sale cap (an old save) the last tile counts on, so the chip matches the card's value.
             mine = SkillLastTile(node) ? Mathf.Max(0, mine) : Mathf.Clamp(mine, 0, size);
-            node.Level.text = d.unit == "unlock" || mine == 0 ? "" : mine.ToString(CultureInfo.InvariantCulture) + "/" + size.ToString(CultureInfo.InvariantCulture);
+            node.Level.text = d.unit == "unlock" || mine == 0 ? "" : mine.ToString(CultureInfo.InvariantCulture) + "/" + Mathf.Max(size, mine).ToString(CultureInfo.InvariantCulture);
         }
 
-        /// <summary>Bought: a bright face. Not bought (or locked): a dark one. The pointer over it lifts either a step.</summary>
-        private static void ShowSkillFace(SkillNode node)
+        // A hover previews the card. Only a click pins the selection.
+        private void ShowSkillFace(SkillNode node)
         {
-            if (node.Available)
-                node.Face.color = MineArt.Paint(node.HoverShown ? 0x885232 : 0x603927);
-            else if (node.Reveal == 1)
-                node.Face.color = MineArt.Paint(0x232836);
-            else if (node.Lit)
-                node.Face.color = node.HoverShown ? SkillLitHover : SkillLit;
-            else node.Face.color = node.HoverShown ? SkillDarkHover : SkillDark;
+            bool pinned = skillCardPinned && skillCardNode == node;
+            bool open = node.Reveal == 2 && !node.Waited;
+            int face = pinned ? MineArt.SelectedFace : node.HoverShown ? MineArt.OptionHover : MineArt.OptionFace;
+            node.Face.color = open ? MineArt.Paint(face) : SkillDark;
+            node.Level.color = open ? UiKit.ActionInk : UiKit.MutedInk;
+            node.Legend.color = pinned ? Theme.Amber : open ? Theme.Bone : UiKit.MutedInk;
         }
 
         /// <summary>Every frame while the web is open: a tile under the pointer changes its face (a bool compare per tile).</summary>
@@ -1758,10 +1963,11 @@ namespace DeepMine
             return i >= 0 && skillNodes[i].Reveal != 0 ? skillNodes[i].Button.Rt : null;
         }
 
-        /// <summary>For probes and shots. 0 skills, 1 dig, 2 resumes, 3 main; null while the screen between digs is not up.</summary>
+        /// <summary>For probes and shots. 0 skills, 1 dig, 2 resumes, 3 main, 4 relics.</summary>
         public RectTransform StageHubRect(int which)
         {
-            return hubRoot != null && hubRoot.gameObject.activeInHierarchy && hubButtons[which] != null ? hubButtons[which].Rt : null;
+            if ((uint)which >= officeProps.Length || officeProps[which] == null) return null;
+            return officeProps[which].isActiveAndEnabled ? officeProps[which].Bounds : null;
         }
 
         /// <summary>For probes: the button that pays for the next stage (null when it is not shown).</summary>
@@ -1811,12 +2017,6 @@ namespace DeepMine
             }
         }
 
-        /// <summary>For probes and shots: the hire-all button while the resumes are open.</summary>
-        public RectTransform ResumeHireAllRect
-        {
-            get { return resumeRoot != null && resumeHireAll != null ? resumeHireAll.Rt : null; }
-        }
-
         public RectTransform SkillBuyRect
         {
             get { return skillCard != null && skillCard.gameObject.activeSelf ? skillCardBuy.Rt : null; }
@@ -1854,26 +2054,11 @@ namespace DeepMine
             }
         }
 
-        /// <summary>0 skills, 1 dig, 2 resumes, 3 main.</summary>
+        /// <summary>0 skills, 1 dig, 2 resumes, 3 main, 4 relics.</summary>
         public void StageHubPress(int which)
         {
-            if (hubRoot == null)
-            { return; }
-            switch (which)
-            {
-                case 0:
-                    OpenSkillWeb();
-                    break;
-                case 1:
-                    StartDig();
-                    break;
-                case 2:
-                    OpenResumes();
-                    break;
-                default:
-                    host.OpenMainMenu();
-                    break;
-            }
+            var target = StageHubRect(which);
+            if (target != null) target.GetComponent<Button>().onClick.Invoke();
         }
     }
 

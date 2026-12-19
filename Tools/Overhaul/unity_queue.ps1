@@ -2,7 +2,7 @@
 # agent working in parallel. The turn is an exclusive lock on Logs\Overhaul_v5\runs\.runner.lock, released when the
 # run ends (also when this script fails). Gives up with exit 5 after -WaitMinutes.
 # Usage (same parameters as unity_run.ps1, plus -WaitMinutes):
-#   & 'D:\Unity Sources\100K\Tools\Overhaul\unity_queue.ps1' -Name wp2a_edit -Mode editmode -Filter ProgressionTests
+#   & ./Tools/Overhaul/unity_queue.ps1 -Name wp2a_edit -Mode editmode -Filter ProgressionTests
 # Fault injection (the only safe way: the swap happens while this process holds the lock, so no other agent's Unity run
 # can compile the faulty source): -FaultTarget <file under Assets> -FaultSource <edited copy>. The original is restored
 # byte-identically after the run and its SHA-256 is checked; a failed restore exits 8 and prints the backup path.
@@ -24,7 +24,8 @@ param(
     [switch]$Reuse
 )
 $ErrorActionPreference = 'Stop'
-$runs = 'D:\Unity Sources\100K\Logs\Overhaul_v5\runs'
+$project = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '../..')).Path
+$runs = Join-Path $project 'Logs/Overhaul_v5/runs'
 New-Item -ItemType Directory -Force $runs | Out-Null
 # Two lanes: editor runs (tests, builds, compile) take .runner.lock, player runs take .player.lock, so one editor and
 # one player can run at the same time. -Exclusive (timing measurements, fault injection) takes both.
@@ -38,7 +39,7 @@ $reuseKey = ''
 if ($Reuse -and $FaultTarget -eq '' -and ($Mode -eq 'editmode' -or $Mode -eq 'playmode' -or $Mode -eq 'compile')) {
     $newest = [datetime]::MinValue
     foreach ($d in @('Assets', 'Packages', 'ProjectSettings')) {
-        foreach ($f in [System.IO.Directory]::EnumerateFiles((Join-Path 'D:\Unity Sources\100K' $d), '*', 'AllDirectories')) {
+        foreach ($f in [System.IO.Directory]::EnumerateFiles((Join-Path $project $d), '*', 'AllDirectories')) {
             $t = [System.IO.File]::GetLastWriteTimeUtc($f)
             if ($t -gt $newest) { $newest = $t }
         }
@@ -96,7 +97,7 @@ try {
     if ($DryRun) { $p['DryRun'] = $true }
     $blocked = $false
     if ($FaultTarget -ne '') {
-        $root = [IO.Path]::GetFullPath('D:\Unity Sources\100K\Assets') + '\'
+        $root = [IO.Path]::GetFullPath((Join-Path $project 'Assets')) + '\'
         $full = [IO.Path]::GetFullPath($FaultTarget)
         if (-not $full.StartsWith($root, [StringComparison]::OrdinalIgnoreCase) -or -not (Test-Path -LiteralPath $full) -or -not (Test-Path -LiteralPath $FaultSource)) {
             "BLOCKED: -FaultTarget must be an existing file under Assets and -FaultSource must exist." | Write-Output
@@ -113,7 +114,7 @@ try {
     if ($blocked) {
         $code = 4
     } else {
-        & 'D:\Unity Sources\100K\Tools\Overhaul\unity_run.ps1' @p
+        & (Join-Path $PSScriptRoot 'unity_run.ps1') @p
         $code = $LASTEXITCODE
     }
 } finally {

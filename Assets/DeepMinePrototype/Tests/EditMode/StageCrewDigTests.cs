@@ -122,6 +122,120 @@ namespace DeepMine.Tests
         }
 
         [Test]
+        public void WorkerCatchesAFrameIfTheLandingFloodsAfterTakeoff()
+        {
+            var w = TestWorlds.NewWithoutCaves(2165);
+            w.RestoreStage(8, false, 840, -32900, 0);
+            w.StartStage();
+            DebugWorldTools.Carve(w, 38, -326, 43, -310);
+            var a = DebugWorldTools.SpawnWorker(w, 40, -312);
+            TestWorlds.PlaceAt(w, a, 40, -312);
+            w.Crew.StageBegin(a);
+            var m = a.Motor;
+            m.SetPath(w, a, new System.Collections.Generic.List<PathStep> {
+                new PathStep { Nx = m.Nx, Ny = NavGrid.NavOfMeters(-326), Kind = StepKind.Fall }
+            });
+            m.Update(w, a, .1f);
+            m.Update(w, a, .5f);
+            Assert.AreEqual(MotorMode.Falling, m.Mode);
+            for (long x = 3950; x <= 4050; ++x)
+                w.Terrain.ReplaceCell(x, -32601, w.Generator.MagmaMaterial);
+            Assert.Greater(w.Magma.ActiveCount, 0);
+            for (int i = 0; i < 30 && m.Mode == MotorMode.Falling; ++i) m.Update(w, a, .1f);
+            Assert.IsTrue(m.Broken && !m.HasPath);
+            Assert.Greater(m.Y, -325.8);
+            Assert.Less(m.Y, -324);
+            Assert.IsFalse(w.Magma.Reaches(m.X, m.Y));
+            TestWorlds.PlaceAt(w, a, 40, -326);
+            // The established body probe begins two cells below the boot
+            // and samples every sixth cell. Put melt on a real sample.
+            w.Terrain.SetCell(4015, -32572, w.Generator.MagmaMaterial);
+            // Start a fresh liquid interval so gravity cannot move the
+            // injected contact before the first body sample.
+            w.Magma.Rebuild(0);
+            Assert.IsTrue(w.Magma.Reaches(m.X, m.Y));
+            w.Magma.Tick(0);
+            Assert.IsTrue(w.Magma.Reaches(m.X, m.Y));
+            Assert.IsTrue(a.StageOut, "Contact is still fatal after a successful catch.");
+        }
+
+        [Test]
+        public void AWorkerRetreatsFromNewHeatDuringWindup()
+        {
+            var w = TestWorlds.NewWithoutCaves(2165);
+            w.RestoreStage(8, false, 840, -32900, 0);
+            w.StartStage();
+            DebugWorldTools.Carve(w, 38, -326, 43, -322);
+            var a = DebugWorldTools.SpawnWorker(w, 40, -326);
+            TestWorlds.PlaceAt(w, a, 40, -326);
+            w.Crew.StageBegin(a);
+            w.Crew.SetState(a, WorkerState.Mining);
+            a.BeginSwing(w, 4000, -32601);
+            w.Terrain.ReplaceCell(4000, -32622, w.Generator.MagmaMaterial);
+            w.Terrain.RemoveCell(4000, -32621);
+            Assert.Greater(w.Magma.ActiveCount, 0);
+            w.Crew.Tick(.05f);
+            Assert.IsFalse(a.IsSwinging);
+            Assert.Greater(a.Motor.Y, -326);
+            Assert.Zero(a.LifetimeStrikes);
+            Assert.IsTrue(w.Crew.ReservationCount == 0);
+        }
+
+        [Test]
+        public void CleanupLeavesTheLastCellOverMeltForThePlayer()
+        {
+            var w = TestWorlds.NewWithoutCaves(2165);
+            w.RestoreStage(8, false, 840, -32900, 0);
+            w.StartStage();
+            byte hot = w.Generator.MagmaMaterial;
+            w.Terrain.ReplaceCell(4000, -32602, hot);
+            w.Terrain.RemoveCell(3999, -32601);
+            w.Terrain.RemoveCell(4001, -32601);
+            var gate = w.Player.Gate;
+            Assert.Zero(w.Magma.ActiveCount);
+            w.Mining.Sweep(4000,-32601,4000,-32601,gate,null,preserveMelt:hot);
+            Assert.IsTrue(w.Terrain.IsSolid(4000, -32601));
+            Assert.Zero(w.Magma.ActiveCount);
+            w.Mining.Sweep(4000,-32601,4000,-32601,gate,null);
+            Assert.IsFalse(w.Terrain.IsSolid(4000, -32601));
+            Assert.Greater(w.Magma.ActiveCount, 0);
+        }
+
+        [Test]
+        public void AnOrdinaryFaceCanBeSafeForOnePickButUnsafeForAnother()
+        {
+            var w = TestWorlds.NewWithoutCaves(2165);
+            w.RestoreStage(8, false, 840, -32900, 0);
+            w.StartStage();
+            DebugWorldTools.Carve(w, 38, -326, 43, -322);
+            var small = DebugWorldTools.SpawnWorker(w, 40, -326);
+            var large = DebugWorldTools.SpawnWorker(w, 40, -326);
+            foreach (var miner in new[] { small, large })
+            {
+                TestWorlds.PlaceAt(w, miner, 40, -326);
+                w.Crew.StageBegin(miner);
+            }
+            small.RangeLevel = 0;
+            large.RangeLevel = 10;
+            var rays = new JobRayCache.Rays();
+            AddHit(w, small, rays, 4000, -32601, "Soil");
+            Expect(w, large, rays, 4000, -32601);
+            large.BeginSwing(w, 4000, -32601);
+            float stamina = large.Stamina;
+            w.Terrain.ReplaceCell(4013, -32617, w.Generator.MagmaMaterial);
+            large.UpdateSwing(w, large.SwingDuration);
+            Assert.AreEqual("no_target", large.LastStrikeIssue);
+            Assert.Zero(large.LifetimeStrikes);
+            Assert.AreEqual(stamina, large.Stamina);
+            Assert.IsFalse(JobEvaluator.BestTargetFromRays(w, large, rays, 40, -326, out _, out _, out _));
+            Expect(w, small, rays, 4000, -32601);
+            small.BeginSwing(w, 4000, -32601);
+            small.UpdateSwing(w, small.SwingDuration);
+            Assert.AreEqual(1, small.LifetimeStrikes);
+            Assert.Zero(w.Magma.ActiveCount);
+        }
+
+        [Test]
         public void ASharedFaceExposingMeltDuringTheSwingCancelsTheReplacementHit()
         {
             WorkerAgent a = Begin(out GameWorld w);
@@ -173,16 +287,16 @@ namespace DeepMine.Tests
         }
 
         [Test]
-        public void TheCrewLeavesRibsBetweenSharedDownwardPassages()
+        public void EveryReachablePartOfAnOpenFaceCanBeMined()
         {
             WorkerAgent a = Begin(out GameWorld w);
             WorkerAgent b = DebugWorldTools.SpawnWorker(w, 5.4, 0);
             w.Crew.StageBegin(b);
             DebugWorldTools.Carve(w, 1, -1.5, 10, 1);
             var rays = new JobRayCache.Rays();
-            int passages = 0;
-            bool inside = false;
-            for (int x = 240; x < 900; x += 10)
+            // Walk the same unobstructed floor across several metres.
+            // Being between two imagined shafts may not exclude a real hit.
+            for (int x = 500; x < 900; x += 10)
             {
                 rays.Count = 0;
                 double fx = (x + 0.5) * WorldConstants.CellSize;
@@ -190,21 +304,21 @@ namespace DeepMine.Tests
                     out rays.HitX[0], out rays.HitY[0], out rays.Dist[0]);
                 Assert.IsTrue(rays.Hit[0]);
                 rays.Count = 1;
-                bool selected = JobEvaluator.BestTargetFromRays(w, a, rays, fx, -1.5, out _, out _, out _);
-                Assert.AreEqual(selected, JobEvaluator.BestTargetFromRays(w, b, rays, fx, -1.5, out _, out _, out _));
-                if (selected && !inside) passages++;
-                inside = selected;
+                Assert.IsTrue(JobEvaluator.BestTargetFromRays(w, a, rays, fx, -1.5, out var ax, out var ay, out _), "x=" + x);
+                Assert.IsTrue(JobEvaluator.BestTargetFromRays(w, b, rays, fx, -1.5, out var bx, out var by, out _), "x=" + x);
+                Assert.AreEqual(x, ax);
+                Assert.AreEqual(ax, bx);
+                Assert.AreEqual(ay, by);
             }
-            Assert.GreaterOrEqual(passages, 2);
         }
 
         [Test]
         public void AResumedDigHeadsForThePreviousFaceBeforeCuttingAtTheEntrance()
         {
             GameWorld w = TestWorlds.NewWithoutCaves(611);
-            DebugWorldTools.Carve(w, 6, -3.5, 8, 1);
+            DebugWorldTools.Carve(w, 6, -2.8, 8, 1);
             w.StageDeepCellX = 700;
-            w.StageDeepCellY = -350;
+            w.StageDeepCellY = -280;
             WorkerAgent a = DebugWorldTools.SpawnWorker(w, 5.4, 0);
             TestWorlds.PlaceAt(w, a, 5.4, 0);
             w.Crew.StageBegin(a);

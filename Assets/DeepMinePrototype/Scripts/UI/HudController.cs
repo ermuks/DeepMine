@@ -27,12 +27,9 @@ namespace DeepMine
         bool HeadlampsEnabled { get; set; }
         float SpeedMultiplier { get; }
         void SetMode(InteractionMode mode);
-        /// <summary>A stick of dynamite is in hand: the next left click throws it toward the pointer.</summary>
-        bool DynamiteAiming { get; }
-        /// <summary>Takes a stick in hand, or puts it away (the stage strip's button, Q).</summary>
-        void ToggleDynamiteAim();
         /// <summary>The bought instant return of my miner.</summary>
         void RecallPlayer();
+        void JoinDispatch();
         void TogglePause();
         void SetSpeed(float multiplier);
         void SaveGame();
@@ -83,7 +80,7 @@ namespace DeepMine
         public const float MinLogicalHeight = 900f;
         /// <summary>Height of the chip row along the top edge: a window never starts above its lower edge.</summary>
         public const float ToolbarHeight = ChipHeight;
-        private const float ChipHeight = 40f;
+        private const float ChipHeight = 48f;
         private const float BubblesBelowPixelsPerCell = 0.75f;
 
         private IGameUiHost host;
@@ -163,8 +160,6 @@ namespace DeepMine
                     return recallButton.Rt;
                 case "detail":
                     return detailButton.Rt;
-                case "rescue":
-                    return rescueButton.Rt;
                 case "mode_cancel":
                     return IsBuildMode(host.Mode) ? modeCancelButton.Rt : null;
                 case "queue_cancel":
@@ -312,10 +307,12 @@ namespace DeepMine
             SyncOcclusion(true);
             w.Toast += OnWorldToast;
             w.Sold += OnSold;
+            w.AutoMiningPaid += OnAutoMiningPaid;
+            w.VeinPaid += OnVeinPaid;
             w.Struck += OnStruck;
             w.Dialogue.LineSpoken += OnLine;
             w.Player.CommandFailed += OnCommandFailed;
-            w.GoalReachedEvent += () => Panels.ShowGoal();
+            w.GoalReachedEvent += Panels.ShowGoal;
             buildScope.Dispose();
         }
 
@@ -340,10 +337,13 @@ namespace DeepMine
             slowTimer = 0f;
         }
 
-        /// <summary>The goal depth as a round number ("100 km"), not with the three decimals a measured depth gets.</summary>
-        public static string GoalText()
+        internal static double GoalDepthMeters(GameWorld world) =>
+            world != null && world.StageRules ? world.Defs.Balance.oilFieldDepthMeters : WorldConstants.TargetDepthMeters;
+
+        /// <summary>Stage mines target the oil field. Classic mines retain the original personal depth goal.</summary>
+        public static string GoalText(GameWorld world = null)
         {
-            return (WorldConstants.TargetDepthMeters / 1000.0).ToString("0.###", CultureInfo.InvariantCulture) + UiFmt.Nb + "km";
+            return (GoalDepthMeters(world) / 1000.0).ToString("0.###", CultureInfo.InvariantCulture) + UiFmt.Nb + "km";
         }
 
         /// <summary>
@@ -398,7 +398,9 @@ namespace DeepMine
 
         // ------------------------------------------------------------------ tick
 
-        private Vector2 WorldToCanvas(double x, double y)
+        internal RectTransform WorldLayer => worldLayer;
+
+        internal Vector2 WorldToCanvas(double x, double y)
         {
             float scale = canvas.scaleFactor <= 0f ? 1f : canvas.scaleFactor;
             if (RenderView.Ready)
@@ -484,6 +486,21 @@ namespace DeepMine
         /// <summary>The map texture and anything else the sheets hold outside the scene go with the HUD (language switch, load, restart).</summary>
         private void OnDestroy()
         {
+            // Switching the language replaces this canvas while keeping the current mine.
+            if (w != null)
+            {
+                w.Toast -= OnWorldToast;
+                w.Sold -= OnSold;
+                w.AutoMiningPaid -= OnAutoMiningPaid;
+                w.VeinPaid -= OnVeinPaid;
+                w.Struck -= OnStruck;
+                w.Dialogue.LineSpoken -= OnLine;
+                w.Player.CommandFailed -= OnCommandFailed;
+                w.Progression.LevelUp -= OnWorkerLevelUp;
+                w.Recruitment.ResumeArrived -= OnResumeArrived;
+                w.Recruitment.StageUnlocked -= OnRecruitStage;
+                if (Panels != null) w.GoalReachedEvent -= Panels.ShowGoal;
+            }
             if (Panels != null)
             {
                 Panels.Dispose();
@@ -502,7 +519,7 @@ namespace DeepMine
             // Keep notifications above the status gauges, away from the miner and speech.
             if (w.StageRules)
             {
-                toastRoot.anchoredPosition = new Vector2(Theme.Edge + ToastMaxWidth * .5f, ToastBase);
+                PositionStageToasts();
                 Front.SheetChanged();
                 SyncOcclusion(false);
                 return;
@@ -615,12 +632,22 @@ namespace DeepMine
 
         private bool stageHub;
 
+        private void PositionStageToasts()
+        {
+            Vector2 anchor = stageHub ? new Vector2(.5f, 0f) : Vector2.zero;
+            toastRoot.anchorMin = toastRoot.anchorMax = anchor;
+            toastRoot.anchoredPosition = stageHub
+                ? new Vector2(0f, Theme.S32 + ToastRise)
+                : new Vector2(Theme.Edge + ToastMaxWidth * .5f, ToastBase);
+        }
+
         /// <summary>Stage rules, between digs: the HUD of the dig is out of the way.</summary>
         public void SetStageHub(bool on)
         {
             if (stageHub == on)
             { return; }
             stageHub = on;
+            PositionStageToasts();
             ApplyChromeVisibility();
         }
 

@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 
 namespace DeepMine
 {
@@ -35,6 +36,47 @@ namespace DeepMine
     /// </summary>
     public static class StageDigAim
     {
+        // Probe the pick footprint, never the generated map. A sealed pocket
+        // matters when the swing can remove the last solid cell beside it.
+        public static bool OpensMagma(GameWorld w, MiningShape shape) => OpensMagma(w, w.Player, shape);
+
+        internal static bool OpensMagma(GameWorld w, Agent miner, MiningShape shape)
+        {
+            if (!w.Generator.MagmaEnabled) return false;
+            shape.Bounds(out long x0, out long y0, out long x1, out long y1);
+            --x0; --y0; ++x1; ++y1;
+            if (miner.IsPlayer && y0 > -w.Generator.MagmaMinDepthCells) return false;
+            byte hot = w.Generator.MagmaMaterial;
+            bool Hits(long x,long y) => shape.Contains(x,y) && Diggable(w,miner,x,y);
+            for (long y=y0; y<=y1;)
+            {
+                long endY = Math.Min(y1,y|WorldConstants.ChunkMask);
+                for (long x=x0; x<=x1;)
+                {
+                    long endX = Math.Min(x1,x|WorldConstants.ChunkMask);
+                    var coord = ChunkCoord.FromCell(x,y);
+                    var chunk = w.Terrain.GetChunkOrNull(coord);
+                    if ((chunk == null || !chunk.Loaded) &&
+                        (w.Terrain.IsModified(coord) || w.Generator.RectMayHaveMagma(x,y,endX,endY)))
+                        chunk = w.Terrain.EnsureLoaded(coord);
+                    if (chunk != null && chunk.Loaded && !chunk.AllAir && chunk.Histogram[hot]>0)
+                    {
+                        for (long py=y; py<=endY; ++py)
+                        for (long px=x; px<=endX; ++px)
+                        {
+                            int index=(int)(((py&WorldConstants.ChunkMask)<<WorldConstants.ChunkShift) | (px&WorldConstants.ChunkMask));
+                            if (chunk.Cells[index]!=hot) continue;
+                            if (shape.Contains(px,py) && Diggable(w,miner,px,py)) return true;
+                            if (Hits(px-1,py) || Hits(px+1,py) || Hits(px,py-1) || Hits(px,py+1)) return true;
+                        }
+                    }
+                    x=endX+1;
+                }
+                y=endY+1;
+            }
+            return false;
+        }
+
         /// <summary>Within this many cells of the pointer, the nearest ground is taken as clicked exactly.</summary>
         public const int SnapCells = 8;
 
@@ -106,19 +148,54 @@ namespace DeepMine
         /// </summary>
         public static bool Resolve(GameWorld w, Agent a, double px, double py, out long tx, out long ty, out DigAimBlock why, out long bx, out long by)
         {
+            bool picked = PickFace(w, a, px, py, out tx, out ty, out why, out bx, out by);
+            long cx = DMath.CellOfMeters(px), cy = DMath.CellOfMeters(py);
+            var pointed = Classify(w, a, cx, cy);
+            // Allow the usual small snap beside a foundation or the floor. A click
+            // deep inside either must not order a walk to a distant, unrelated edge.
+            if (pointed != DigAimBlock.Nothing && pointed != DigAimBlock.None &&
+                (!picked || DistCells2(cx, cy, tx, ty) > SearchCells * SearchCells))
+            {
+                why = pointed;
+                bx = cx;
+                by = cy;
+                return false;
+            }
+            if (picked && ResolveFace(w, a, ref tx, ref ty))
+            {
+                why = DigAimBlock.None;
+                return true;
+            }
+            // An exposed edge of a sealed cavity is not an entrance. Only
+            // excavate towards a solid destination, never an empty air click.
+            if (pointed == DigAimBlock.None && TryOpening(w, a, px, py, out tx, out ty))
+            {
+                why = DigAimBlock.None;
+                return true;
+            }
+            if (picked || pointed == DigAimBlock.None) why = DigAimBlock.Unreachable;
+            return false;
+        }
+
+        private static bool PickFace(GameWorld w, Agent a, double px, double py, out long tx, out long ty,
+            out DigAimBlock why, out long bx, out long by)
+        {
             long cx = DMath.CellOfMeters(px);
             long cy = DMath.CellOfMeters(py);
             why = DigAimBlock.Nothing;
             bx = cx;
             by = cy;
             long bestBlockD = long.MaxValue;
+            // A slanting ray can hit the underside of the preceding chip,
+            // leaving no place to stand. When pointing at a shallow streak,
+            // use its exposed cap. Walking, reach and actual impact still
+            // go through the regular player order and terrain checks.
+            if (a.IsPlayer && w.StageRules && cy < 0 && cy >= -25 && TrySurfaceTrace(w,a,cx,cy,out tx,out ty))
+                return true;
             // 1. At the pointer: an exact click (and the old snap of a few cells) is kept, or where a swing at it from
             //    here really lands when a lip stands in the way.
             if (Nearest(w, a, cx, cy, 0, SnapCells, ref why, ref bx, ref by, ref bestBlockD, out tx, out ty))
-            {
-                SettleOnSwing(w, a, ref tx, ref ty);
-                return true;
-            }
+            { return true; }
             AgentMotor m = a.Motor;
             double reach = w.Defs.Balance.reachMeters;
             bool onBody = !w.Terrain.IsSolid(cx, cy) && Math.Abs(px - m.X) <= BodyHalfWidth && py >= m.Y && py <= m.Y + w.Defs.Balance.agentHeightMeters;
@@ -166,14 +243,9 @@ namespace DeepMine
                     DigAimBlock k = Classify(w, a, lx, ly);
                     if (k == DigAimBlock.None)
                     {
-                        long sx;
-                        long sy;
-                        if (MiningTargeting.CanStrikeFrom(w, m.X, m.Y, lx, ly, out sx, out sy) || HasStandSpot(w, lx, ly) || SwingTowards(w, a, lx, ly, out lx, out ly))
-                        {
-                            tx = lx;
-                            ty = ly;
-                            return true;
-                        }
+                        tx = lx;
+                        ty = ly;
+                        return true;
                     }
                     else
                     {
@@ -225,16 +297,9 @@ namespace DeepMine
                 }
                 if (cost < rayCost)
                 {
-                    if (here || HasStandSpot(w, nx, ny) || SwingTowards(w, a, nx, ny, out nx, out ny))
-                    {
-                        tx = nx;
-                        ty = ny;
-                        return true;
-                    }
-                    if (!rayOk)
-                    {
-                        Note(DigAimBlock.Unreachable, nx, ny, 0, ref why, ref bx, ref by, ref bestBlockD);
-                    }
+                    tx = nx;
+                    ty = ny;
+                    return true;
                 }
             }
             if (rayOk)
@@ -278,20 +343,73 @@ namespace DeepMine
             return IsTarget(w, a, hx, hy);
         }
 
-        /// <summary>A chosen cell the miner cannot strike as it is from here, but a swing at it lands close by: that cell instead.</summary>
-        private static void SettleOnSwing(GameWorld w, Agent a, ref long tx, ref long ty)
+        private static bool TrySurfaceTrace(GameWorld w,Agent a,long cx,long cy,out long tx,out long ty)
         {
-            long ax;
-            long ay;
-            if (MiningTargeting.CanStrikeFrom(w, a.Motor.X, a.Motor.Y, tx, ty, out ax, out ay))
-            { return; }
-            long hx;
-            long hy;
-            if (SwingLandsNear(w, a, tx, ty, out hx, out hy) || (!HasStandSpot(w, tx, ty) && SwingTowards(w, a, tx, ty, out hx, out hy)))
+            tx = cx;
+            ty = -1;
+            for (int i=0; i<w.LocalFinds.Count; i++)
+            {
+                var f=w.LocalFinds[i];
+                if (f.Side.Sign==0 || f.Y < -16 || Math.Abs(f.X-cx)>10 || Math.Abs(f.Y-cy)>9 ||
+                    !w.Terrain.IsSolid(f.X,f.Y)) continue;
+                return IsTarget(w,a,tx,ty);
+            }
+            return false;
+        }
+
+        // CanStrikeFrom allows a two-cell lip. The lip must also pass mining
+        // rights, even when the selected pixel beyond it is ordinary stone.
+        internal static bool CanHit(GameWorld w, Agent a, double fx, double fy, long tx, long ty) =>
+            MiningTargeting.CanStrikeFrom(w, fx, fy, tx, ty, out long hx, out long hy) &&
+            Diggable(w, a, hx, hy);
+
+        private static bool ResolveFace(GameWorld w, Agent a, ref long tx, ref long ty)
+        {
+            if (!IsTarget(w, a, tx, ty)) return false;
+            if (CanHit(w, a, a.Motor.X, a.Motor.Y, tx, ty)) return true;
+            if (SwingLandsNear(w, a, tx, ty, out var hx, out var hy))
             {
                 tx = hx;
                 ty = hy;
+                return true;
             }
+            // A theoretical stance inside a different cave is insufficient.
+            return HasStandSpot(w, tx, ty, a) || SwingTowards(w, a, tx, ty, out tx, out ty);
+        }
+
+        private static readonly List<DigTargeting.Candidate> opening = new List<DigTargeting.Candidate>(256);
+
+        // Work from the closest *connected* stance. If the pick already cut
+        // a slit deeper than arm's reach, widen just the next body footprint.
+        // Never schedule a path search from a per-frame hover.
+        internal static bool TryOpening(GameWorld w, Agent a, double px, double py, out long tx, out long ty)
+        {
+            tx = ty = 0;
+            var nav = w.Nav;
+            nav.NodeOfFoot(px, py - w.Defs.Balance.reachOriginHeight, out int sx, out int sy);
+            if (!w.ApproachFrom(a, ref sx, ref sy, 32, digging:true) ||
+                !nav.IsValidNode(sx, sy)) return false;
+            var foot = nav.FootOf(sx, sy);
+            double oy = foot.y + w.Defs.Balance.reachOriginHeight;
+            if (!TerrainQuery.Raycast(w.Terrain, foot.x, oy, px, py, TowardMeters, out tx, out ty, out _) ||
+                !Diggable(w, a, tx, ty)) return false;
+            if (CanHit(w, a, foot.x, foot.y, tx, ty)) return true;
+            if (DigTargeting.CorridorStrike(w, sx, sy, a.Power, px, py, opening, out tx, out ty) &&
+                IsTarget(w, a, tx, ty) && CanHit(w, a, foot.x, foot.y, tx, ty)) return true;
+
+            // At a diagonal step the two body boxes may fit while neither
+            // side fits. Chip the nearest lip facing into the turn.
+            double dx = px - foot.x, dy = py - oy;
+            double heading = Math.Atan2(dy, dx), reach = w.Defs.Balance.reachMeters;
+            for (int i = 1; i <= 8; ++i)
+            for (int sign = -1; sign <= 1; sign += 2)
+            {
+                double angle = heading + sign * i * Math.PI / 24;
+                if (TerrainQuery.Raycast(w.Terrain, foot.x, oy, foot.x + Math.Cos(angle) * reach,
+                    oy + Math.Sin(angle) * reach, reach, out tx, out ty, out _) &&
+                    IsTarget(w, a, tx, ty) && CanHit(w, a, foot.x, foot.y, tx, ty)) return true;
+            }
+            return false;
         }
 
         /// <summary>A cell this far past his reach that nobody can stand to strike is still dug toward (what is in the way is struck).</summary>
@@ -325,7 +443,7 @@ namespace DeepMine
         /// Somewhere my miner can stand (a valid node) and strike (x, y) from: the nodes whose feet lie within reach of
         /// the cell. When there is none, a path search for one can only fail, after every node it may look at.
         /// </summary>
-        public static bool HasStandSpot(GameWorld w, long x, long y)
+        public static bool HasStandSpot(GameWorld w, long x, long y, Agent from = null)
         {
             double reach = w.Defs.Balance.reachMeters;
             double tx = (x + 0.5) * WorldConstants.CellSize;
@@ -345,8 +463,10 @@ namespace DeepMine
                     WorldPoint f = w.Nav.FootOf(nx, ny);
                     long hx;
                     long hy;
-                    if (MiningTargeting.CanStrikeFrom(w, f.x, f.y, x, y, out hx, out hy))
-                    { return true; }
+                    if (!MiningTargeting.CanStrikeFrom(w, f.x, f.y, x, y, out hx, out hy) ||
+                        (from != null && !Diggable(w, from, hx, hy))) continue;
+                    int sx=nx, sy=ny;
+                    if (from==null || w.ApproachFrom(from,ref sx,ref sy,0,digging:true)) return true;
                 }
             }
             return false;

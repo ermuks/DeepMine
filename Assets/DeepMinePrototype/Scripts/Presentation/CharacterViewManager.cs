@@ -48,6 +48,7 @@ namespace DeepMine
 
         private sealed class AnimRuntime
         {
+            public MiningExpressions Face;
             public float Cycle;
             public double LastDistance;
             public float Time;
@@ -63,6 +64,8 @@ namespace DeepMine
             /// <summary>The simulation point the rig root was last placed for (capture read-back).</summary>
             public double RootX;
             public double RootY;
+            public CartView Cart;
+            public SpriteRenderer DigPick, SurveyLamp;
         }
 
         private GameWorld world;
@@ -80,12 +83,15 @@ namespace DeepMine
         public int MaxHeadlamps = 24;
         public int VisibleCount;
         public bool HeadlampsEnabled = true;
-        private float lastLampIntensity = -1f;
+        private readonly List<Vector3> lampPositions = new List<Vector3>(24);
         private const int MeMarkerOrder = 300;
         private const int RingOrder = 195;
         private const float MeMarkerGapPixels = 6f;
         /// <summary>24 body dots plus the four dots of the feelers.</summary>
         public const float HelmetTop = MinerDots.Height / 24f;
+        // Rendering only. The same 24-dot body spans 120 cm on the leader
+        // and 96 cm on workers. Paths, clearance and mining reach stay shared.
+        internal const float WorkerScale = .8f;
         private float unitsPerPixel;
         // My miner's mark: the outline is gone (round 2, W3), and since round 3 (B1) the one "me" symbol floats over the
         // helmet: the Positive diamond with its dark edge (MeMark), also on the map and in the depth chip. Always, from the
@@ -98,9 +104,9 @@ namespace DeepMine
         private const double TeleportMeters = 1.5;
         private const float DepartFade = 0.08f;
         /// <summary>A worker within NearFadeInner metres of my miner is drawn at NearFade; from NearFadeOuter on, in full.</summary>
-        private const float NearFade = 0.35f;
-        private const float NearFadeInner = 0.7f;
-        private const float NearFadeOuter = 1.3f;
+        private const float NearFade = 0.84f;
+        private const float NearFadeInner = 0.24f;
+        private const float NearFadeOuter = 0.62f;
         private const int ArriveFlashFrames = 2;
         private const float ArriveRingTime = 0.25f;
         private TeleportTracker playerPlacement;
@@ -115,7 +121,10 @@ namespace DeepMine
 
         public void Init(GameWorld w, WorldOrigin o, Camera camera, DeepMineCatalog cat)
         {
+            Unsubscribe();
             world = w;
+            world.Struck += OnStrike;
+            world.Sold += OnSale;
             origin = o;
             cam = camera;
             catalog = cat;
@@ -145,16 +154,16 @@ namespace DeepMine
                 go = Instantiate(prefab, root);
             }
             CharacterVisualRig rig = go.GetComponent<CharacterVisualRig>();
-            if (parts == null) parts = new MinerPartAtlas();
+            if (parts == null) parts = new MinerPartAtlas(office: true);
             rig.UseDots(parts, variant);
             RenderMaterials.ApplyLit(rig);
-            float scale = world.Defs.Balance.VisualScale;
-            go.transform.localScale = new Vector3(scale, scale, 1f);
             return rig;
         }
 
         private void Return(AnimRuntime rt)
         {
+            ReleaseCart(rt);
+            ReleaseGear(rt);
             if (rt.Rig == null)
             { return; }
             rt.Rig.SetFlash(false);
@@ -203,11 +212,43 @@ namespace DeepMine
 
         private void OnDestroy()
         {
+            Unsubscribe();
+            if (towPixel != null) Destroy(towPixel);
+            foreach (var sprite in fieldTools)
+            {
+                if (sprite == null) continue;
+                Destroy(sprite.texture);
+                Destroy(sprite);
+            }
             parts?.Dispose();
+        }
+
+        private void Unsubscribe()
+        {
+            if (world == null) return;
+            world.Struck -= OnStrike;
+            world.Sold -= OnSale;
+        }
+
+        private void OnStrike(Agent agent, MiningShape shape, StrikeResult hit)
+        {
+            if (!runtimes.TryGetValue(agent.Id, out var rt)) return;
+            rt.Face.Bind(agent, world.StageRuns);
+            rt.Face.Strike(world.Defs, shape.CenterY, hit);
+        }
+
+        private void OnSale(Agent agent, SaleReceipt receipt, Facility facility)
+        {
+            if (receipt.CellsSold <= 0 || receipt.TotalCents <= 0 ||
+                (world.StageRules && world.StagePhase != StagePhase.Running) ||
+                !runtimes.TryGetValue(agent.Id, out var rt)) return;
+            rt.Face.Bind(agent, world.StageRuns);
+            rt.Face.Sold();
         }
 
         private void TickViews(float dt, float speed)
         {
+            if (dt > 0f) parts?.RefreshEyes(Time.realtimeSinceStartupAsDouble);
             float h = cam.orthographicSize + 2f;
             float w = h * cam.aspect + 1f;
             // Visibility from the old camera centre (RenderView.CullCentre), so which bodies count as seen does not change.
@@ -222,7 +263,7 @@ namespace DeepMine
             motion = new MotionFrame(dt, speed, unitsPerPixel);
             CharacterVisualRig.BodyPixels = RenderView.Ready ? RenderView.SnapLength(world.Defs.Balance.agentHeightMeters) : 0.0;
             CharacterVisualRig.RigPixels = RenderView.Ready ? RenderView.PixelsPerMeter * world.Defs.Balance.VisualScale : 0.0;
-            WatchTeleport();
+            if (!world.DispatchOnly) WatchTeleport();
             visible += Show(world.Player, c, w, h, dt, ref lampUsed, visible);
             TickTeleport();
             PlaceMeMarker();
@@ -248,17 +289,210 @@ namespace DeepMine
             {
                 lamps[i].enabled = false;
             }
-            // Lamps add up: a crowd would bleach the helmets white, so each lamp dims as more of them are lit.
-            float lampIntensity = Mathf.Lerp(0.85f, 0.32f, Mathf.Clamp01((lampUsed - 2) / 12f));
-            if (Mathf.Abs(lampIntensity - lastLampIntensity) > 0.01f)
+            // Bound the total light in a crowd, without dimming a lone
+            // miner across the screen. Sample each transform only once.
+            lampPositions.Clear();
+            for (int i = 0; i < lampUsed; ++i) lampPositions.Add(lamps[i].transform.position);
+            for (int i = 0; i < lampUsed; ++i)
             {
-                lastLampIntensity = lampIntensity;
-                for (int i = 0; i < lamps.Count; i++)
+                float overlap = 0;
+                Vector3 pos = lampPositions[i];
+                for (int j = 0; j < lampUsed; ++j)
                 {
-                    lamps[i].intensity = lampIntensity;
+                    if (i == j) continue;
+                    Vector3 delta = lampPositions[j] - pos;
+                    float q = Mathf.Max(0, 1f - (delta.x * delta.x + delta.y * delta.y) / 6.25f);
+                    overlap += q * q;
                 }
+                float intensity = .85f / (1f + .78f * overlap);
+                if (Mathf.Abs(lamps[i].intensity - intensity) > .005f)
+                    lamps[i].intensity = intensity;
             }
             VisibleCount = visible;
+        }
+
+        private readonly Stack<SpriteRenderer> lampPool = new Stack<SpriteRenderer>();
+        private readonly Sprite[,] fieldTools = new Sprite[2,3];
+
+        private Sprite FieldTool(StaffGear tool,int rank)
+        {
+            int index = tool==StaffGear.Pick ? 0 : 1;
+            if (fieldTools[index,rank-1]==null)
+                fieldTools[index,rank-1] = tool==StaffGear.Pick ? MineArt.FieldPick(rank) : MineArt.FieldLens(rank);
+            return fieldTools[index,rank-1];
+        }
+
+        private SpriteRenderer RentLens()
+        {
+            if (lampPool.Count > 0) return lampPool.Pop();
+            var lamp = new GameObject("Survey lens").AddComponent<SpriteRenderer>();
+            lamp.sharedMaterial = RenderMaterials.CharacterLit;
+            lamp.sortingOrder = 631; // directly on top of the helmet in MinerDotView
+            return lamp;
+        }
+
+        private void ReleaseGear(AnimRuntime rt)
+        {
+            if (rt.DigPick != null)
+            {
+                ShowTool(rt.Rig);
+                rt.DigPick = null;
+            }
+            if (rt.SurveyLamp != null)
+            {
+                rt.SurveyLamp.enabled = false;
+                rt.SurveyLamp.transform.SetParent(root,false);
+                lampPool.Push(rt.SurveyLamp);
+                rt.SurveyLamp = null;
+            }
+        }
+
+        private void DrawGear(WorkerAgent worker, AnimRuntime rt, AnimState state)
+        {
+            int pick = world.GearRank(worker,StaffGear.Pick);
+            int survey = world.GearRank(worker,StaffGear.Survey);
+            if ((pick==0 && rt.DigPick != null) || (survey==0 && rt.SurveyLamp != null)) ReleaseGear(rt);
+            if (pick>0)
+            {
+                if(rt.DigPick==null) rt.DigPick=rt.Rig.Joint(RigJoint.Pickaxe).GetComponent<SpriteRenderer>();
+                // A field upgrade can happen with this very rig still on screen.
+                var sprite=FieldTool(StaffGear.Pick,pick);
+                if(rt.DigPick.sprite!=sprite) rt.DigPick.sprite=sprite;
+            }
+            if (survey==0) return;
+            if (rt.SurveyLamp == null)
+            {
+                rt.SurveyLamp = RentLens();
+                var lens = rt.SurveyLamp.transform;
+                lens.SetParent(rt.Rig.Joint(RigJoint.Helmet),false);
+                lens.localPosition = new Vector3(3.5f,2.5f) / MinerPartAtlas.Ppu;
+            }
+            var glass=FieldTool(StaffGear.Survey,survey);
+            if(rt.SurveyLamp.sprite!=glass) rt.SurveyLamp.sprite=glass;
+            rt.SurveyLamp.enabled = state != AnimState.Ladder;
+            rt.SurveyLamp.color = new Color(1,1,1,rt.Fade);
+        }
+
+        private sealed class CartView
+        {
+            public SpriteRenderer Body, Tow;
+            public double X, Y;
+            public float Tilt;
+            public int Shift;
+        }
+        private Sprite towPixel;
+        private readonly Stack<CartView> cartPool = new Stack<CartView>();
+
+        private CartView RentCart()
+        {
+            if (cartPool.Count != 0) return cartPool.Pop();
+            var view = new CartView();
+            view.Body = new GameObject("Haul cart").AddComponent<SpriteRenderer>();
+            view.Body.transform.SetParent(root,false);
+            view.Body.sharedMaterial = RenderMaterials.CharacterLit;
+            // Keep the load visible beside its driver, but behind every miner
+            // (200..239) when a cart swings over the face of a steep tunnel.
+            view.Body.sortingOrder = 199;
+            view.Body.enabled = false;
+            view.Tow = new GameObject("Tow bar").AddComponent<SpriteRenderer>();
+            view.Tow.transform.SetParent(root,false);
+            if (towPixel == null)
+                towPixel = Sprite.Create(Texture2D.whiteTexture,new Rect(0,0,1,1),new Vector2(.5f,.5f),1);
+            view.Tow.sprite = towPixel;
+            view.Tow.sharedMaterial = RenderMaterials.CharacterLit;
+            view.Tow.color = new Color32(218,152,76,255);
+            view.Tow.sortingOrder = 198;
+            return view;
+        }
+
+        private void ReleaseCart(AnimRuntime rt)
+        {
+            if (rt.Cart == null) return;
+            rt.Cart.Body.enabled = false;
+            rt.Cart.Tow.enabled = false;
+            cartPool.Push(rt.Cart);
+            rt.Cart = null;
+        }
+
+        // The two wheels, 14 dots apart in MineArt.HaulCart, each look for
+        // a supporting surface. Never snap to the floor of the next shaft.
+        private bool WheelFloor(double x, double trailY, double h, out double floor)
+        {
+            double top = trailY + .26 * h;
+            bool hit = TerrainQuery.Raycast(world.Terrain,x,top,x,top-1,.60*h,out _,out _,out double down);
+            floor = top - down;
+            return hit && down > 0;
+        }
+
+        private void DrawHaulCart(WorkerAgent a, AnimRuntime rt, float dt)
+        {
+            var cart = rt.Cart ??= RentCart();
+            double h = world.Defs.Balance.agentHeightMeters;
+            double span = h * .79, dot = h * .66 / 25;
+            double dx = rt.RootX-cart.X, dy = rt.RootY-cart.Y;
+            double d = Math.Sqrt(dx*dx + dy*dy);
+            bool reset = !cart.Body.enabled || cart.Shift != world.StageRuns || d > 4*h;
+            cart.Shift = world.StageRuns;
+            if (reset)
+            {
+                cart.X = rt.RootX - (a.Motor.Facing < 0 ? -span : span);
+                cart.Y = rt.RootY;
+            }
+            else if (d > span)
+            {
+                cart.X = rt.RootX - dx*span/d;
+                cart.Y = rt.RootY - dy*span/d;
+            }
+            else if (d < span * .98 && dt > 0)
+            {
+                // A stationary worker can turn to face a new rock. Keep
+                // the cart on its side instead of sweeping it through them.
+                double side = cart.X > rt.RootX ? span : -span;
+                if (a.Motor.Mode != MotorMode.Moving)
+                    cart.X += (rt.RootX+side-cart.X)*(1 - Math.Exp(-11*dt));
+                cart.Y += (rt.RootY-cart.Y)*(1 - Math.Exp(-12*dt));
+            }
+
+            int sign = cart.X > rt.RootX ? 1 : -1;
+            double mid = cart.X + sign * 1.5*dot;
+            bool left = WheelFloor(mid-7*dot,cart.Y,h,out double y0);
+            bool right = WheelFloor(mid+7*dot,cart.Y,h,out double y1);
+            bool supported = left || right;
+            float tilt = 0;
+            double baseY = cart.Y;
+            if (supported)
+            {
+                baseY = left && right ? (y0+y1)*.5 : left ? y0 : y1;
+                if (left && right)
+                    tilt = Mathf.Clamp((float)(Math.Atan2(y1-y0,14*dot)*Mathf.Rad2Deg),-32,32);
+            }
+            else
+            {
+                // Climbing a vertical face: tilt the hanging cart on its
+                // drawbar, without allowing it to snap through the ridge.
+                tilt = Mathf.Clamp((float)((rt.RootY-cart.Y) / h) * -sign * 55f,-46f,46f);
+            }
+            cart.Tilt = reset ? tilt : Mathf.MoveTowards(cart.Tilt,tilt,420*dt);
+            double radians = cart.Tilt * Mathf.Deg2Rad;
+            double sin = Math.Sin(radians), cos = Math.Cos(radians);
+            double x = mid - (1.5 * sign * cos + 12.5 * sin) * dot;
+            double y = baseY + (12.5 * cos - 1.5 * sign * sin) * dot;
+            var body = cart.Body;
+            body.sprite = MineArt.HaulCart(world.Crew.DriverRank(a),!a.Backpack.IsEmpty);
+            body.flipX = sign > 0;
+            float scale = (float)(25*dot) / body.sprite.bounds.size.y;
+            body.transform.localScale = new Vector3(scale,scale,1f);
+            body.transform.localPosition = origin.ToUnity(x,y,0f);
+            body.transform.localRotation = Quaternion.Euler(0,0,cart.Tilt);
+            body.enabled = true;
+            var axle = origin.ToUnity(mid-6*dot*sin,baseY+6*dot*cos,0f);
+            var hook = origin.ToUnity(rt.RootX,rt.RootY + h*.36*WorkerScale,0f);
+            var line = hook - axle;
+            var tow = cart.Tow.transform;
+            tow.localPosition = (axle+hook)*.5f;
+            tow.localRotation = Quaternion.Euler(0,0,Mathf.Atan2(line.y,line.x)*Mathf.Rad2Deg);
+            tow.localScale = new Vector3(line.magnitude,(float)h/26f,1);
+            cart.Tow.enabled = true;
         }
 
         private int Show(Agent a, WorldPoint c, float w, float h, float dt, ref int lampUsed, int visibleSoFar)
@@ -281,6 +515,8 @@ namespace DeepMine
                 runtimes[a.Id] = rt;
             }
             rt.Seen = true;
+            float proportion = a.IsPlayer ? 1f : WorkerScale;
+            float visualScale = world.Defs.Balance.VisualScale * proportion;
             if (rt.Rig == null || rt.Variant != a.Variant)
             {
                 Return(rt);
@@ -290,8 +526,9 @@ namespace DeepMine
                 if (rt.Rig == null)
                 { return 0; }
                 rt.Rig.ResetPose();
+                // Apply on checkout, including rigs returned from the pool.
+                rt.Rig.transform.localScale = new Vector3(visualScale, visualScale, 1f);
                 rt.Rig.SetOutline(false);
-                rt.Rig.SetCoverRing(a.IsPlayer);
                 rt.Rig.SetAlpha(1f);
                 rt.Fade = 1f;
                 rt.Rig.SetTint(a.IsPlayer ? 0f : a.Hue);
@@ -339,8 +576,8 @@ namespace DeepMine
                 rootY = shown.y;
             }
             // On the frame one cycle (each hand once) covers 40 cm: four of its 10 cm bars.
-            // Walking, two steps cover 80 cm: the legs are short, so they step often.
-            float stride = state == AnimState.Ladder ? 0.4f : state == AnimState.Climb ? 0.5f : 0.8f;
+            // Only free strides shorten. Ladder rungs keep their world spacing.
+            float stride = state == AnimState.Ladder ? 0.4f : (state == AnimState.Climb ? 0.5f : 0.8f) * proportion;
             rt.Cycle = (rt.Cycle + motion.GaitStep((float)(moved / stride))) % 1f;
             float swing = 0f;
             if (throwing)
@@ -376,21 +613,21 @@ namespace DeepMine
             {
                 // Struck cell centre relative to the feet, facing-local (the rig is flipped at its Visual root).
                 // The rig works in art metres (drawn 1.8 m tall) and is shown scaled down to the body height.
-                float inv = 1f / world.Defs.Balance.VisualScale;
+                float inv = 1f / visualScale;
                 strike = new Vector2((float)(((a.SwingTargetX + 0.5) * WorldConstants.CellSize - rootX) * (m.Facing >= 0 ? 1 : -1)) * inv,
                     (float)((a.SwingTargetY + 0.5) * WorldConstants.CellSize - rootY) * inv);
             }
+            rt.Face.Bind(a, world.StageRuns);
+            bool still = DeviceSettings.ReduceMotion;
+            rt.Rig.SetStars(a is WorkerAgent employee ? employee.Stars : 1);
+            rt.Rig.SetOfficeExpression(rt.Face.Tick(dt, still), still, (a.Id % 31) * .53f);
             rt.Rig.Pose(state, facing, rt.Cycle, rt.Time, swing, world.Defs.Balance.swingImpactFraction, strike);
-            if (a.IsPlayer)
-            {
-                rt.Rig.TickCoverRing();
-            }
-            else
+            if (!a.IsPlayer)
             {
                 // Workers standing where my miner stands are faded, so that mine is the one the eye finds.
                 PlayerAgent me = world.Player;
                 float fade = 1f;
-                if (me != null)
+                if (me != null && !world.DispatchOnly)
                 {
                     float dx = (float)(m.X - me.Motor.X);
                     float dy = (float)(m.Y - me.Motor.Y);
@@ -402,9 +639,17 @@ namespace DeepMine
                     rt.Rig.SetAlpha(fade);
                 }
             }
+            if (a is WorkerAgent worker)
+            {
+                DrawGear(worker,rt,state);
+                if (worker.IsCartDriver && !worker.StageOut) DrawHaulCart(worker,rt,dt);
+                else ReleaseCart(rt);
+            }
             if (HeadlampsEnabled && m.Y < -0.6 && lampUsed < MaxHeadlamps)
             {
                 Light2D lamp = GetLamp(lampUsed++);
+                Color tint = rt.SurveyLamp != null ? new Color(.54f,1f,.91f) : new Color(1f,.9f,.72f);
+                if (lamp.color != tint) lamp.color = tint;
                 // Follow the lamp's texel centre through the helmet's turn, scale and facing.
                 Transform helmet = rt.Rig.Joint(RigJoint.Helmet);
                 Vector3 bulb = state == AnimState.Ladder ? new Vector3(0f, .5f) : new Vector3(3.5f, 2.5f);
@@ -685,7 +930,7 @@ namespace DeepMine
         {
             while (lamps.Count <= index)
             {
-                Light2D l = LightUtil.Point("Headlamp", root, 3.2f, lastLampIntensity > 0f ? lastLampIntensity : 0.85f, new Color(1f, 0.9f, 0.72f, 1f));
+                Light2D l = LightUtil.Point("Headlamp", root, 3.2f, 0.85f, new Color(1f, 0.9f, 0.72f, 1f));
                 lamps.Add(l);
             }
             return lamps[index];

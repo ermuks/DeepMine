@@ -31,8 +31,8 @@ namespace DeepMine
         ConfineCursor,
         /// <summary>Held: the view follows my miner (Space).</summary>
         FollowHold,
-        /// <summary>Takes a stick of dynamite in hand: the next left click throws it (Q, or the button of the stage strip).</summary>
-        Dynamite,
+        /// <summary>Issue one ordinary strike at a time while held.</summary>
+        DigHold,
         Count
     }
 
@@ -40,7 +40,7 @@ namespace DeepMine
     /// The key table (design Logs/Overhaul_v5/design/wp4a_input_motor.md 2.1). One row per action: the key it is bound to
     /// and the label shown in tips come from the same row, so a rebinding changes both.
     /// GameInput itself still lives in CameraController.cs (owned by the pixel work while this was written); Apply moves
-    /// its bindings to this table and adds the look, follow and dynamite actions to its map. There are no walking or jump
+    /// its bindings to this table and adds the look and follow actions to its map. There are no walking or jump
     /// keys: my miner goes where the right button sends him.
     /// </summary>
     public static class GameKeys
@@ -97,7 +97,7 @@ namespace DeepMine
             new Row(GameAction.Recall, "<Keyboard>/g", null, "G"),
             new Row(GameAction.ConfineCursor, "<Keyboard>/c", null, "C"),
             new Row(GameAction.FollowHold, KeySpace, null, "Space"),
-            new Row(GameAction.Dynamite, "<Keyboard>/q", null, "Q")
+            new Row(GameAction.DigHold, "<Keyboard>/x", null, "X")
         };
 
         private static readonly string[] Labels = BuildLabels();
@@ -221,9 +221,9 @@ namespace DeepMine
                     {
                         a = move.FollowHold;
                     }
-                    else if (action == GameAction.Dynamite)
+                    else if (action == GameAction.DigHold)
                     {
-                        a = move.Dynamite;
+                        a = move.DigHold;
                     }
                     else if (action == GameAction.LookY)
                     {
@@ -251,14 +251,13 @@ namespace DeepMine
     }
 
     /// <summary>
-    /// Looking, following and the dynamite key, added to the GameInput map, and every other action rebound to the key table.
+    /// Looking and following are added to the GameInput map. Other actions use the key table.
     /// </summary>
     public sealed class GameMoveInput
     {
         /// <summary>Space held: the view follows my miner; let go, it stays where it is.</summary>
         public readonly InputAction FollowHold;
-        /// <summary>Q: a stick of dynamite in hand (again: put it away).</summary>
-        public readonly InputAction Dynamite;
+        public readonly InputAction DigHold;
         /// <summary>W/S: pans the free view up and down. While the view follows my miner they do nothing (and never move the miner).</summary>
         public readonly InputAction LookY;
 
@@ -275,7 +274,7 @@ namespace DeepMine
                 }
             }
             FollowHold = input.Map.AddAction("FollowHold", InputActionType.Button, GameKeys.RowOf(GameAction.FollowHold).Key);
-            Dynamite = input.Map.AddAction("Dynamite", InputActionType.Button, GameKeys.RowOf(GameAction.Dynamite).Key);
+            DigHold = input.Map.AddAction("DigHold", InputActionType.Button, GameKeys.RowOf(GameAction.DigHold).Key);
             LookY = input.Map.AddAction("LookY", InputActionType.Value);
             LookY.AddCompositeBinding("1DAxis").With("Negative", GameKeys.KeyS).With("Positive", GameKeys.KeyW);
             input.Map.Enable();

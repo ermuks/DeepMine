@@ -45,7 +45,98 @@ namespace DeepMine
         /// <summary>Id of the sale point this stage starts from (0: the camp on the surface).</summary>
         public int StagePostId;
         public int StageRuns;
-        public int PlayerDynamite;
+        // A new mine starts underground. Only leaving the office counts towards
+        // the next visit. StageRuns alone is lost when a normal save is loaded.
+        private bool hasLeftOffice;
+        private bool skipCommute;
+        public bool HasLeftOffice => hasLeftOffice;
+        public bool CanSkipCommute => StageRules && (hasLeftOffice || StageNumber > 1);
+        public bool SkipCommute
+        {
+            get => skipCommute;
+            set => skipCommute = CanSkipCommute && value;
+        }
+
+        internal void RestoreCommute(bool departed, bool skip)
+        {
+            hasLeftOffice = departed;
+            SkipCommute = skip;
+        }
+
+        // A single reusable sign. Its placement belongs to the current mine,
+        // while the purchase survives relocating the sale post.
+        public long SignCostCents => 2_500_000L;
+        public int SignRadiusCells => 125;
+        public bool SignOwned { get; private set; }
+        public long SignX { get; private set; }
+        public long SignY { get; private set; }
+        private int signStage;
+        public bool SignPlaced => SignOwned && signStage > 0 && (ContinuousMining || signStage == StageNumber);
+        public CrewBarrier CrewBarrier => SignPlaced
+            ? new CrewBarrier((SignX+.5)*WorldConstants.CellSize, (SignY+.5)*WorldConstants.CellSize,
+                SignRadiusCells*WorldConstants.CellSize) : default;
+
+        public bool SignOverlaps(double x, double y, double radius)
+        {
+            if (!SignPlaced) return false;
+            double dx = x-(SignX+.5)*WorldConstants.CellSize, dy = y-(SignY+.5)*WorldConstants.CellSize;
+            double reach = SignRadiusCells*WorldConstants.CellSize+radius;
+            return dx*dx+dy*dy <= reach*reach;
+        }
+
+        public bool CanBuySign => StageRules && StageNumber >= 6 && !SignOwned &&
+            StagePhase == StagePhase.Hub && Wallet.CanAfford(SignCostCents);
+
+        public bool BuySign()
+        {
+            if (!CanBuySign || !Wallet.TrySpend(SignCostCents,SpendKind.Upgrade)) return false;
+            SignOwned = true;
+            return true;
+        }
+
+        public bool CanPlaceSign(long x, long y)
+        {
+            if (!StageRules || StagePhase != StagePhase.Running || ReturningToPost || !SignOwned ||
+                SignPlaced || StageNumber < 6 || y >= 0 || y < StageFloorCellY ||
+                x < int.MinValue || x > int.MaxValue) return false;
+            var ch = Terrain.GetChunkOrNull(ChunkCoord.FromCell(x,y));
+            if (ch == null || !ch.Loaded || Terrain.IsSolid(x,y)) return false;
+            foreach (var f in Facilities.All)
+            {
+                if (!f.IsSalePoint) continue;
+                double dx = (x+.5)*WorldConstants.CellSize-f.x, dy = (y+.5)*WorldConstants.CellSize-f.y;
+                if (dx*dx + dy*dy < 1.75*1.75) return false;
+            }
+            return true;
+        }
+
+        public bool PlaceSign(long x, long y)
+        {
+            if (!CanPlaceSign(x,y)) return false;
+            SignX = x;
+            SignY = y;
+            signStage = StageNumber;
+            if (CrewOrderNow == CrewOrder.Rally &&
+                CrewBarrier.Contains((CrewRallyX+.5)*WorldConstants.CellSize,(CrewRallyY+.5)*WorldConstants.CellSize))
+                SetCrewOrder(CrewOrder.Down);
+            Crew.OnSignChanged();
+            return true;
+        }
+
+        public bool RemoveSign()
+        {
+            if (!SignPlaced || StagePhase != StagePhase.Running || ReturningToPost) return false;
+            ClearSignPlacement();
+            Crew.OnSignChanged();
+            return true;
+        }
+
+        private void ClearSignPlacement()
+        {
+            signStage = 0;
+            SignX = SignY = 0;
+        }
+
         /// <summary>Money earned since the dig began (for the screen between digs).</summary>
         public System.Numerics.BigInteger StageEarnedCents;
         private System.Numerics.BigInteger stageEarnedAtStart;
@@ -64,6 +155,24 @@ namespace DeepMine
             get { return stage; }
         }
 
+        /// <summary>The first depth band that reaches the oil field. Zero in the classic mine.</summary>
+        public int FinalStageNumber { get; private set; }
+        public bool FinalStage => StageRules && StageNumber >= FinalStageNumber;
+        public bool OilPipeInstalled => StageRules && GoalReached;
+        public bool CanInstallOilPipe => FinalStage && StagePhase == StagePhase.Hub &&
+            StageCleared && OilFieldReached && !OilPipeInstalled;
+
+        /// <summary>The wellhead taps the reservoir under the last diggable row.
+        /// The discovery and this free, permanent installation are separate milestones.
+        /// No oil is added to the backpack or booked as a sale.</summary>
+        public bool InstallOilPipe()
+        {
+            if (!CanInstallOilPipe) return false;
+            GoalReached = true;
+            RememberFirstOil();
+            return true;
+        }
+
         /// <summary>Depth (m) the mine must reach to clear a stage (1-based); 0 for stage 0 (the surface).</summary>
         public double StageDepthOf(int number)
         {
@@ -79,7 +188,7 @@ namespace DeepMine
 
         public double StageGoalDepth
         {
-            get { return StageDepthOf(StageNumber); }
+            get { return FinalStage ? Defs.Balance.oilFieldDepthMeters : StageDepthOf(StageNumber); }
         }
 
         public double StageBaseDepth
@@ -145,7 +254,13 @@ namespace DeepMine
         /// </summary>
         public int HiresPerRound
         {
-            get { return stage == null ? int.MaxValue : (Upgrades.Level("crew.recruit") > 0 ? Math.Max(1, (int)UpgradeOr("crew.slots", 1f)) : 0); }
+            get
+            {
+                if (stage == null) return int.MaxValue;
+                if (Upgrades.Level("crew.recruit") == 0) return 0;
+                int hires = Math.Max(1, (int)UpgradeOr("crew.slots", 1f));
+                return HiresWithSeal(hires);
+            }
         }
 
         /// <summary>Hires made since the last dig ended (the free starter worker does not count). Saved: a reload gives no extra hires.</summary>
@@ -159,7 +274,7 @@ namespace DeepMine
         /// <summary>What opening stage `number` costs (cents); 0 for the first.</summary>
         public long StageUnlockCost(int number)
         {
-            if (stage == null || number <= 1)
+            if (ContinuousMining || stage == null || number <= 1)
             { return 0; }
             long[] table = stage.unlockCents;
             if (table == null || table.Length == 0)
@@ -181,13 +296,13 @@ namespace DeepMine
         /// <summary>The stage after this one is paid for: the next dig goes down into it.</summary>
         public bool NextStageUnlocked
         {
-            get { return StageUnlocked > StageNumber; }
+            get { return !FinalStage && StageUnlocked > StageNumber; }
         }
 
         /// <summary>Between digs, this stage's depth dug and the next one not yet paid for.</summary>
         public bool CanUnlockNextStage
         {
-            get { return stage != null && StagePhase == StagePhase.Hub && StageCleared && !NextStageUnlocked; }
+            get { return !ContinuousMining && stage != null && !FinalStage && StagePhase == StagePhase.Hub && StageCleared && !NextStageUnlocked; }
         }
 
         /// <summary>Pays for the next stage (between digs, once this one is cleared). The next dig goes down into it.</summary>
@@ -268,19 +383,39 @@ namespace DeepMine
             return m == null || m.Hardness >= 99 ? 0 : m.Hardness;
         }
 
-        private float CarryDrain(Agent a)
+        internal float CarryDrain(Agent a)
         {
-            return a.IsPlayer ? UpgradeOr("player.carry", stage.carryDrainPerSecond) : UpgradeOr("crew.carry", stage.carryDrainPerSecond);
+            float rate = UpgradeOr(a.IsPlayer ? "player.carry" : "crew.carry", stage.carryDrainPerSecond);
+            if (a is WorkerAgent worker)
+            {
+                if (worker.IsCartDriver) rate *= 1f - CartDrainDiscount(Crew.DriverRank(worker)) / 100f;
+                if (GearMarks(worker,StaffGear.Cart)==2) rate *= .75f;
+            }
+            return EquippedDrain(rate, a.IsPlayer);
         }
 
         private void InitStage(BalanceData b)
         {
             stage = b.stage != null && b.stage.enabled ? b.stage : null;
             Fmt.MassDivisor = stage != null ? Math.Max(1, stage.valueDivisor) : 1;
+            if (stage == null) return;
+            int bands = stage.depths != null ? stage.depths.Length : 0;
+            for (int i = 1; i <= bands; i++)
+            {
+                if (StageDepthOf(i) < b.oilFieldDepthMeters) continue;
+                FinalStageNumber = i;
+                return;
+            }
+            double tail = b.oilFieldDepthMeters - StageDepthOf(bands);
+            FinalStageNumber = bands + Math.Max(1, (int)Math.Ceiling(tail / Math.Max(1.0, stage.depthStepAfter)));
         }
 
         private void NewGameStage()
         {
+            recovery.Clear();
+            shop = new WorkshopSave();
+            SignOwned = false;
+            ClearSignPlacement();
             StageNumber = 1;
             StageUnlocked = 1;
             StagePhase = StagePhase.Running;
@@ -290,29 +425,64 @@ namespace DeepMine
             StageDeepCellX = 0;
             StagePostId = 0;
             StageRuns = 0;
+            RestoreCommute(false, false);
             HiresThisRound = 0;
             stageDoneFor = 0f;
             stageEndAsked = false;
             if (stage == null)
             { return; }
-            BeginStageRun();
+            if (ContinuousMining)
+            {
+                GrantStarterWorker();
+                BeginStageRun();
+                EnterOffice(StageEnd.None);
+            }
+            else BeginStageRun();
         }
 
-        /// <summary>A loaded mine opens on the screen between digs, my miner at the stage's sale point.</summary>
-        public void RestoreStage(int number, bool cleared, long deepX, long deepY, int postId)
+        /// <summary>Ordinary saves open at the post. An interrupted delivery keeps every bag at its saved position.</summary>
+        public void RestoreStage(int number, bool cleared, long deepX, long deepY, int postId, bool pipeInstalled = false, bool keepCargo = false)
         {
             if (stage == null)
             { return; }
-            StageNumber = Math.Max(1, number);
-            StageCleared = cleared;
+            StageNumber = Math.Min(FinalStageNumber, Math.Max(1, number));
+            if (!SignPlaced || StageNumber < 6 || SignY >= 0 || SignY < StageFloorCellY ||
+                SignX < int.MinValue || SignX > int.MaxValue) ClearSignPlacement();
+            // A mine from a longer depth band may have already passed this objective.
+            // Preserve actual depth and the paid unlocks without requiring another hit below the new floor.
+            StageCleared = cleared || deepY <= StageFloorCellY;
+            UnlockBreakthrough();
             StageDeepCellX = deepX;
             StageDeepCellY = deepY;
             StagePostId = postId;
+            if (FinalStage)
+            {
+                StageCleared |= number > FinalStageNumber;
+                if (StageCleared && !OilFieldReached) OilFieldReachedAt = Clock.SimTime;
+            }
+            // Keep the last station when it is playable. If an older mine has a deeper
+            // station, re-enter through the nearest existing one above this objective.
+            var post = Facilities.Get(postId);
+            if (post == null || -post.y >= StageGoalDepth)
+            {
+                StagePostId = 0;
+                double bestDepth = 0;
+                foreach (var f in Facilities.All)
+                {
+                    if (!f.IsSalePoint || -f.y <= bestDepth || -f.y >= StageGoalDepth) continue;
+                    StagePostId = f.id;
+                    bestDepth = -f.y;
+                }
+            }
+            GoalReached = FinalStage && StageCleared && pipeInstalled;
+            shop.dispatch = shop.joined = false;
+            Player.StageHidden = false;
             Rights.FloorCellY = StageFloorCellY;
             StagePhase = StagePhase.Hub;
+            stageEndAsked = false;
             LastStageEnd = StageEnd.None;
             StageEarnedCents = 0;
-            Dynamites.Clear();
+            ResetAutoDynamite();
             // A mine saved before the upgrade station was taken away loses it here.
             for (int i = Facilities.All.Count - 1; i >= 0; i--)
             {
@@ -321,17 +491,15 @@ namespace DeepMine
                     Facilities.Remove(Facilities.All[i]);
                 }
             }
-            int sx;
-            int sy;
-            StageStartNode(out sx, out sy);
-            Player.Backpack.Clear();
+            if (!keepCargo) Player.Backpack.Clear();
             Player.StageOut = false;
             Player.Motor.Sinks = true;
-            Player.Motor.Teleport(Nav, sx, sy);
+            // RestoreAgent has already positioned the existing player at the saved face.
+            // Only BeginStageRun takes the miner to the new shift's departure point.
             for (int i = 0; i < Crew.Workers.Count; i++)
             {
                 WorkerAgent a = Crew.Workers[i];
-                a.Backpack.Clear();
+                if (!keepCargo) a.Backpack.Clear();
                 Crew.StageCollapse(a);
                 a.StageHidden = true;
             }
@@ -346,26 +514,84 @@ namespace DeepMine
         {
             if (stage == null || r.Removed <= 0 || r.MinCellY >= StageDeepCellY)
             { return; }
-            StageDeepCellY = r.MinCellY;
-            StageDeepCellX = shape.CenterX;
-            if (!StageCleared && StageDeepMeters >= StageGoalDepth)
+            RecordStageDepth(shape.CenterX, r.MinCellY);
+        }
+
+        private void RecordStageDepth(long x, long y)
+        {
+            StageDeepCellY = y;
+            StageDeepCellX = x;
+            if (!StageCleared && StageDeepCellY <= StageFloorCellY)
             {
                 StageCleared = true;
-                RaiseToast("toast.stage_clear", null);
+                UnlockBreakthrough();
+                // Strikes and real descents through open caves share the same gate.
+                // The boundary marks the top of the reservoir. No random vein is required.
+                if (!FinalStage) RaiseToast("toast.stage_clear", null);
+                else if (!OilFieldReached) OnOilFieldReached();
             }
         }
 
-        /// <summary>From the screen between digs: the next dig begins (one stage down if the goal was dug and the next stage paid for).</summary>
+        // A natural void has no rock to strike at the threshold. Count a
+        // miner's crossing only, without inventing a cut, ore or a deeper post.
+        private readonly List<(Agent miner, long x)> caveCrossings = new List<(Agent, long)>();
+        private bool checkResumedCave;
+
+        private void CheckCaveCrossing(Agent a)
+        {
+            if (StageCleared || ReturningToPost || (a.IsPlayer && DispatchOnly) ||
+                a.StageOut || a.StageHidden || a.Motor.Isolated || !Generator.CavesEnabled ||
+                a.StageLastPlacement != a.Motor.PlacementSerial) return;
+            long floor = Rights.FloorCellY;
+            double line = floor * WorldConstants.CellSize;
+            if (a.Motor.Y > line) return;
+            bool resume = checkResumedCave && a.StageLastY <= line;
+            if (!resume && (a.StageLastY <= line || !a.Motor.MovedThisFrame)) return;
+            double fraction = resume ? 0 : (a.StageLastY - line) / (a.StageLastY - a.Motor.Y);
+            long x = DMath.CellOfMeters(a.StageLastX + (a.Motor.X - a.StageLastX) * fraction);
+            if (!Generator.CaveAt(Generator.CaveRegionX(x), Generator.CaveRegionY(floor), out var cave) ||
+                !Generator.InCave(ref cave, x, floor) || !Terrain.IsCaveOpened(cave.Key) ||
+                Terrain.IsSolid(x, floor)) return;
+            if (resume)
+            {
+                // A saved trip may predate the crossing rule. Require an
+                // unbroken column in the same opened cave, never a sealed room.
+                long feet = DMath.CellOfMeters(a.StageLastY);
+                if (feet < cave.MinY) return;
+                for (long y = feet; y < floor; ++y)
+                    if (!Generator.InCave(ref cave, x, y) || Terrain.IsSolid(x, y)) return;
+            }
+            caveCrossings.Add((a, x));
+        }
+
+        private void ResolveCaveCrossings()
+        {
+            foreach (var crossing in caveCrossings)
+            {
+                var a = crossing.miner;
+                if (a.StageOut || a.StageHidden || a.Motor.PlacementSerial != a.StageLastPlacement ||
+                    Magma.Reaches(a.Motor.X, a.Motor.Y)) continue;
+                RecordStageDepth(crossing.x, StageFloorCellY);
+                break;
+            }
+            caveCrossings.Clear();
+        }
+
+        /// <summary>Start the next dig from the deepest open post.</summary>
         public void StartStage()
         {
             if (stage == null || StagePhase != StagePhase.Hub)
             { return; }
+            UnlockBreakthrough();
+            if (ContinuousMining) { EnterField(false); return; }
             if (StageCleared && NextStageUnlocked)
             {
+                ClearSignPlacement();
                 StageNumber++;
                 StageCleared = false;
                 BuildStagePost();
             }
+            hasLeftOffice = true;
             StagePhase = StagePhase.Running;
             BeginStageRun();
         }
@@ -381,12 +607,16 @@ namespace DeepMine
 
         private void BeginStageRun()
         {
+            checkResumedCave = false;
+            CartLoads = 0;
             Rights.FloorCellY = StageFloorCellY;
             StageRuns++;
+            BeginCrewLife();
             stageDoneFor = 0f;
             stageEndAsked = false;
             LastStageEndIdleWorkers = 0;
             stageEarnedAtStart = Wallet.LifetimeEarnedCents;
+            PendingHeartSales = 0;
             StageEarnedCents = 0;
             ApplyAllStats();
             PlayerAgent p = Player;
@@ -394,16 +624,14 @@ namespace DeepMine
             p.Backpack.Clear();
             p.Stamina = p.MaxStamina;
             p.StageOut = false;
-            PlayerDynamite = (int)UpgradeOr("player.dynamite", 0f);
+            ResetAutoDynamite(departing: true);
             int sx;
             int sy;
             StageStartNode(out sx, out sy);
             p.Motor.Isolated = false;
             p.Motor.Sinks = true;
             p.Motor.Teleport(Nav, sx, sy);
-            p.StageLastX = p.Motor.X;
-            p.StageLastY = p.Motor.Y;
-            int crewDynamite = (int)UpgradeOr("crew.dynamite", 0f);
+            p.RememberStagePosition();
             for (int i = 0; i < Crew.Workers.Count; i++)
             {
                 WorkerAgent a = Crew.Workers[i];
@@ -411,14 +639,13 @@ namespace DeepMine
                 a.Stamina = a.MaxStamina;
                 a.StageOut = false;
                 a.StageHidden = false;
-                a.Dynamite = crewDynamite;
                 a.Motor.Isolated = false;
                 a.Motor.Teleport(Nav, sx, sy);
-                a.StageLastX = a.Motor.X;
-                a.StageLastY = a.Motor.Y;
+                a.RememberStagePosition();
                 Crew.StageBegin(a);
             }
             Paths.ClearCache();
+            BeginCart();
             if (StageStarted != null)
             {
                 StageStarted();
@@ -439,6 +666,75 @@ namespace DeepMine
                 rx = nx;
                 ry = ny;
             }
+            // A mined-out platform edge still counts as a valid grip. After
+            // an accident it must not drop the next shift into the same hole
+            // before anyone has issued a command. Use existing footing only.
+            if (f != null && f.kind == FacilityKind.Outpost && !Nav.HasGround(rx, ry) &&
+                hazardStage == StageNumber && Clock.SimTime < avoidHeatUntil &&
+                Math.Abs(Nav.FootOf(rx, ry).x - (hazardX + .5) * WorldConstants.CellSize) <= Defs.Balance.agentWidthMeters)
+            {
+                Nav.NodeOfFoot(f.x, f.y, out int center, out int level);
+                for (int i = nx; i >= center; --i)
+                {
+                    if (!Nav.HasGround(i, level)) continue;
+                    rx = i;
+                    ry = level;
+                    break;
+                }
+            }
+        }
+
+        // All candidate rooms must contain the actual shaft. The nearest melt on either
+        // side therefore bounds every possible centre. Scan that span once, including
+        // the slab and one intact cell between the excavation and the melt.
+        private bool TryStagePostSite(ref long centre, long half, long bottom, long top, out bool tidy)
+        {
+            tidy = true;
+            if (!Generator.MagmaEnabled) return true;
+            long shaft = StageDeepCellX;
+            long min = shaft - half + 1, max = shaft + half;
+            // The normal edge sweep can also remove loose rock outside the room.
+            int margin = Math.Max(Mining.SweepMarginCells, Mining.SweepThinCells + 2) + 2;
+            long left = min - half - margin, right = max + half - 1 + margin;
+            byte hot = Generator.MagmaMaterial;
+            for (long y = bottom - 1; y <= top + margin;)
+            {
+                long endY = Math.Min(y | WorldConstants.ChunkMask, top + margin);
+                for (long x = left; x <= right;)
+                {
+                    long endX = Math.Min(x | WorldConstants.ChunkMask, right);
+                    ChunkCoord cc = ChunkCoord.FromCell(x, y);
+                    // The generator is only a broad filter. Melt can have moved or crusted in a saved mine.
+                    if (Terrain.IsModified(cc) || Generator.RectMayHaveMagma(x, y, endX, endY))
+                    {
+                        TerrainChunk chunk = Terrain.EnsureLoaded(cc);
+                        if (!chunk.AllAir && chunk.Histogram[hot] != 0)
+                        {
+                            for (long py = y; py <= endY; ++py)
+                            {
+                                int row = (int)(py & WorldConstants.ChunkMask) << WorldConstants.ChunkShift;
+                                for (long px = x; px <= endX; ++px)
+                                {
+                                    if (chunk.Cells[row | (int)(px & WorldConstants.ChunkMask)] != hot) continue;
+                                    if (px >= centre - half - margin && px < centre + half + margin) tidy = false;
+                                    if (py > top + 1) continue;
+                                    if (px <= shaft) min = Math.Max(min, px + half + 2);
+                                    else max = Math.Min(max, px - half - 1);
+                                    if (min > max) return false;
+                                }
+                            }
+                        }
+                    }
+                    x = endX + 1;
+                }
+                y = endY + 1;
+            }
+            const int step = WorldConstants.NavCellSize;
+            min = -DMath.FloorDiv(-min, step) * step;
+            max = DMath.FloorDiv(max, step) * step;
+            if (min > max) return false;
+            centre = Math.Max(min, Math.Min(max, centre));
+            return true;
         }
 
         /// <summary>
@@ -454,16 +750,26 @@ namespace DeepMine
             long floorY = -(long)Math.Round(depth * WorldConstants.CellsPerMeter);
             long top = floorY + (long)Math.Round(stage.platformHeightMeters * WorldConstants.CellsPerMeter) - 1;
             long thick = Math.Max(10L, (long)Math.Round(stage.platformFloorMeters * WorldConstants.CellsPerMeter));
-            ExcavateAndTidy(centre - half, floorY, centre + half - 1, Math.Min(-1L, top));
+            if (!TryStagePostSite(ref centre, half, floorY - thick, top, out bool tidy))
+            {
+                // The new depth is unlocked. Keep the previous station and shaft intact
+                // instead of opening the seam or trying to build again on every shift.
+                Paths.ClearCache();
+                Crew.ClearWorkFront();
+                return;
+            }
+            cx = (double)centre / WorldConstants.CellsPerMeter;
+            if (tidy) ExcavateAndTidy(centre - half, floorY, centre + half - 1, Math.Min(-1L, top));
+            else Excavate(centre - half, floorY, centre + half - 1, Math.Min(-1L, top));
             byte mat = Generator.MaterialAt(centre - half - 4, floorY - thick - 4);
-            if (mat == WorldConstants.Air)
+            if (mat == WorldConstants.Air || mat == Generator.MagmaMaterial)
             {
                 mat = Defs.Materials.IdOf("Stone");
             }
             Terrain.BeginBatch();
             try
             {
-                for (long y = floorY - thick; y < floorY; y++)
+            for (long y = floorY - thick; !ContinuousMining && y < floorY; y++)
                 {
                     for (long x = centre - half; x < centre + half; x++)
                     {
@@ -480,18 +786,18 @@ namespace DeepMine
             Facilities.Add(FacilityKind.WorkLamp, cx + 1.0, -depth, 0.2, 0, 0);
             StagePostId = f.id;
             RestoreFoundations();
+            BuildStarterGallery(centre, floorY);
+            EnsureRelicGround();
             Paths.ClearCache();
             // A new stage starts from its own sale point: the places where the stage above was dug are no front any more.
             Crew.ClearWorkFront();
         }
 
-        /// <summary>The player closes the dig (at the sale point, or from the pause menu).</summary>
+        /// <summary>Resolve committed work, then settle the whole shift in place.</summary>
         public void RequestStageEnd()
         {
-            if (stage != null && StagePhase == StagePhase.Running)
-            {
-                stageEndAsked = true;
-            }
+            if (stage == null || StagePhase != StagePhase.Running || stageEndAsked) return;
+            PrepareReturn();
         }
 
         public bool PlayerAtStageSalePoint
@@ -504,6 +810,7 @@ namespace DeepMine
         {
             if (a.StageOut)
             { return; }
+            MarkCrewHazard(a);
             a.StageOut = true;
             a.Backpack.Clear();
             a.Stamina = 0f;
@@ -512,16 +819,18 @@ namespace DeepMine
             if (wa != null)
             {
                 Crew.StageCollapse(wa);
+                if (ContinuousMining) BeginRecovery(wa);
                 RaiseToast("toast.stage_down", wa.Name(Defs.Loc.IsKorean));
                 return;
             }
             Player.CancelAll(this);
-            EndStage(StageEnd.Collapsed);
+            if (ContinuousMining) EnterOffice(StageEnd.Collapsed);
+            else EndStage(StageEnd.Collapsed);
         }
 
         private static bool StageSpent(Agent a)
         {
-            return a.StageOut || (!a.HasStaminaForStrike && a.Backpack.IsEmpty);
+            return a.StageOut || (!a.HasStaminaForStrike && a.Backpack.IsEmpty && !a.IsSwinging && a.Job == null);
         }
 
         /// <summary>
@@ -542,22 +851,23 @@ namespace DeepMine
 
         private void TickStage(float dt)
         {
+            if (ContinuousMining) { TickContinuousStage(); return; }
             if (stage == null || StagePhase != StagePhase.Running)
             { return; }
             Rights.FloorCellY = StageFloorCellY;
             StageEarnedCents = Wallet.LifetimeEarnedCents - stageEarnedAtStart;
+            caveCrossings.Clear();
             PlayerAgent p = Player;
             DrainCarrying(p, dt);
-            if (!p.Backpack.IsEmpty && !p.IsSwinging)
+            if (!ReturningToPost && !p.Backpack.IsEmpty && !p.IsSwinging && p.Job==null)
             {
-                Facility f = Facilities.SalePointAtFoot(p.Motor.X, p.Motor.Y);
-                if (f != null)
-                {
-                    SellBackpack(p, f);
-                }
+                // A resumed full bag or the last point spent walking must
+                // also settle without requiring another strike.
+                if (p.Backpack.IsFull || !p.HasStaminaForStrike) SettleFieldBag();
+                else if (PlayerAtStageSalePoint) SellBackpack(p,StageSalePoint);
             }
             // My miner decides for itself: while it has stamina or a load the dig stays open, whatever the crew does.
-            bool all = StageSpent(p);
+            bool all = StageSpent(p) && Dynamites.Count == 0;
             int idle = 0;
             for (int i = 0; i < Crew.Workers.Count; i++)
             {
@@ -570,9 +880,10 @@ namespace DeepMine
                     idle++;
                 }
             }
+            checkResumedCave = false;
             if (stageEndAsked)
             {
-                EndStage(StageEnd.Returned);
+                if (CanCompleteReturn()) EndStage(StageEnd.Returned);
                 return;
             }
             stageDoneFor = all ? stageDoneFor + dt : 0f;
@@ -584,15 +895,15 @@ namespace DeepMine
             }
         }
 
-        /// <summary>A loaded backpack costs stamina for every second on the move, the same every second.</summary>
+        /// <summary>The carrying cost is a fixed rate for any nonempty load, even above 100%.</summary>
         private void DrainCarrying(Agent a, float dt)
         {
             double x = a.Motor.X;
             double y = a.Motor.Y;
             bool moved = Math.Abs(x - a.StageLastX) > 1e-4 || Math.Abs(y - a.StageLastY) > 1e-4;
-            a.StageLastX = x;
-            a.StageLastY = y;
-            if (!moved || a.StageOut || a.Backpack.IsEmpty || a.Stamina <= 0f)
+            if (y < a.StageLastY || checkResumedCave) CheckCaveCrossing(a);
+            a.RememberStagePosition();
+            if (ContinuousMining || !moved || a.StageOut || a.Backpack.IsEmpty || a.Stamina <= 0f)
             { return; }
             a.Stamina = Math.Max(0f, a.Stamina - CarryDrain(a) * dt);
         }
@@ -601,21 +912,24 @@ namespace DeepMine
         {
             if (StagePhase != StagePhase.Running)
             { return; }
+            if (why == StageEnd.Returned) SettleShiftBags();
+            stageEndAsked = false;
             StagePhase = StagePhase.Hub;
             LastStageEnd = why;
+            FinishCart();
+            FinishSupplies();
             // A stick still in the air does not wait for the next dig.
-            Dynamites.Clear();
+            ResetAutoDynamite();
             StageEarnedCents = Wallet.LifetimeEarnedCents - stageEarnedAtStart;
             Player.CancelAll(this);
-            // What nobody carried to the sale point is left in the pit.
+            Player.EndStageActions();
+            Player.StrikeLockUntil = double.NegativeInfinity;
+            // The final sale is already committed on voluntary return.
             Player.Backpack.Clear();
-            // Between digs my miner stands at the sale point, alone: the crew waits out of sight.
-            int sx;
-            int sy;
-            StageStartNode(out sx, out sy);
+            // The hub looks at the actual last position, including a stop between nodes.
             Player.StageOut = false;
             Player.Motor.Isolated = false;
-            Player.Motor.Teleport(Nav, sx, sy);
+            Player.Motor.Stop(this, Player);
             for (int i = 0; i < Crew.Workers.Count; i++)
             {
                 WorkerAgent a = Crew.Workers[i];

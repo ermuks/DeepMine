@@ -42,6 +42,11 @@ namespace DeepMine
         public long StrikeY;
         public int Retries;
         public bool Automatic;
+        // Keep the grip while an upward order waits for its path or the pick.
+        internal bool BraceOnFrame;
+        internal bool Traverse;
+        internal bool HeatTraverse;
+        internal int JoinDepth;
         /// <summary>Dig: swings made so far, and how many in a row removed nothing.</summary>
         public int Strikes;
         public int Misses;
@@ -60,13 +65,17 @@ namespace DeepMine
         /// should that cell be gone when the order starts, the click is resolved again from here.
         /// </summary>
         public bool Aimed;
+        // A solid clicked behind the visible face. Keep the original destination
+        // while StrikeX/Y and the reservation follow the next legal bite.
+        public bool ExcavateToAim;
+        internal float FollowUpSeconds;
         public double AimX;
         public double AimY;
     }
 
     /// <summary>
     /// The main character. Driven only by explicit commands:
-    ///  - right-click terrain = one Mine command = approach + exactly one swing (one impact). One click, one swing.
+    ///  - a Mine command strikes once, except an explicit click into solid rock clears a route to that cell.
     ///  - a Dig command = walk near a point and keep striking the ground around it (DigTargeting picks each cell) until
     ///    that area is cleared. No mouse button gives it now: it is kept for a later "keep digging" unlock.
     ///  - mine commands queue FIFO (QueueLimit); a move/sell/interact click or Escape clears the queue.
@@ -78,6 +87,10 @@ namespace DeepMine
     {
         public readonly List<PlayerCommand> Queue = new List<PlayerCommand>();
         public PlayerCommand Current;
+        // Delegate click routes only. Direct steering is still at full risk.
+        internal bool FollowingClick => Current != null && !HasDirectInput && !DirectPaused &&
+            (Current.Type == PlayerCommandType.Mine || Current.Type == PlayerCommandType.Dig ||
+             Current.Type == PlayerCommandType.Move || Current.Type == PlayerCommandType.MoveToNode);
         public int QueueLimit = 16;
         public bool AutoReturnUnlocked;
         public bool AutoReturnEnabled = true;
@@ -136,25 +149,91 @@ namespace DeepMine
         }
 
         /// <summary>
-        /// Stage rules: strike the cell StageDigAim resolved for a click at (aimX, aimY). Null when the queue is full.
+        /// Stage rules: strike the cell StageDigAim resolved for a click at (aimX, aimY). Null when the order cannot start.
         /// </summary>
         public PlayerCommand EnqueueAimedMine(long cellX, long cellY, double aimX, double aimY)
         {
             PlayerCommand c = AddMine(cellX, cellY);
+            if (c != null) SetAim(c,cellX,cellY,aimX,aimY);
+            return c;
+        }
+
+        private static void SetAim(PlayerCommand c, long cellX, long cellY, double aimX, double aimY)
+        {
+            c.Aimed = true;
+            c.AimX = aimX;
+            c.AimY = aimY;
+            c.StrikeX = cellX;
+            c.StrikeY = cellY;
+        }
+
+        private static bool WithinSnap(long dx, long dy) =>
+            dx*dx + dy*dy <= StageDigAim.SnapCells * StageDigAim.SnapCells;
+
+        /// <summary>Commit a stage click only after confirming the next playable face.</summary>
+        public PlayerCommand ClickMine(GameWorld w, double x, double y, float speed = 1f)
+        {
+            if (!CanStartMining || !StageDigAim.Resolve(w, this, x, y, out var tx, out var ty, out _, out _, out _))
+                return null;
+            long cx = DMath.CellOfMeters(x), cy = DMath.CellOfMeters(y);
+            bool aiming = Current != null && Current.Type == PlayerCommandType.Mine && Current.Aimed;
+            bool same = aiming && cx == DMath.CellOfMeters(Current.AimX) && cy == DMath.CellOfMeters(Current.AimY);
+            bool approaching = aiming && !DirectPaused && Queue.Count == 0 &&
+                (Current.Phase == CommandPhase.Moving || Current.Phase == CommandPhase.Pathing ||
+                 Current.Phase == CommandPhase.Pending || Current.Phase == CommandPhase.WaitingStamina);
+            if (approaching && same) return Current;
+
+            // Tiny cursor shifts within one face should not abort a climb or
+            // restart the wind-up. Anchor the tolerance to the original face
+            // so a series of small moves can still change the destination.
+            bool nearby = aiming && WithinSnap(tx-Current.CellX,ty-Current.CellY) &&
+                          WithinSnap(tx-Current.StrikeX,ty-Current.StrikeY);
+            bool windUp = aiming && Current.Phase == CommandPhase.Acting && IsSwinging && !ImpactDone && Job == null;
+            bool repeat = (same || nearby) && (!windUp || StageDigAim.IsTarget(w,this,Current.StrikeX,Current.StrikeY));
+            bool queued = Current != null && Current.Type == PlayerCommandType.Mine &&
+                          Current.Phase == CommandPhase.Acting && (repeat || Job != null);
+            PlayerCommand c;
+            if (approaching && nearby && (Current.Phase != CommandPhase.WaitingStamina ||
+                StageDigAim.CanHit(w,this,Motor.X,Motor.Y,tx,ty)))
+            {
+                c = Current;
+            }
+            else if (windUp && !repeat && StageDigAim.CanHit(w,this,Motor.X,Motor.Y,tx,ty))
+            {
+                // The player's swing duration is independent of the rock. A
+                // new reachable face can take the same unpaid swing. A target
+                // requiring travel still interrupts it immediately below.
+                Queue.Clear();
+                c = Current;
+                c.CellX = tx;
+                c.CellY = ty;
+                c.WorldX = (tx+.5)*WorldConstants.CellSize;
+                c.WorldY = (ty+.5)*WorldConstants.CellSize;
+                AimSwing(w,tx,ty);
+            }
+            else
+            {
+                if (queued) Queue.Clear();
+                else
+                {
+                    if (IsSwinging && ImpactDone && Job == null) CutSwingAfterImpact();
+                    CancelAll(w);
+                }
+                c = AddMine(tx,ty);
+            }
             if (c != null)
             {
-                c.Aimed = true;
-                c.AimX = aimX;
-                c.AimY = aimY;
-                c.StrikeX = cellX;
-                c.StrikeY = cellY;
+                SetAim(c,tx,ty,x,y);
+                c.ExcavateToAim = !(queued && repeat && cx == tx && cy == ty) &&
+                    StageDigAim.Diggable(w, this, cx, cy);
+                c.FollowUpSeconds = .16f * Math.Min(10f, speed);
             }
             return c;
         }
 
         private PlayerCommand AddMine(long cellX, long cellY)
         {
-            if (PendingCount >= QueueLimit)
+            if (PendingCount >= QueueLimit || (StageGate && !CanStartMining))
             { return null; }
             PlayerCommand c = new PlayerCommand();
             c.Serial = ++serial;
@@ -238,7 +317,7 @@ namespace DeepMine
         /// <summary>A strike may start: stamina for it, and the swing before it has run its full time even if it was cut short.</summary>
         public bool ReadyToStrike(GameWorld w)
         {
-            return HasStaminaForStrike && w.Clock.SimTime >= StrikeLockUntil;
+            return (w.StageRules ? CanStartMining : HasStaminaForStrike) && w.Clock.SimTime >= StrikeLockUntil;
         }
 
         private bool FarFromPause()
@@ -266,7 +345,15 @@ namespace DeepMine
         /// </summary>
         private bool PauseForDirectInput(GameWorld w)
         {
-            if (Current != null && Current.Phase != CommandPhase.Pending)
+            if (Current != null && Current.JoinDepth < 0)
+            {
+                // A key takes over the trip to work permanently, including
+                // before the first step. Keep the player's buffered jump.
+                Current.Query?.Cancel();
+                Current = null;
+                Motor.StopOnSegment(w, this, false);
+            }
+            else if (Current != null && Current.Phase != CommandPhase.Pending)
             {
                 Motor.StopOnSegment(w, this, true);
                 if (Motor.HasPath)
@@ -301,7 +388,7 @@ namespace DeepMine
         /// </summary>
         private void CutSwingAfterImpact()
         {
-            StrikeLockUntil = swingStartedAt + SwingDuration;
+            StrikeLockUntil = Math.Max(StrikeLockUntil,swingStartedAt + SwingDuration);
             IsSwinging = false;
             if (Current != null && Current.Type == PlayerCommandType.Mine && Current.Phase == CommandPhase.Acting)
             {
@@ -317,6 +404,7 @@ namespace DeepMine
         /// <summary>Replaces every command with "dig the ground around this point" (see DigTargeting for the area).</summary>
         public void IssueDig(GameWorld w, double x, double y)
         {
+            if (w.StageRules && !CanStartMining) return;
             CancelAll(w);
             PlayerCommand c = new PlayerCommand();
             c.Serial = ++serial;
@@ -329,20 +417,48 @@ namespace DeepMine
             NoteNewOrder();
         }
 
+        // One trip on explicit field entry. Each leg runs through the normal
+        // motor, can be replaced with a click, and never queues any digging.
+        internal void JoinWorkFront(GameWorld w, int destination = 0)
+        {
+            if (PendingCount != 0 || HasDirectInput || !w.ContinuousMining || w.Crew.ActiveCount == 0 ||
+                !w.Crew.Colony.PlayerJoinLeg(Motor.Ny, ref destination, out int x, out int y)) return;
+            var point = w.Nav.FootOf(x, y);
+            Current = new PlayerCommand {
+                Serial = ++serial, Type = PlayerCommandType.MoveToNode, Phase = CommandPhase.Pending,
+                Automatic = true, JoinDepth = destination,
+                NodeX = x, NodeY = y, WorldX = point.x, WorldY = point.y
+            };
+        }
+
         public void IssueMove(GameWorld w, double x, double y)
         {
+            bool continuingTraverse = Motor.HoldingFrame || (Current != null && Current.Traverse);
             CancelAll(w);
             PlayerCommand c = new PlayerCommand();
             c.Serial = ++serial;
             c.Type = PlayerCommandType.Move;
             c.WorldX = x;
             c.WorldY = y;
+            // A short lateral move beside exposed melt is a traverse on the
+            // frame. A lower click still requests a descent, at full risk.
+            if (w.StageRules && Motor.Sinks && w.Nav.OpenIsFrame && y < 0 &&
+                y >= Motor.Y - WorldConstants.NavCellMeters * .5 && y <= Motor.Y + w.Defs.Balance.reachOriginHeight &&
+                Math.Abs(x - Motor.X) <= 4 && Math.Abs(x - Motor.X) >= WorldConstants.NavCellMeters &&
+                (continuingTraverse || StandingOnCrust(w) || w.Magma.NearFlow(Motor.X, Motor.Y, 4) ||
+                 FragileFloor(w, Motor.X, Motor.Y) || FragileFloor(w, x, y)))
+                c.Traverse = c.BraceOnFrame = true;
             Queue.Add(c);
             NoteNewOrder();
         }
 
         public void IssueSell(GameWorld w, Facility f)
         {
+            if(w.StageRules)
+            {
+                if(!IsSwinging) w.SettleFieldBag();
+                return;
+            }
             CancelAll(w);
             Queue.Add(MakeFacilityCommand(PlayerCommandType.Sell, f));
             NoteNewOrder();
@@ -372,6 +488,8 @@ namespace DeepMine
         /// <summary>Clears queued and current commands. A swing already past its impact frame finishes its animation only.</summary>
         public void CancelAll(GameWorld w)
         {
+            Motor.HoldingFrame = false;
+            holdUntil = 0;
             Queue.Clear();
             if (Current != null)
             {
@@ -390,6 +508,27 @@ namespace DeepMine
         }
 
         // ------------------------------------------------------------------ tick
+
+        private double holdUntil;
+
+        private bool ShouldBraceForOrder()
+        {
+            if (QueueHeld || (DirectPaused && !orderWhileDriving && simNow < resumeAt)) return false;
+            var order = Current ?? (Queue.Count > 0 ? Queue[0] : null);
+            // A planned detour can legitimately pass below the target. Only
+            // interrupt the previous fall, never a step of the new route.
+            if (order == null || order.Phase == CommandPhase.Moving) return false;
+            if (order.Automatic) return order.JoinDepth < 0;
+            if (order.Type != PlayerCommandType.Mine && order.Type != PlayerCommandType.Dig &&
+                order.Type != PlayerCommandType.Move) return false;
+            // Start the approach from here, including targets slightly below
+            // the hand. Passive sinking must not run ahead of the new route.
+            if (order.Aimed && order.Type == PlayerCommandType.Mine) return true;
+            if (order.Phase == CommandPhase.Pending &&
+                (order.WorldY > Motor.Y || (order.Aimed && order.AimY > Motor.Y)))
+                order.BraceOnFrame = true;
+            return order.BraceOnFrame;
+        }
 
         public void Tick(GameWorld w, float dt)
         {
@@ -429,8 +568,29 @@ namespace DeepMine
                 }
                 if (SwingFinishedThisFrame && Current != null && Current.Type == PlayerCommandType.Mine && Current.Phase == CommandPhase.Acting)
                 {
-                    Current.Phase = CommandPhase.Done;
-                    Current = null;
+                    var c = Current;
+                    // Re-evaluate from the actual landing point on the next tick.
+                    // No free terrain changes or extra swings past a replacement order.
+                    if (c.ExcavateToAim && Queue.Count == 0 && CanStartMining && LastStrike != null &&
+                        LastStrike.Removed > 0 && AimStillSolid(w, c))
+                    {
+                        c.Strikes++;
+                        c.Retries = 0;
+                        c.Query = null;
+                        c.Phase = CommandPhase.Pending;
+                    }
+                    else
+                    {
+                        // Avoid sliding several metres down a shaft between two
+                        // clicks on the ceiling or upper wall. Direct input releases
+                        // immediately, and the normal motor still requires support.
+                        if (c.FollowUpSeconds > 0 && Queue.Count == 0 && CanStartMining &&
+                            !directInput && Motor.Ny < 0 && w.Nav.OpenIsFrame &&
+                            c.AimY > Motor.Y &&
+                            LastStrike != null && LastStrike.Removed > 0)
+                            holdUntil = simNow + c.FollowUpSeconds;
+                        FinishDig(c);
+                    }
                 }
                 else if (SwingFinishedThisFrame && Current != null && Current.Type == PlayerCommandType.Dig && Current.Phase == CommandPhase.Acting)
                 {
@@ -457,13 +617,23 @@ namespace DeepMine
                 }
                 return;
             }
+            bool interruptJoin = directInput && Current != null && Current.JoinDepth < 0;
             if (directInput && PauseForDirectInput(w))
             {
                 resumeAt = simNow + w.Defs.Balance.playerResumeDelaySeconds;
             }
             // Floor-only landing is for falls of the miner's own doing: not while an order runs, not from its own strike.
             Motor.DirectContext = (Current == null || DirectPaused) && !ownStrikeFall;
-            Motor.UpdateDirect(w, this, dt);
+            if (directInput || Current != null || Queue.Count != 0 || !CanStartMining)
+            {
+                holdUntil = 0;
+                Motor.HoldingFrame = false;
+            }
+            // A key can arrest a planned join drop on a valid grip in the
+            // same way an upward click arrests an earlier movement order.
+            bool brace = w.StageRules && Motor.Sinks && (interruptJoin || (!directInput &&
+                (ShouldBraceForOrder() || ((Motor.HoldingFrame || simNow < holdUntil) && !Motor.Airborne && w.Nav.OpenIsFrame))));
+            Motor.UpdateDirect(w, this, dt, brace);
             if (ownStrikeFall && !Motor.Airborne)
             {
                 ownStrikeFall = false;
@@ -504,6 +674,26 @@ namespace DeepMine
                 Queue.RemoveAt(0);
                 Current.Phase = CommandPhase.Pending;
             }
+            if (Current.ExcavateToAim && Current.Phase != CommandPhase.Pending &&
+                !w.Terrain.IsSolid(DMath.CellOfMeters(Current.AimX), DMath.CellOfMeters(Current.AimY)))
+            {
+                // Stop as soon as another miner finishes the job, even during a long approach.
+                Current.Query?.Cancel();
+                if (Current.Phase == CommandPhase.Moving) Motor.StopOnSegment(w, this, false);
+                FinishDig(Current);
+                return;
+            }
+            // A previous swing can fill the pack, or the walk to the ore can use the last
+            // stamina. Waiting for regeneration would leave a stage command stuck forever.
+            if (w.StageRules && !CanStartMining &&
+                (Current.Type == PlayerCommandType.Mine || Current.Type == PlayerCommandType.Dig))
+            {
+                Current.Query?.Cancel();
+                if (Current.Phase == CommandPhase.Moving) Motor.StopOnSegment(w, this, false);
+                if (Current.Strikes > 0) FinishDig(Current);
+                else Fail(w, Current, Backpack.IsFull ? "fail.backpack_full" : "fail.no_stamina");
+                return;
+            }
             switch (Current.Phase)
             {
                 case CommandPhase.Pending:
@@ -535,7 +725,8 @@ namespace DeepMine
             LastFailKey = key;
             LastFailTime = w.Clock.SimTime;
             Current = null;
-            if (CommandFailed != null)
+            // The return strip reports a blocked route once, even if the path is retried.
+            if (CommandFailed != null && !(w.ReturningToPost && c.Type == PlayerCommandType.Sell))
             {
                 CommandFailed(c);
             }
@@ -784,9 +975,17 @@ namespace DeepMine
 
         private void StartMove(GameWorld w, PlayerCommand c)
         {
+            if (c.Traverse && TryTraverse(w, c)) return;
             int gx;
             int gy;
-            if (!w.FindStandNodeNear(c.WorldX, c.WorldY, out gx, out gy))
+            // The ordinary destination search projects through open air to the
+            // floor. A click up the back wall should target the grip itself.
+            bool wall = c.BraceOnFrame && w.Nav.OpenIsFrame && c.WorldY < 0 &&
+                !w.Terrain.IsSolid(DMath.CellOfMeters(c.WorldX), DMath.CellOfMeters(c.WorldY));
+            bool found = wall ? w.FindStandNodeNear(c.WorldX, c.WorldY, 0, out gx, out gy)
+                              : w.FindStandNodeNear(c.WorldX, c.WorldY, out gx, out gy);
+            if (!found ||
+                !w.ApproachFrom(this,ref gx,ref gy,20))
             {
                 Fail(w, c, "fail.no_destination");
                 return;
@@ -798,7 +997,20 @@ namespace DeepMine
         {
             c.NodeX = gx;
             c.NodeY = gy;
+            // A click in open air can project to a floor now covered in melt.
+            // Never send a miner into it to discover that it is unsafe.
+            if (w.ContinuousMining && w.Magma.ActiveCount > 0)
+            {
+                var feet = w.Nav.FootOf(gx, gy);
+                if (w.Magma.HotPassage(feet.x, feet.y))
+                {
+                    FinishDig(c);
+                    return;
+                }
+            }
             PathQuery q = w.NewQuery(this, 0);
+            if (w.ContinuousMining) q.Barrier = default(CrewBarrier).WithFlow(w.Magma);
+            if (c.JoinDepth < 0) q.FrameDescent = q.ShaftReturn = true;
             q.Mode = GoalMode.Node;
             q.GoalNx = gx;
             q.GoalNy = gy;
@@ -807,6 +1019,286 @@ namespace DeepMine
             c.Phase = CommandPhase.Pathing;
             w.Paths.Submit(q);
             PollPath(w, c);
+        }
+
+        // An aimed miner can grip the back wall at any height. The long-range
+        // navigation graph models downward travel as a fall to a floor. First
+        // try a short, clear approach on the wall, ending at actual pick reach.
+        private readonly List<PathStep> wallSteps = new List<PathStep>(64);
+
+        private static bool UnsafeDigStep(GameWorld w, int x, int y, int nx, int ny)
+        {
+            if (!w.ContinuousMining || w.Magma.ActiveCount == 0) return false;
+            var from = w.Nav.FootOf(x, y);
+            var to = w.Nav.FootOf(nx, ny);
+            return w.Magma.BlocksTravel(from.x, from.y, to.x, to.y, StepKind.Climb) ||
+                   (ny < y && w.Magma.HotPassage(to.x, to.y, .28, belowFeet: true));
+        }
+
+        private bool StandingOnCrust(GameWorld w)
+        {
+            if (!w.Generator.MagmaEnabled) return false;
+            long x = DMath.CellOfMeters(Motor.X), y = DMath.CellOfMeters(Motor.Y);
+            if (y > -w.Generator.MagmaMinDepthCells) return false;
+            for (long px = x - 15; px <= x + 15; px += 15)
+                for (long py = y - 1; py >= y - 10; --py)
+                {
+                    byte mat = w.Terrain.GetMaterial(px, py);
+                    if (mat == w.Generator.MagmaShellMaterial) return true;
+                    if (mat != WorldConstants.Air) break;
+                }
+            return false;
+        }
+
+        // A cooled floor may be just one pick away from re-opening.
+        // Use the same surface and footprint as the visible dig warning.
+        private bool FragileFloor(GameWorld w, double x, double y)
+        {
+            if (!w.Generator.MagmaEnabled || DMath.CellOfMeters(y) > -w.Generator.MagmaMinDepthCells) return false;
+            if (!TerrainQuery.Raycast(w.Terrain, x, y + .1, x, y - .3, .4,
+                out long fx, out long fy, out _)) return false;
+            return StageDigAim.OpensMagma(w, MiningTargeting.BuildShape(w, this, null, fx, fy));
+        }
+
+        // Move forward or climb on the backing frame. Never turn around,
+        // project to a floor below, or walk through a lip to get to a click.
+        private readonly byte[] traverseFrom = new byte[41 * 21];
+
+        private int rimSide;
+        private double rimUntil;
+
+        // A delegated approach that ends in a live pool must not consume
+        // successive clicks on the same patch of cooling crust. Take a short
+        // step along its visible edge instead. No excavation or free movement.
+        private void SkirtExposedFlow(GameWorld w, PlayerCommand c)
+        {
+            double dx = c.AimX - Motor.X;
+            if (c.Type != PlayerCommandType.Mine || !c.Aimed || c.Automatic ||
+                c.AimY > Motor.Y + .15 || Math.Abs(dx) > 1.5 || Motor.Y - c.AimY > 1.5 ||
+                HasDirectInput || !NavEdges.OnFrame(w.Nav, Motor.Nx, Motor.Ny) ||
+                !w.Magma.HotPassage(Motor.X, Motor.Y, .85))
+            {
+                FinishDig(c);
+                return;
+            }
+            // A side click always chooses its own direction. For a down click
+            // retain the last side briefly, so a broad flow does not cause
+            // alternating left/right moves following small pointer shifts.
+            int dir = Math.Abs(dx) > .28 ? Math.Sign(dx) :
+                simNow < rimUntil && rimSide != 0 ? rimSide : Motor.Facing;
+            if (dir == 0) dir = 1;
+            int x = Motor.Nx;
+            c.Type = PlayerCommandType.Move;
+            c.ExcavateToAim = c.Aimed = false;
+            c.HeatTraverse = c.Traverse = c.BraceOnFrame = true;
+            c.WorldX = Motor.X + dir * 1.3;
+            c.WorldY = Motor.Y;
+            if (!TryTraverse(w,c))
+            {
+                FinishDig(c);
+                return;
+            }
+            rimSide = c.NodeX == x ? -dir : dir;
+            rimUntil = simNow + 10;
+        }
+
+        private bool TryTraverse(GameWorld w, PlayerCommand c)
+        {
+            var nav = w.Nav;
+            int x = Motor.Nx, y = Motor.Ny;
+            if (Motor.Mode != MotorMode.Idle || !NavEdges.OnFrame(nav, x, y)) return false;
+            nav.NodeOfFoot(c.WorldX, c.WorldY, out int target, out int level);
+            int dir = Math.Sign(target - x);
+            int width = Math.Min(40, Math.Abs(target - x));
+            int requested = Math.Max(0, Math.Min(20, level - y));
+            // Keep one reach of clearance on the backing frame when the
+            // requested landing itself is unsafe. Never reverse a click.
+            if (!c.HeatTraverse && FragileFloor(w, c.WorldX, c.WorldY))
+            {
+                // Prefer a stable foothold on the way, within the usual
+                // pointer snap distance. Otherwise stay above the crust.
+                int landing = width;
+                int tolerance = NavGrid.NavOfMeters(StageDigAim.SearchCells * WorldConstants.CellSize);
+                for (int i = width - 1; i > 0 && width - i <= tolerance; --i)
+                {
+                    int nx = x + dir * i;
+                    if (!nav.IsValidNode(nx, level) || !nav.HasGround(nx, level)) continue;
+                    var spot = nav.FootOf(nx, level);
+                    if (w.Magma.HotPassage(spot.x, spot.y) || FragileFloor(w, spot.x, spot.y)) continue;
+                    landing = i;
+                    break;
+                }
+                if (landing < width) width = landing;
+                else requested = Math.Max(requested, NavGrid.NavOfMeters(w.Defs.Balance.reachMeters));
+            }
+            int best = 0, rise = 0;
+            const byte margin = 4;
+            for (int h = 0; h <= 20 && (best < width || h <= requested); ++h)
+            {
+                bool reachable = false;
+                for (int i = 0; i <= width; ++i)
+                {
+                    int index = h * 41 + i;
+                    int nx = x + i * dir, ny = y + h;
+                    int left = i > 0 ? traverseFrom[index - 1] : 0;
+                    int below = h > 0 ? traverseFrom[index - 41] : 0;
+                    traverseFrom[index] = 0;
+                    if (index != 0 && ((left | below) == 0 || !nav.IsValidNode(nx, ny))) continue;
+                    var point = nav.FootOf(nx, ny);
+                    if (w.Magma.HotPassage(point.x, point.y, c.HeatTraverse ? .45 : 0))
+                    {
+                        // A low ceiling can leave several buffered steps
+                        // between a miner and the exit. Only a continuous
+                        // escape from inside is legal. Never end here.
+                        if (index != 0 && (((left | below) & margin) == 0 ||
+                            w.Magma.Reaches(point.x, point.y))) continue;
+                        traverseFrom[index] = (byte)(margin | ((left & margin) != 0 ? 1 : 2));
+                        reachable = true;
+                        continue;
+                    }
+                    traverseFrom[index] = (byte)(left != 0 ? 1 : 2);
+                    reachable = true;
+                    if (i > best || (i == best && h <= requested))
+                    {
+                        best = i;
+                        rise = h;
+                    }
+                }
+                if (!reachable) break;
+            }
+            c.NodeX = x + best * dir;
+            c.NodeY = y + rise;
+            wallSteps.Clear();
+            while (best > 0 || rise > 0)
+            {
+                int nx = x + best * dir, ny = y + rise;
+                if ((traverseFrom[rise * 41 + best] & 1) != 0) --best;
+                else --rise;
+                AddWallStep(nav, x + best * dir, y + rise, nx, ny);
+            }
+            wallSteps.Reverse();
+            if (wallSteps.Count == 0) OnArrive(w, c);
+            else
+            {
+                Motor.SetPath(w, this, wallSteps);
+                c.Phase = CommandPhase.Moving;
+            }
+            return true;
+        }
+
+        private bool TryWallApproach(GameWorld w, PlayerCommand c)
+        {
+            if (!w.StageRules || !c.Aimed || c.Automatic || Motor.Mode != MotorMode.Idle ||
+                !NavEdges.OnFrame(w.Nav, Motor.Nx, Motor.Ny)) return false;
+            double tx = (c.StrikeX + .5) * WorldConstants.CellSize;
+            double ty = (c.StrikeY + .5) * WorldConstants.CellSize - w.Defs.Balance.reachOriginHeight;
+            if (ty >= 0) return false;
+            double dx = tx - Motor.X, dy = ty - Motor.Y;
+            double length = Math.Sqrt(dx*dx + dy*dy);
+            // Try the straight approach first. A low lip can obstruct the feet
+            // even when a stance slightly to either side reaches the same face.
+            if (length < .001 || length > 8) return false;
+            double side = w.Defs.Balance.reachMeters / length;
+            // Stay on the floor when a short level walk already reaches the ceiling.
+            bool floor = Math.Abs(dy) <= w.Defs.Balance.reachMeters && w.Nav.HasGround(Motor.Nx,Motor.Ny);
+            if (!(floor && WallLine(w, c, tx, Motor.Y, true)) &&
+                !WallLine(w, c, tx, ty) &&
+                !WallLine(w, c, tx - dy*side*.55, ty + dx*side*.55) &&
+                !WallLine(w, c, tx + dy*side*.55, ty - dx*side*.55) &&
+                !WallLine(w, c, tx - dy*side*.85, ty + dx*side*.85) &&
+                !WallLine(w, c, tx + dy*side*.85, ty - dx*side*.85) &&
+                !TryWallCorner(w, c, tx, ty)) return false;
+            Motor.SetPath(w, this, wallSteps);
+            c.Phase = CommandPhase.Moving;
+            return true;
+        }
+
+        // A lip can leave one usable stance just around the corner. Check the
+        // two axis orders, with the turn confined to the pick's reach band.
+        // Never walk away from the face or past it on either axis. If a real
+        // detour is required, leave it to the shared planner.
+        private bool TryWallCorner(GameWorld w, PlayerCommand c, double tx, double ty)
+        {
+            var nav = w.Nav;
+            nav.NodeOfFoot(tx, ty, out int gx, out int gy);
+            int sx = Motor.Nx, sy = Motor.Ny;
+            int range = (int)Math.Ceiling(w.Defs.Balance.reachMeters / WorldConstants.NavCellMeters);
+            int best = int.MaxValue, turnX = sx, turnY = sy, endX = sx, endY = sy;
+            for (int axis=0; axis<2; ++axis)
+            {
+                int first = axis==0 ? gx-sx : gy-sy, second = axis==0 ? gy-sy : gx-sx;
+                int x=sx, y=sy;
+                for (int i=0; i<=Math.Abs(first) && i<best; ++i)
+                {
+                    if (i>0)
+                    {
+                        if (axis==0) x+=Math.Sign(first); else y+=Math.Sign(first);
+                        if (y>=0 || !nav.IsValidNode(x,y) ||
+                            UnsafeDigStep(w, x-(axis==0?Math.Sign(first):0), y-(axis==1?Math.Sign(first):0), x, y)) break;
+                    }
+                    if (Math.Abs(first)-i > range) continue;
+                    int nx=x, ny=y;
+                    for (int j=0; j<=Math.Abs(second) && i+j<best; ++j)
+                    {
+                        if (j>0)
+                        {
+                            if (axis==0) ny+=Math.Sign(second); else nx+=Math.Sign(second);
+                            if (ny>=0 || !nav.IsValidNode(nx,ny) ||
+                                UnsafeDigStep(w, nx-(axis==1?Math.Sign(second):0), ny-(axis==0?Math.Sign(second):0), nx, ny)) break;
+                        }
+                        if (Math.Abs(second)-j > range || i+j==0) continue;
+                        var foot=nav.FootOf(nx,ny);
+                        if (!CanHit(w,c,foot.x,foot.y)) continue;
+                        best=i+j;
+                        turnX=x; turnY=y; endX=nx; endY=ny;
+                        break;
+                    }
+                }
+            }
+            if (best==int.MaxValue) return false;
+            wallSteps.Clear();
+            for (int i=0; i<best; ++i)
+            {
+                bool turned = sx==turnX && sy==turnY;
+                if (turned) { turnX=endX; turnY=endY; }
+                int x=sx+Math.Sign(turnX-sx), y=sy+Math.Sign(turnY-sy);
+                AddWallStep(nav,sx,sy,x,y);
+                sx=x; sy=y;
+            }
+            return true;
+        }
+
+        private void AddWallStep(NavGrid nav, int x, int y, int nx, int ny)
+        {
+            bool walk = ny == y && (nav.Flags(x,y) & nav.Flags(nx,ny) & NavFlags.Floor) != 0;
+            wallSteps.Add(new PathStep { Nx=nx, Ny=ny, Kind=walk ? StepKind.Walk : StepKind.Climb });
+        }
+
+        private bool WallLine(GameWorld w, PlayerCommand c, double tx, double ty, bool floorOnly = false)
+        {
+            var nav = w.Nav;
+            nav.NodeOfFoot(tx, ty, out int gx, out int gy);
+            int sx = Motor.Nx, sy = Motor.Ny;
+            int dx = gx - sx, dy = gy - sy;
+            int steps = Math.Max(Math.Abs(dx), Math.Abs(dy));
+            int x = sx, y = sy;
+            wallSteps.Clear();
+            for (int i = 1; i <= steps; ++i)
+            {
+                int nx = sx + (int)Math.Round((double)(i*dx)/steps);
+                int ny = sy + (int)Math.Round((double)(i*dy)/steps);
+                if (ny >= 0 || !nav.IsValidNode(nx,ny) || (floorOnly && !nav.HasGround(nx,ny))) return false;
+                if (UnsafeDigStep(w, x, y, nx, ny)) return false;
+                // A diagonal sweeps through both adjacent footprints. At a
+                // corner let the ordinary planner find a safe way around.
+                if (nx != x && ny != y && (!nav.IsValidNode(nx,y) || !nav.IsValidNode(x,ny))) return false;
+                AddWallStep(nav,x,y,nx,ny);
+                WorldPoint f = nav.FootOf(nx,ny);
+                if (CanHit(w, c, f.x, f.y)) return true;
+                x=nx;
+                y=ny;
+            }
+            return false;
         }
 
         private void StartMine(GameWorld w, PlayerCommand c)
@@ -844,9 +1336,17 @@ namespace DeepMine
             }
             c.StrikeX = ex;
             c.StrikeY = ey;
+            // A submerged face is not a request to walk into exposed melt.
+            // Do not scan a whole cave for a stance below this hot surface.
+            if (w.ContinuousMining && w.Magma.HotPassage((ex+.5)*WorldConstants.CellSize, (ey+.5)*WorldConstants.CellSize, .2) &&
+                !StageDigAim.CanHit(w, this, Motor.X, Motor.Y, ex, ey))
+            {
+                SkirtExposedFlow(w,c);
+                return;
+            }
             long hx;
             long hy;
-            if (Motor.Mode == MotorMode.Idle && MiningTargeting.CanStrikeFrom(w, Motor.X, Motor.Y, ex, ey, out hx, out hy))
+            if (Motor.Mode == MotorMode.Idle && CanHit(w, c, Motor.X, Motor.Y))
             {
                 c.Phase = CommandPhase.WaitingStamina;
                 if (ReadyToStrike(w))
@@ -867,14 +1367,15 @@ namespace DeepMine
                 }
                 return;
             }
-            if ((c.Aimed || w.StageRules) && Motor.Mode == MotorMode.Idle && !StageDigAim.HasStandSpot(w, ex, ey))
+            if (TryWallApproach(w, c)) return;
+            if ((c.Aimed || w.StageRules) && Motor.Mode == MotorMode.Idle && !StageDigAim.HasStandSpot(w, ex, ey, this))
             {
                 // No node within reach of the cell: a search would look at every node it may (playerPathMaxNodes, over
                 // many frames, the order left waiting all that time) and fail all the same. Close by, he digs toward it:
                 // the ground in the way is struck.
                 if (!StrikeTowards(w, c))
                 {
-                    Fail(w, c, "fail.unreachable");
+                    if (!RetryOpening(w, c)) Fail(w, c, "fail.unreachable");
                 }
                 return;
             }
@@ -882,12 +1383,11 @@ namespace DeepMine
             q.Mode = GoalMode.Predicate;
             long tx = ex;
             long ty = ey;
+            if (w.ContinuousMining) q.Barrier = default(CrewBarrier).WithFlow(w.Magma);
             q.GoalTest = (nx, ny) =>
             {
                 WorldPoint f = w.Nav.FootOf(nx, ny);
-                long ax;
-                long ay;
-                return MiningTargeting.CanStrikeFrom(w, f.x, f.y, tx, ty, out ax, out ay);
+                return CanHit(w, c, f.x, f.y);
             };
             double targetMx = (tx + 0.5) * WorldConstants.CellSize;
             double targetMy = (ty + 0.5) * WorldConstants.CellSize;
@@ -906,6 +1406,31 @@ namespace DeepMine
             c.Phase = CommandPhase.Pathing;
             w.Paths.Submit(q);
             PollPath(w, c);
+        }
+
+        private bool CanHit(GameWorld w, PlayerCommand c, double fx, double fy) =>
+            c.Aimed ? StageDigAim.CanHit(w, this, fx, fy, c.StrikeX, c.StrikeY) :
+                MiningTargeting.CanStrikeFrom(w, fx, fy, c.StrikeX, c.StrikeY, out _, out _);
+
+        private bool AimStillSolid(GameWorld w, PlayerCommand c) =>
+            StageDigAim.Diggable(w, this, DMath.CellOfMeters(c.AimX), DMath.CellOfMeters(c.AimY));
+
+        private bool RetryOpening(GameWorld w, PlayerCommand c)
+        {
+            if (!c.ExcavateToAim) return false;
+            // A worker may have opened the route during travel. Do not keep
+            // walking toward a vanished cell or display a late failure toast.
+            if (c.Retries++ < 3 && AimStillSolid(w, c) &&
+                StageDigAim.TryOpening(w, this, c.AimX, c.AimY, out var x, out var y) &&
+                (x != c.StrikeX || y != c.StrikeY))
+            {
+                c.StrikeX = c.CellX = x;
+                c.StrikeY = c.CellY = y;
+                c.Query = null;
+                c.Phase = CommandPhase.Pending;
+            }
+            else FinishDig(c);
+            return true;
         }
 
         /// <summary>The cell cannot be struck or stood by, but a swing at it from here takes ground on the way: that is struck.</summary>
@@ -928,26 +1453,26 @@ namespace DeepMine
 
         /// <summary>
         /// Stage rules: the cell chosen at the click, if it is still ground that can be dug, or the click resolved again
-        /// (a swing under way may have taken it). False after Fail.
+        /// (a swing under way may have taken it). Retire a stale order without redirecting to unrelated rock.
         /// </summary>
         private bool StartAimedMine(GameWorld w, PlayerCommand c, out long ex, out long ey)
         {
             ex = c.StrikeX;
             ey = c.StrikeY;
+            if (c.ExcavateToAim && !AimStillSolid(w, c))
+            {
+                FinishDig(c);
+                return false;
+            }
             if (StageDigAim.IsTarget(w, this, ex, ey))
             { return true; }
-            DigAimBlock why;
-            long bx;
-            long by;
-            if (StageDigAim.Resolve(w, this, c.AimX, c.AimY, out ex, out ey, out why, out bx, out by))
+            if (StageDigAim.Resolve(w, this, c.AimX, c.AimY, out ex, out ey, out _, out _, out _))
             {
                 c.CellX = ex;
                 c.CellY = ey;
                 return true;
             }
-            c.CellX = bx;
-            c.CellY = by;
-            Fail(w, c, StageDigAim.FailKey(why));
+            FinishDig(c);
             return false;
         }
 
@@ -1002,6 +1527,13 @@ namespace DeepMine
             { return; }
             if (q.Status != QueryStatus.Succeeded)
             {
+                if (c.JoinDepth < 0)
+                {
+                    // The recorded passage is no longer safe or reachable.
+                    // Stay here and hand control back without a failure popup.
+                    FinishDig(c);
+                    return;
+                }
                 if (c.Type == PlayerCommandType.Dig && !c.ApproachQuery && !c.DigWide)
                 {
                     // Stays set for the rest of the command: a failed search is expensive, it is not repeated every swing.
@@ -1024,6 +1556,7 @@ namespace DeepMine
                 }
                 if (c.Type == PlayerCommandType.Mine && (c.Aimed || w.StageRules) && Motor.Mode == MotorMode.Idle && !Motor.Airborne && StrikeTowards(w, c))
                 { return; }
+                if (RetryOpening(w, c)) return;
                 Fail(w, c, "fail.unreachable");
                 return;
             }
@@ -1052,6 +1585,11 @@ namespace DeepMine
             if (Motor.Broken)
             {
                 Motor.Broken = false;
+                if (c.JoinDepth < 0)
+                {
+                    FinishDig(c);
+                    return;
+                }
                 c.Retries++;
                 if (c.Retries > 4)
                 {
@@ -1059,7 +1597,11 @@ namespace DeepMine
                     return;
                 }
                 c.Phase = CommandPhase.Pending;
-                if (c.Type == PlayerCommandType.Move)
+                if (c.Traverse)
+                {
+                    StartMove(w, c);
+                }
+                else if (c.Type == PlayerCommandType.Move)
                 {
                     SubmitNodePath(w, c, c.NodeX, c.NodeY);
                 }
@@ -1081,19 +1623,26 @@ namespace DeepMine
             {
                 case PlayerCommandType.Move:
                 case PlayerCommandType.MoveToNode:
+                    // A floor present on arrival may be opened one tick later.
+                    Motor.HoldingFrame = c.Traverse;
                     c.Phase = CommandPhase.Done;
                     Current = null;
+                    if (c.JoinDepth < 0 && Motor.Ny == c.NodeY && c.NodeY > c.JoinDepth)
+                        JoinWorkFront(w, c.JoinDepth);
                     break;
                 case PlayerCommandType.Mine:
                 {
-                    long hx;
-                    long hy;
-                    if (!MiningTargeting.CanStrikeFrom(w, Motor.X, Motor.Y, c.StrikeX, c.StrikeY, out hx, out hy))
+                    if (c.ExcavateToAim && !AimStillSolid(w, c))
+                    {
+                        FinishDig(c);
+                        return;
+                    }
+                    if (!CanHit(w, c, Motor.X, Motor.Y))
                     {
                         c.Retries++;
                         if (c.Retries > 3)
                         {
-                            Fail(w, c, "fail.unreachable");
+                            if (!RetryOpening(w, c)) Fail(w, c, "fail.unreachable");
                             return;
                         }
                         StartMine(w, c);
@@ -1137,7 +1686,7 @@ namespace DeepMine
                     }
                     c.FacilityId = f.id;
                     c.Phase = CommandPhase.Acting;
-                    UnloadTimer = Backpack.IsEmpty ? 0.01f : w.Defs.Balance.unloadSeconds;
+                    UnloadTimer = Backpack.IsEmpty ? 0.01f : w.UnloadSeconds;
                     break;
                 }
                 case PlayerCommandType.Interact:
@@ -1156,6 +1705,18 @@ namespace DeepMine
 
         private void StartStrike(GameWorld w, PlayerCommand c)
         {
+            // A cooling crust can give way after the order or between its
+            // automatic follow-up hits. Keep the grip if another swing would
+            // feed an open flow immediately under the miner. A sealed pocket
+            // is still dangerous, as is any impact already in progress.
+            if (w.ContinuousMining && w.Magma.HotPassage(Motor.X, Motor.Y, .45) &&
+                !(c.Aimed && !c.Automatic && c.Strikes == 0 &&
+                  c.StrikeX == DMath.CellOfMeters(c.AimX) && c.StrikeY == DMath.CellOfMeters(c.AimY)) &&
+                StageDigAim.OpensMagma(w, MiningTargeting.BuildShape(w, this, null, c.StrikeX, c.StrikeY)))
+            {
+                SkirtExposedFlow(w,c);
+                return;
+            }
             c.Phase = CommandPhase.Acting;
             BeginSwing(w, c.StrikeX, c.StrikeY);
             swingStartedAt = w.Clock.SimTime;
@@ -1169,10 +1730,20 @@ namespace DeepMine
         {
             // If this strike took the ground under the miner, that fall lands as it always did (wall holds included).
             ownStrikeFall = true;
-            if (!AutoReturnUnlocked || !AutoReturnEnabled)
+            // Sell the whole final swing (including overshoot and loose
+            // cells) before checking whether to keep the current dig order.
+            if(w.StageRules && (Backpack.IsFull || !HasStaminaForStrike)) w.SettleFieldBag();
+            // A repeat requested before impact may no longer be affordable.
+            // Never keep a stale dig through an automatic sale or a fall.
+            if (w.StageRules && !CanStartMining)
+                for (int i=Queue.Count-1; i>=0; --i)
+                    if (Queue[i].Aimed) Queue.RemoveAt(i);
+            if (w.StageRules || !AutoReturnUnlocked || !AutoReturnEnabled)
             { return; }
-            bool full = Backpack.FreeGrams < w.Defs.Materials.LightestMassGrams || (LastStrike != null && LastStrike.CapacityBlocked > 0);
-            if (!full)
+            bool spent = w.StageRules && !HasStaminaForStrike;
+            bool full = w.StageRules ? Backpack.IsFull :
+                Backpack.FreeGrams < w.Defs.Materials.LightestMassGrams || (LastStrike != null && LastStrike.CapacityBlocked > 0);
+            if (!full && !(spent && !Backpack.IsEmpty))
             { return; }
             PlayerCommand sell = new PlayerCommand();
             sell.Serial = ++serial;
@@ -1180,7 +1751,7 @@ namespace DeepMine
             sell.FacilityId = -1;
             sell.Automatic = true;
             Queue.Insert(0, sell);
-            if (hasReturnSpot)
+            if (hasReturnSpot && !spent)
             {
                 PlayerCommand back = new PlayerCommand();
                 back.Serial = ++serial;

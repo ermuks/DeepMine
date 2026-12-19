@@ -321,7 +321,7 @@ namespace DeepMine.Tests
                 Assert.AreSame(row.Label, GameKeys.LabelOf(row.Action), "LabelOf returns the row's own string (" + row.Action + ")");
             }
             // The keys the tutorial and the notices draw have a label to draw.
-            GameAction[] shown = { GameAction.FollowHold, GameAction.Dynamite, GameAction.FocusPlayer, GameAction.Automation };
+            GameAction[] shown = { GameAction.FollowHold, GameAction.FocusPlayer, GameAction.Automation };
             for (int i = 0; i < shown.Length; i++)
             {
                 Assert.IsNotEmpty(GameKeys.LabelOf(shown[i]), shown[i].ToString());

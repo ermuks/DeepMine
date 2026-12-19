@@ -18,7 +18,7 @@ namespace DeepMine
         private const float SystemDimFade = 0.12f;
         private const float SystemPageWidth = MenuWidth - 88f;
         private const float SystemRow = 60f;
-        private const float SystemSegment = 40f;
+        private const float SystemSegment = 48f;
         private const float SystemKeyRow = 50f;
         /// <summary>A quarter darker to the eye; the project blends in linear space, where that is this alpha (see Theme.Scrim).</summary>
         private static readonly Color SystemDim = new Color(0f, 0f, 0f, 0.47f);
@@ -45,7 +45,6 @@ namespace DeepMine
         private static readonly KeyLine[] keyLines =
         {
             new KeyLine(GameAction.FollowHold, GameAction.Count, "ctl.follow_hold", "카메라 따라가기 (누르고 있기)", "Camera follows my miner (hold)"),
-            new KeyLine(GameAction.Dynamite, GameAction.Count, "ctl.dynamite", "다이너마이트 들기 · 좌클릭 던지기", "Take dynamite · left-click throws"),
             new KeyLine(GameAction.FocusPlayer, GameAction.Count, "ctl.follow", "카메라를 내 광부에게", "Camera to my miner"),
             new KeyLine(GameAction.ConfineCursor, GameAction.Count, "ctl.confine", "자유 카메라 (커서 가둠 · 화면 끝 이동)", "Free camera (cursor kept in, edges move the view)"),
             new KeyLine(GameAction.LookY, GameAction.Count, "ctl.look", "위아래 보기", "Look up and down"),
@@ -78,7 +77,7 @@ namespace DeepMine
         private UiKit.Toggle sysMotion;
         private readonly Dictionary<string, RectTransform> volumeControls = new Dictionary<string, RectTransform>();
         private UiKit.Segmented sysFollow;
-        private CanvasGroup sysFollowRow;
+        private Text bubblesState, lampsState, motionState, followReason;
         private Action sysHidden;
         private bool sysUp;
 
@@ -183,6 +182,9 @@ namespace DeepMine
                 sysBubbles.Set(host.BubblesEnabled, true);
                 sysLamps.Set(host.HeadlampsEnabled, true);
                 sysMotion.Set(DeviceSettings.ReduceMotion, true);
+                bubblesState.text = SwitchWord(sysBubbles.On);
+                lampsState.text = SwitchWord(sysLamps.On);
+                motionState.text = SwitchWord(sysMotion.On);
                 sysFollow.Select(DeviceSettings.CameraFollow, true);
                 SyncFollowRow();
                 UiMotion.Stop(sysSide);
@@ -305,7 +307,7 @@ namespace DeepMine
             MenuButton(block, "exit", loc.T("front.to_menu"), ButtonKind.Secondary, y, () =>
             {
                 CloseSystem(true);
-                host.OpenMainMenu();
+                ReturnToTitle();
             });
             y += MenuButtonHeight + Theme.S8;
             // The existing question is asked first; nothing is thrown away by one click.
@@ -317,10 +319,10 @@ namespace DeepMine
         {
             UiKit.UiButton back = UiKit.Blank(block, ButtonKind.Ghost, SystemBack);
             UiKit.TopStrip(back.Rt, 0f, 0f, 0f, MenuButtonHeight);
-            Image arrow = UiKit.Icon(back.Rt, UiKit.Ic("chevron_right"), 24f, Theme.Bone);
-            UiKit.Center(arrow.rectTransform, -SystemPageWidth * 0.5f + 16f, 0f, 24f, 24f);
+            Image arrow = UiKit.Icon(back.Rt, UiKit.Ic("chevron_right"), 24f, UiKit.ActionInk);
+            UiKit.Center(arrow.rectTransform, -SystemPageWidth * 0.5f + 24f, 0f, 24f, 24f);
             arrow.rectTransform.localRotation = Quaternion.Euler(0f, 0f, 180f);
-            Text heading = UiKit.Bold(back.Rt, title, Theme.F32, Theme.Amber, TextAnchor.MiddleCenter);
+            Text heading = UiKit.Bold(back.Rt, title, Theme.F32, UiKit.ActionInk, TextAnchor.MiddleCenter);
             UiKit.Stretch(heading.rectTransform, 38f, 0f, 38f, 0f);
             UiKit.TopStrip(SystemPlate(block, "Rail", Theme.Hairline), 0f, 0f, MenuButtonHeight + 6f, 2f);
             UiKit.TopStrip(SystemPlate(block, "Groove", Theme.Ink900), 0f, 0f, MenuButtonHeight + 8f, 2f);
@@ -345,19 +347,26 @@ namespace DeepMine
             UiKit.Place(control, new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), Vector2.zero, new Vector2(width, height));
         }
 
-        // The stock toggle animates a sixteen-pixel slider between the two notches of a 36 × 20 track.
-        private static UiKit.Toggle CabinetSwitch(RectTransform row, Action<bool> onChange)
+        private string SwitchWord(bool on) => on ? ColonyText("켜짐", "On", "オン") : ColonyText("꺼짐", "Off", "オフ");
+
+        // Keep the state word and track in one click target.
+        private UiKit.Toggle CabinetSwitch(RectTransform row, out Text state, Action<bool> onChange)
         {
             UiKit.Toggle toggle = null;
+            Text caption = null;
             UiKit.UiButton button = UiKit.Blank(row, ButtonKind.Ghost, () =>
             {
                 toggle.Set(!toggle.On);
+                caption.text = SwitchWord(toggle.On);
                 onChange(toggle.On);
                 MineAudio.Cue("toggle");
             });
-            HangRight(button.Rt, 84f, 48f);
+            HangRight(button.Rt, 180f, 48f);
+            state = caption = UiKit.Line(button.Rt, "", Theme.F18, Theme.Bone, TextAnchor.MiddleRight);
+            UiKit.Center(caption.rectTransform, -50f, 0f, 76f, 44f);
+            UiKit.ClearHit(button);
             RectTransform track = SystemPlate(button.Rt, "Switch", Color.white);
-            UiKit.Center(track, 0f, 0f, 36f, 20f);
+            UiKit.Center(track, 48f, 0f, 36f, 20f);
             track.localScale = new Vector3(2f, 2f, 1f);
             RectTransform knob = SystemPlate(track, "Slider", MineArt.Ink);
             UiKit.Place(knob, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), Vector2.zero, new Vector2(16f, 16f));
@@ -393,6 +402,8 @@ namespace DeepMine
             if (menuRoot == null) return;
             if (menuAudio != null)
             {
+                TitleModal(null);
+                menuAudio.gameObject.SetActive(false);
                 UnityEngine.Object.Destroy(menuAudio.gameObject);
                 menuAudio = null;
                 MineAudio.Cue("back");
@@ -412,6 +423,7 @@ namespace DeepMine
             UiKit.Stretch(body, 34, 24, 34, 84);
             float y = 0;
             VolumeControls(body, ref y);
+            TitleModal(panel);
         }
 
         private void VolumeControls(RectTransform block, ref float y)
@@ -483,9 +495,9 @@ namespace DeepMine
             language.Select((int)loc.Current, true);
             VolumeControls(block, ref y);
             row = SystemRowRect(block, ref y, loc.T("log.bubbles"));
-            sysBubbles = CabinetSwitch(row, on => host.BubblesEnabled = on);
+            sysBubbles = CabinetSwitch(row, out bubblesState, on => host.BubblesEnabled = on);
             row = SystemRowRect(block, ref y, loc.T("settings.lamps"));
-            sysLamps = CabinetSwitch(row, on => host.HeadlampsEnabled = on);
+            sysLamps = CabinetSwitch(row, out lampsState, on => host.HeadlampsEnabled = on);
             row = SystemRowRect(block, ref y, loc.T("settings.hud"));
             UiKit.UiButton hide = UiKit.Button(row, null, loc.T("settings.hide"), Theme.F18, ButtonKind.Secondary, () =>
             {
@@ -493,9 +505,9 @@ namespace DeepMine
                 hud.SetChromeVisible(false);
             });
             hide.Tip(loc.T("settings.hud"), GameKeys.LabelOf(GameAction.HideHud));
-            HangRight(hide.Rt, 108f, 42f);
+            HangRight(hide.Rt, 108f, 48f);
             row = SystemRowRect(block, ref y, hud.Word("settings.reduce_motion", "모션 줄이기", "Reduce motion"));
-            sysMotion = CabinetSwitch(row, on =>
+            sysMotion = CabinetSwitch(row, out motionState, on =>
             {
                 DeviceSettings.ReduceMotion = on;
                 SyncFollowRow();
@@ -507,11 +519,13 @@ namespace DeepMine
             sysFollow.SetItem(2, null, hud.Word("settings.camera_follow_high", "강", "Tight"));
             CabinetChoices(sysFollow);
             sysFollow.Select(DeviceSettings.CameraFollow, true);
-            sysFollowRow = row.gameObject.AddComponent<CanvasGroup>();
+            followReason = UiKit.Line(row, ColonyText("모션 줄이기 사용 중", "Reduced motion is on", "モーション軽減中"),
+                Theme.F18, Theme.Bone, TextAnchor.MiddleRight);
+            HangRight(followReason.rectTransform, 240f, SystemSegment);
             SyncFollowRow();
             row = SystemRowRect(block, ref y, loc.T("settings.controls"));
-            UiKit.UiButton more = UiKit.IconButton(row, UiKit.Ic("chevron_right"), 44f, ButtonKind.Secondary, () => OpenSystem(SystemPage.Controls));
-            HangRight(more.Rt, 44f, 44f);
+            UiKit.UiButton more = UiKit.IconButton(row, UiKit.Ic("chevron_right"), 48f, ButtonKind.Secondary, () => OpenSystem(SystemPage.Controls));
+            HangRight(more.Rt, 48f, 48f);
             return block;
         }
 
@@ -569,7 +583,7 @@ namespace DeepMine
                 float y = i * SaveRow;
                 UiKit.UiButton row = UiKit.Button(content, null, null, Theme.F15, ButtonKind.Secondary, () => AskLoadSave(e.Slot, title));
                 UiKit.TopLeft(row.Rt, 0f, y, rowWidth, SaveRow - Theme.S4);
-                Text name = UiKit.Line(row.Rt, title, Theme.F18, Theme.Bone, TextAnchor.MiddleLeft);
+                Text name = UiKit.Line(row.Rt, title, Theme.F18, UiKit.ActionInk, TextAnchor.MiddleLeft);
                 if (name.preferredWidth > rowWidth - 24f)
                 {
                     name.fontSize = Theme.F15;
@@ -578,11 +592,11 @@ namespace DeepMine
                 name.raycastTarget = false;
                 name.gameObject.AddComponent<LayoutElement>().ignoreLayout = true;
                 UiKit.TopLeft(name.rectTransform, 12f, 5f, rowWidth - 24f, 24f);
-                Text time = UiKit.Line(row.Rt, SaveTime(e.Stamp), Theme.F15, Theme.Mid, TextAnchor.MiddleLeft);
+                Text time = UiKit.Line(row.Rt, SaveTime(e.Stamp), Theme.F15, UiKit.ActionDetail, TextAnchor.MiddleLeft);
                 time.raycastTarget = false;
                 time.gameObject.AddComponent<LayoutElement>().ignoreLayout = true;
                 UiKit.TopLeft(time.rectTransform, 12f, 30f, rowWidth - 24f, 24f);
-                UiKit.UiButton drop = UiKit.IconButton(content, UiKit.Ic("close"), 44f, Theme.IconInline, ButtonKind.Ghost, () => AskDeleteSave(e.Slot, title));
+                UiKit.UiButton drop = UiKit.IconButton(content, UiKit.Ic("close"), 44f, Theme.IconInline, ButtonKind.Danger, () => AskDeleteSave(e.Slot, title));
                 UiKit.TopLeft(drop.Rt, rowWidth + Theme.S4, y + 8f, 44f, 44f);
                 drop.Tip(hud.Word("saves.delete", "삭제", "Delete"), null);
             }
@@ -608,27 +622,27 @@ namespace DeepMine
             });
         }
 
-        /// <summary>With motion reduced the camera's damping is fixed, so the three follow strengths do nothing: the row is dim and dead.</summary>
+        // Reduced motion locks damping without overwriting the player's follow preference.
         private void SyncFollowRow()
         {
-            if (sysFollowRow == null)
+            if (followReason == null)
             { return; }
             bool live = !DeviceSettings.ReduceMotion;
-            sysFollowRow.alpha = live ? 1f : 0.62f;
-            sysFollowRow.interactable = live;
-            sysFollowRow.blocksRaycasts = live;
+            sysFollow.Rt.gameObject.SetActive(live);
+            followReason.gameObject.SetActive(!live);
         }
 
         /// <summary>Key caps and one short word each. The caps are the key table's own labels: a rebinding changes them here too.</summary>
         private RectTransform BuildSystemControls()
         {
             float y = MenuButtonHeight + Theme.S16;
-            RectTransform block = SystemPageRect("Controls", y + keyLines.Length * SystemKeyRow);
+            RectTransform block = SystemPageRect("Controls", y + (keyLines.Length + (w.StageRules ? 1 : 0)) * SystemKeyRow);
             SystemHeader(block, loc.T("settings.controls"));
             // Stage play uses mouse orders in place of instant return and crew recall.
             if (w.StageRules)
             {
                 SystemControlRow(block, ref y, loc.T("help.left"), loc.T("ctl.mine"));
+                SystemControlRow(block, ref y, GameKeys.LabelOf(GameAction.DigHold), loc.T("ctl.dig_hold"));
                 SystemControlRow(block, ref y, loc.T("help.right"), loc.T("ctl.move_sell"));
             }
             for (int i = 0; i < keyLines.Length; i++)

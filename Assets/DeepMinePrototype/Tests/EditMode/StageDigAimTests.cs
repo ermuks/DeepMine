@@ -13,6 +13,25 @@ namespace DeepMine.Tests
         private const double PitX = 40.0;
         private const double Half = 0.45;
 
+        [Test]
+        public void HotFaceWarningFollowsTheLastRealCellAndNeverCoolsOrBlocksIt()
+        {
+            var w=TestWorlds.NewWithoutCaves(611);
+            w.RestoreStage(7,false,540,-25000,0);
+            w.StartStage();
+            long x=800,y=-25001;
+            byte melt=w.Generator.MagmaMaterial;
+            Assert.IsTrue(w.Terrain.ReplaceCell(x,y,melt));
+            var single=MiningShape.Make(MiningShapeType.Square,1,1,x,y+1,0,-1);
+            var safe=MiningShape.Make(MiningShapeType.Square,1,1,x,y+2,0,-1);
+            Assert.IsFalse(StageDigAim.OpensMagma(w,safe));
+            Assert.IsTrue(StageDigAim.OpensMagma(w,single));
+            Assert.IsTrue(StageDigAim.Diggable(w,w.Player,x,y+1));
+            Assert.AreEqual(melt,w.Terrain.GetMaterial(x,y));
+            w.Terrain.ReplaceCell(x,y,w.Generator.MagmaShellMaterial);
+            Assert.IsFalse(StageDigAim.OpensMagma(w,single));
+        }
+
         /// <summary>A pit 0.9 m wide, its bottom at -depth, with my miner standing in the middle of it.</summary>
         private static GameWorld Pit(double depth, out PlayerAgent p)
         {
@@ -451,6 +470,185 @@ namespace DeepMine.Tests
             Assert.IsTrue(TestWorlds.RunUntil(w, () => p.SwingsExecuted > 0 || failed != null, 2f));
             Assert.IsNull(failed, "not refused");
             Assert.AreEqual(1, p.SwingsExecuted);
+        }
+
+        [Test]
+        public void ASealedRoomWithValidFootingShowsTheEntranceOnMySide()
+        {
+            var w = Pit(2.4, out var p);
+            DebugWorldTools.Carve(w, PitX + .65, -2.5, PitX + 2, -.9);
+            TestWorlds.Run(w, .2f);
+            const long wallX = 4064, wallY = -190;
+            Assert.IsTrue(StageDigAim.HasStandSpot(w, wallX, wallY), "the sealed room fits a miner");
+            Assert.IsFalse(StageDigAim.HasStandSpot(w, wallX, wallY, p));
+            Assert.IsTrue(Resolve(w, p, 40.645, -1.895, out long tx, out long ty, out var why), why.ToString());
+            Assert.Less(tx, wallX);
+            Assert.IsTrue(StageDigAim.IsTarget(w, p, tx, ty));
+            Assert.IsTrue(MiningTargeting.CanStrikeFrom(w, p.Motor.X, p.Motor.Y, tx, ty, out _, out _));
+            Assert.NotNull(p.ClickMine(w, 40.645, -1.895));
+            Assert.IsTrue(TestWorlds.RunUntil(w, () => p.PendingCount == 0, 8));
+            Assert.IsNull(p.LastFailKey);
+            Assert.IsFalse(w.Terrain.IsSolid(wallX, wallY));
+        }
+
+        [TestCase(41.205, -1.395, false)]
+        [TestCase(40.005, -.795, true)]
+        [TestCase(40.005, -.005, true)]
+        public void BuriedClickWidensTheRouteAndStopsAtTheRequestedCell(double x, double y, bool ceiling)
+        {
+            var w = TestWorlds.New();
+            var p = w.Player;
+            if (ceiling) DebugWorldTools.Carve(w, PitX - 2, -2.6, PitX + 2, -1.2);
+            else DebugWorldTools.Carve(w, PitX - Half, -2, PitX + Half, .1);
+            TestWorlds.PlaceAt(w, p, PitX, ceiling ? -2.6 : -2);
+            TestWorlds.Run(w, .3f);
+            p.Stamina = p.MaxStamina = 1000;
+            p.Backpack.CapacityGrams *= 100;
+            long cx = DMath.CellOfMeters(x), cy = DMath.CellOfMeters(y);
+            Assert.NotNull(p.ClickMine(w, x, y));
+            Assert.IsTrue(TestWorlds.RunUntil(w, () => p.PendingCount == 0 && !p.IsSwinging, 60));
+            Assert.IsFalse(w.Terrain.IsSolid(cx, cy));
+            Assert.Greater(p.LifetimeStrikes, 1);
+            Assert.Less(p.Stamina, p.MaxStamina);
+            Assert.IsNull(p.LastFailKey);
+            var strikes = p.LifetimeStrikes;
+            TestWorlds.Run(w, 2);
+            Assert.AreEqual(strikes, p.LifetimeStrikes);
+        }
+
+        [Test]
+        public void DiagonalTunnelOpensTheLipWhenTheCenterIsJustBeyondReach()
+        {
+            var w = Pit(2.5, out var p);
+            p.Stamina = p.MaxStamina = 10000;
+            p.Backpack.CapacityGrams *= 1000;
+            double x = PitX + Half + 2.1;
+            const double y = -2.55;
+            Assert.NotNull(p.ClickMine(w, x, y));
+            Assert.IsTrue(TestWorlds.RunUntil(w, () => p.PendingCount == 0, 240, 1f / 30));
+            Assert.IsNull(p.LastFailKey);
+            Assert.IsFalse(w.Terrain.IsSolid(DMath.CellOfMeters(x), DMath.CellOfMeters(y)));
+        }
+
+        [Test]
+        public void RapidClicksOnOneFaceLandBeforeTheClicksStop()
+        {
+            var w = Pit(2, out var p);
+            const float dt = 1f/60;
+            int clicks = 0;
+            for (int frame=0;frame<120 && p.LifetimeStrikes==0;frame++)
+            {
+                if (frame%4==0)
+                {
+                    // A real cursor shifts a few cells, even on the same wall.
+                    double y = -1.395 + ((clicks++ & 1)==0 ? .02 : -.02);
+                    Assert.NotNull(p.ClickMine(w,PitX+Half+.005,y));
+                    Assert.LessOrEqual(p.PendingCount,2);
+                }
+                w.Tick(dt);
+            }
+            TestContext.WriteLine($"Clicks={clicks}, swings={p.SwingsExecuted}, strikes={p.LifetimeStrikes}");
+            Assert.Greater(clicks,1);
+            Assert.AreEqual(1,p.LifetimeStrikes,"Continuous clicking reset every wind-up");
+            Assert.AreEqual(1,p.SwingsExecuted);
+            Assert.IsFalse(w.Terrain.IsSolid(4045,-138));
+            Assert.IsNull(p.LastFailKey);
+        }
+
+        [Test]
+        public void RapidSwitchBetweenReachableWallsSteersOneSwingWithoutAnOldFollowUp()
+        {
+            var w=Pit(2,out var p);
+            const double y=-1.395;
+            const double right=PitX+Half+.005, left=PitX-Half-.005;
+            var swing=p.ClickMine(w,right,y);
+            Assert.NotNull(swing);
+            TestWorlds.Run(w,.1f);
+            Assert.IsTrue(p.IsSwinging && !p.ImpactDone);
+            Assert.NotNull(p.ClickMine(w,right,y));
+            Assert.AreEqual(1,p.Queue.Count);
+            bool toLeft=false;
+            for (int i=0;i<120 && p.LifetimeStrikes==0;i++)
+            {
+                if (i%3==0)
+                {
+                    toLeft=!toLeft;
+                    double x=toLeft ? left : right;
+                    float elapsed=p.SwingTime;
+                    Assert.AreSame(swing,p.ClickMine(w,x,y));
+                    Assert.AreEqual(elapsed,p.SwingTime);
+                    Assert.AreEqual(DMath.CellOfMeters(x),p.SwingTargetX);
+                    Assert.AreEqual(toLeft ? -1 : 1,p.Motor.Facing);
+                    Assert.Zero(p.Queue.Count);
+                }
+                w.Tick(1f/60);
+            }
+            Assert.AreEqual(1,p.LifetimeStrikes);
+            Assert.AreEqual(1,p.SwingsExecuted);
+            Assert.IsFalse(w.Terrain.IsSolid(DMath.CellOfMeters(toLeft ? left : right),DMath.CellOfMeters(y)));
+            Assert.IsTrue(w.Terrain.IsSolid(DMath.CellOfMeters(toLeft ? right : left),DMath.CellOfMeters(y)));
+            TestWorlds.Run(w,2);
+            Assert.AreEqual(1,p.LifetimeStrikes);
+            Assert.Zero(p.PendingCount);
+        }
+
+        [Test]
+        public void RepeatingTheSameClickDuringWindUpQueuesJustOneFreshSwing()
+        {
+            var w = TestWorlds.New();
+            var p = w.Player;
+            DebugWorldTools.Carve(w, PitX - 4, -1.6, PitX + 4, -.4);
+            TestWorlds.PlaceAt(w, p, PitX, -1.6);
+            TestWorlds.Run(w, .3f);
+            Assert.NotNull(p.ClickMine(w, 40.005, -.395));
+            TestWorlds.Run(w, .1f);
+            Assert.IsTrue(p.IsSwinging && !p.ImpactDone);
+            Assert.NotNull(p.ClickMine(w, 40.005, -.395));
+            Assert.NotNull(p.ClickMine(w, 40.005, -.395));
+            Assert.AreEqual(1, p.Queue.Count);
+            Assert.IsTrue(TestWorlds.RunUntil(w, () => p.PendingCount == 0 && !p.IsSwinging, 8));
+            Assert.AreEqual(2, p.LifetimeStrikes);
+            Assert.IsNull(p.LastFailKey);
+        }
+
+        [Test]
+        public void ARejectedFloorClickKeepsTheGoodOrderAndTheLastStaminaBuysOneStrike()
+        {
+            var w = TestWorlds.New();
+            var p = w.Player;
+            double floor = w.StageFloorCellY * .01;
+            DebugWorldTools.Carve(w, PitX - 2, floor, PitX + 2, .5);
+            TestWorlds.PlaceAt(w, p, PitX + 1.7, floor);
+            TestWorlds.Run(w, .3f);
+            p.Stamina = .01f;
+            var good = p.ClickMine(w, PitX + 2.5, floor + .6);
+            Assert.NotNull(good);
+            Assert.IsNull(p.ClickMine(w, PitX, floor - .25));
+            Assert.IsNull(p.ClickMine(w, PitX, 3));
+            Assert.AreSame(good, p.Queue[0]);
+            Assert.IsTrue(TestWorlds.RunUntil(w, () => p.PendingCount == 0, 4));
+            Assert.AreEqual(1, p.LifetimeStrikes);
+            Assert.AreEqual(0, p.Stamina);
+            Assert.IsNull(p.LastFailKey);
+            Assert.IsTrue(w.Terrain.IsSolid(4000, w.StageFloorCellY - 1));
+        }
+
+        [Test]
+        public void AnotherMinerClearingTheDestinationCancelsTheWalkSilently()
+        {
+            var w = TestWorlds.New();
+            var p = w.Player;
+            TestWorlds.PlaceAt(w, p, PitX, 0);
+            TestWorlds.Run(w, .3f);
+            var c = p.ClickMine(w, PitX + 5.005, -.005);
+            Assert.NotNull(c);
+            Assert.IsTrue(TestWorlds.RunUntil(w, () => c.Phase == CommandPhase.Moving, 3));
+            w.Terrain.RemoveCell(4500, -1);
+            TestWorlds.Run(w, .3f);
+            Assert.Zero(p.PendingCount);
+            Assert.Zero(p.LifetimeStrikes);
+            Assert.IsNull(p.LastFailKey);
+            Assert.Less(p.Motor.X, PitX + 1);
         }
 
         [Test]

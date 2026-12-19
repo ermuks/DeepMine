@@ -157,21 +157,21 @@ namespace DeepMine
 
     public enum ButtonKind
     {
-        /// <summary>Amber fill, dark text: the one buying action of a row or screen.</summary>
+        /// <summary>Primary command with a light face and bold ink.</summary>
         Primary,
-        /// <summary>Quiet fill one step lighter than its surface: ordinary actions.</summary>
+        /// <summary>Ordinary command. SetSelected registers a choice.</summary>
         Secondary,
-        /// <summary>No fill until hovered: rail and dock icons, menu rows, tabs.</summary>
+        /// <summary>Compact actions, using the same contrast as ordinary buttons.</summary>
         Ghost,
-        /// <summary>Quiet destructive action: Danger text, turns into a Danger fill on hover.</summary>
+        /// <summary>Destructive action with a coral face.</summary>
         Danger,
         /// <summary>Danger fill: the confirming button of a destructive dialog.</summary>
         DangerFill,
-        /// <summary>Ink800 surface that is itself a button (a clickable readout chip).</summary>
+        /// <summary>A clickable readout chip.</summary>
         Chip,
-        /// <summary>Bone fill, dark text: the one main action of a screen that has nothing to do with money (the main menu).</summary>
+        /// <summary>Highlighted command. Selection is independent.</summary>
         Light,
-        /// <summary>A price that can be paid: dark amber with the price in Amber at rest, solid Amber with dark text under the pointer (I5).</summary>
+        /// <summary>A price that can be paid.</summary>
         Buy
     }
 
@@ -570,6 +570,10 @@ namespace DeepMine
             Image img = rt.gameObject.AddComponent<UiIcon>();
             img.sprite = Tier(sprite, size);
             img.color = tint;
+            // UiIcon preserves atlas pixels. Tint small navigation symbols
+            // via the renderer only when a caller explicitly requests dark ink.
+            if (MineIcons.IsPixel(img.sprite) && (tint == ActionInk || tint == ActionDetail))
+                img.canvasRenderer.SetColor(tint);
             img.preserveAspect = true;
             img.raycastTarget = false;
             rt.sizeDelta = new Vector2(size, size);
@@ -591,11 +595,22 @@ namespace DeepMine
 
         // ------------------------------------------------------------------ buttons
 
-        /// <summary>
-        /// One button. Its look is a function of (kind, selected, enabled, hover, pressed) and is applied through the
-        /// CanvasRenderers of Bg, Icon and Label, so a state change rebuilds no mesh. Do not write Bg/Icon/Label.color:
-        /// those stay white and the state colour multiplies them; use SetKind, SetFg or SetSelectedColors instead.
-        /// </summary>
+        // Shared ink for controls and for the custom text on their child graphics.
+        public static readonly Color ActionInk = new Color32(40,27,46,255);
+        public static readonly Color ActionDetail = new Color32(32,51,70,255);
+        public static readonly Color ActionGain = new Color32(29,64,53,255);
+        public static readonly Color MutedInk = new Color32(165,165,165,255);
+        // Opaque muted ink stays legible. Fade art against the button face
+        // so that a bright coin or pickaxe cannot outshine its disabled price.
+        internal static readonly Color MutedIcon = new Color(1f,1f,1f,.34f);
+
+        // Only for a hit area whose entire face is drawn by a separate child.
+        public static void ClearHit(UiButton b)
+        {
+            b.ClearSurface = true;
+            b.Apply();
+        }
+
         public sealed class UiButton
         {
             public Button Button;
@@ -605,6 +620,7 @@ namespace DeepMine
             public Text Badge;
             public RectTransform Rt;
             public ButtonKind Kind;
+            internal bool ClearSurface;
             public UiButtonFx Fx;
             /// <summary>Called when the button is clicked while disabled or locked, after the shake: lead to what unlocks it.</summary>
             public Action LockedClick;
@@ -613,22 +629,11 @@ namespace DeepMine
             /// S7): a press neither shrinks nor darkens it and calls this instead, so the answer is not a press that fails.
             /// </summary>
             public Action PressHeld;
-            private static readonly Color BoneSoft = Theme.GlyphRest;
-            // 45 % as the eye sees it (0.45 of alpha rendered at 65 %: a locked glyph looked enabled), 65 % under the pointer.
-            private static readonly Color BoneOff = Theme.Seen(Theme.Bone, 0.45f);
-            private static readonly Color BoneOffHover = Theme.Seen(Theme.Bone, 0.65f);
-            
-            private static readonly Color AmberHover = Color.Lerp(Theme.Amber, Color.white, 0.16f);
-            private static readonly Color AmberDown = Color.Lerp(Theme.Amber, Color.black, 0.10f);
-            private static readonly Color DangerHover = Color.Lerp(Theme.Danger, Color.white, 0.14f);
-            private static readonly Color DangerDown = Color.Lerp(Theme.Danger, Color.black, 0.10f);
-            private static readonly Color GhostRest = Theme.Alpha(Theme.HoverFill, 0f);
-            private static readonly Color ChipHover = Theme.Alpha(Theme.Ink600, Theme.Ink800.a);
-            private static readonly Color ChipDown = new Color(58f / 255f, 70f / 255f, 88f / 255f, Theme.Ink800.a);
             private Image lockBadge;
             private Image accent;
             private Color accentColor;
-            private bool selected;
+            // null for a command, false/true for either state of a choice.
+            internal bool? Selection { get; private set; }
             private bool interactable = true;
             private bool locked;
             private bool pressedShown;
@@ -638,11 +643,6 @@ namespace DeepMine
             private bool customSelected;
             private Color selectedBg;
             private Color selectedFg;
-            private bool customOff;
-            private Color offFg;
-            private bool customFill;
-            private Color fillHover;
-            private Color fillDown;
             private bool lockAtTop;
             private bool glyphKnown;
             private Vector2 glyphCentre;
@@ -655,7 +655,7 @@ namespace DeepMine
 
             public bool Selected
             {
-                get { return selected; }
+                get { return Selection == true; }
             }
 
             /// <summary>This button's record of what scaling about its centre and shaking added (for an owner's own pop).</summary>
@@ -692,13 +692,13 @@ namespace DeepMine
                 { return; }
                 interactable = on;
                 Button.interactable = on;
-                Refresh(false);
+                Refresh(true);
             }
 
             /// <summary>
             /// Locked = disabled: the feature exists but has to be bought or unlocked first. One rule (critique round 2,
-            /// H15): an icon button or a segment keeps its glyph at 45 % with a lock in the badge slot; a button with a
-            /// word beside its glyph (a row) shows a 16 px Low lock in place of the glyph, its word in Low.
+            /// H15): an icon button or segment dims its glyph with a lock in the badge slot. A button with a
+            /// word beside its glyph shows the lock in place of the glyph.
             /// </summary>
             public void SetLocked(bool on)
             {
@@ -736,7 +736,7 @@ namespace DeepMine
                 }
                 interactable = !on;
                 Button.interactable = !on;
-                Refresh(false);
+                Refresh(true);
             }
 
             private void SetIconBox(LayoutElement le, float width, float height)
@@ -763,9 +763,14 @@ namespace DeepMine
             /// </summary>
             public void SetSelected(bool on, bool instant)
             {
-                if (selected == on)
-                { return; }
-                selected = on;
+                SetSelection(on, instant);
+            }
+
+            internal void SetSelection(bool? value, bool instant)
+            {
+                if (Selection == value) return;
+                Selection = value;
+                if (Label != null) Label.fontStyle = LabelStyle;
                 Refresh(instant);
             }
 
@@ -782,10 +787,12 @@ namespace DeepMine
                 Kind = kind;
                 if (Label != null)
                 {
-                    Label.fontStyle = BoldKind(kind) ? FontStyle.Bold : FontStyle.Normal;
+                    Label.fontStyle = LabelStyle;
                 }
                 Refresh(false);
             }
+
+            private FontStyle LabelStyle => (Selection ?? BoldKind(Kind)) ? FontStyle.Bold : FontStyle.Normal;
 
             internal static bool BoldKind(ButtonKind kind)
             {
@@ -815,12 +822,22 @@ namespace DeepMine
                 }
             }
 
-            /// <summary>Own content colours instead of the kind's (a quiet "skip" in Mid that brightens on hover).</summary>
+            // Validate overrides once when bound, including the darkest
+            // pressed state. Do not recompute contrast on pointer movement.
+            private static Color ReadableInk(Color requested)
+            {
+                if (requested == Theme.Danger) return new Color32(99,24,39,255);
+                Color c = requested.linear;
+                float y = .2126f*c.r + .7152f*c.g + .0722f*c.b;
+                return requested.a == 1f && y <= .04f ? requested : ActionInk;
+            }
+
+            /// <summary>Optional ink on the standard bright faces.</summary>
             public void SetFg(Color rest, Color hover)
             {
                 customFg = true;
-                fgRest = rest;
-                fgHover = hover;
+                fgRest = ReadableInk(rest);
+                fgHover = ReadableInk(hover);
                 Refresh(true);
             }
 
@@ -830,33 +847,6 @@ namespace DeepMine
                 if (!customFg)
                 { return; }
                 customFg = false;
-                Refresh(true);
-            }
-
-            /// <summary>Text colour while the button is off, instead of Low (a price that cannot be paid yet has to stay readable).</summary>
-            public void SetOffFg(Color color)
-            {
-                if (customOff && offFg == color)
-                { return; }
-                customOff = true;
-                offFg = color;
-                Refresh(true);
-            }
-
-            public void ClearOffFg()
-            {
-                if (!customOff)
-                { return; }
-                customOff = false;
-                Refresh(true);
-            }
-
-            /// <summary>Own hover and pressed fills (a segment on a track is quieter than a button on a dock).</summary>
-            public void SetFills(Color hover, Color down)
-            {
-                customFill = true;
-                fillHover = hover;
-                fillDown = down;
                 Refresh(true);
             }
 
@@ -909,12 +899,12 @@ namespace DeepMine
                 get { return lockBadge; }
             }
 
-            /// <summary>Own selected look instead of Ink600 + Bone (a toggle that lights up in its mode colour).</summary>
+            /// <summary>Use matching ink for gold selections. Legacy dark fills fall back to the shared face.</summary>
             public void SetSelectedColors(Color bg, Color fg)
             {
                 customSelected = true;
                 selectedBg = bg;
-                selectedFg = fg;
+                selectedFg = ReadableInk(fg);
                 Refresh(true);
             }
 
@@ -978,24 +968,24 @@ namespace DeepMine
             {
                 bool hover = Fx != null && Fx.Hover;
                 bool down = Fx != null && Fx.Down && PressHeld == null;
-                Color bg;
-                Color fg;
-                Resolve(hover, down && hover, out bg, out fg);
+                Bg.sprite = ClearSurface ? null : MineArt.ActionFace(this, hover, down && hover);
+                Color fg = ResolveInk(hover);
                 float d = instant || Time.frameCount == bornFrame || !Rt.gameObject.activeInHierarchy ? 0f : Theme.HoverTime;
-                UiMotion.Tint(Bg.canvasRenderer, bg, d);
+                UiMotion.Tint(Bg.canvasRenderer, ClearSurface ? Color.clear : Color.white, 0f);
                 if (Label != null)
-                {
-                    UiMotion.Tint(Label.canvasRenderer, fg, d);
-                }
+                    UiMotion.Tint(Label.canvasRenderer, fg, 0f);
                 if (Icon != null)
                 {
-                    Color tint = MineIcons.IsPixel(Icon.sprite) ? (interactable ? Color.white : Theme.Alpha(Color.white, 0.46f)) :
-                        (interactable ? fg : (hover ? BoneOffHover : BoneOff));
-                    UiMotion.Tint(Icon.canvasRenderer, tint, d);
+                    Sprite glyph = Icon.sprite;
+                    bool art = MineIcons.IsPixel(glyph) && glyph != MineIcons.Get("chevron_right") &&
+                        glyph != MineIcons.Get("chevron_down") && glyph != MineIcons.Get("check");
+                    Color tint = art ? (interactable ? Color.white : MutedIcon) : fg;
+                    UiMotion.Tint(Icon.canvasRenderer, tint, 0f);
                 }
                 if (accent != null)
                 {
-                    UiMotion.Tint(accent.canvasRenderer, selected ? accentColor : Theme.Alpha(accentColor, 0f), d);
+                    Color mark = ClearSurface ? accentColor : fg;
+                    UiMotion.Tint(accent.canvasRenderer, Selected ? mark : Theme.Alpha(mark, 0f), d);
                 }
                 bool pressed = down && hover && interactable;
                 if (pressed == pressedShown)
@@ -1015,85 +1005,16 @@ namespace DeepMine
                 }
             }
 
-            private void Resolve(bool hover, bool down, out Color bg, out Color fg)
+            private Color ResolveInk(bool hover)
             {
+                // A change of polarity must never tween through grey-on-grey.
                 if (!interactable)
-                {
-                    // Off, but alive: the pointer still lights it (its tooltip says what is missing).
-                    fg = customOff ? offFg : Theme.Low;
-                    switch (Kind)
-                    {
-                        case ButtonKind.Ghost:
-                            bg = selected ? Theme.PressFill : (hover ? Theme.HoverFill : GhostRest);
-                            break;
-                        case ButtonKind.Chip:
-                            bg = hover ? ChipHover : Theme.Ink800;
-                            break;
-                        case ButtonKind.Secondary:
-                        case ButtonKind.Danger:
-                            // The shape stays (it is a control), half as present; the word in Low says the rest.
-                            bg = hover ? Theme.ControlFill : Theme.ControlOff;
-                            break;
-                        case ButtonKind.Buy:
-                            // A price not payable yet is still a control, half as present as one that is (as Secondary off).
-                            bg = hover ? Theme.ControlFill : Theme.ControlOff;
-                            break;
-                        default:
-                            bg = hover ? Theme.HoverFill : Theme.RestFill;
-                            break;
-                    }
-                    return;
-                }
-                switch (Kind)
-                {
-                    case ButtonKind.Primary:
-                        bg = down ? AmberDown : (hover ? AmberHover : Theme.Amber);
-                        fg = Theme.OnAmber;
-                        return;
-                    case ButtonKind.Buy:
-                        bg = down ? AmberDown : (hover ? Theme.Amber : Theme.AmberQuiet);
-                        fg = hover || down ? Theme.OnAmber : Theme.Amber;
-                        return;
-                    case ButtonKind.DangerFill:
-                        bg = down ? DangerDown : (hover ? DangerHover : Theme.Danger);
-                        fg = Theme.OnDanger;
-                        return;
-                    case ButtonKind.Light:
-                        bg = down ? AmberDown : (hover ? AmberHover : Theme.Amber);
-                        fg = Theme.Ink900Solid;
-                        return;
-                    case ButtonKind.Danger:
-                        bg = down ? DangerDown : (hover ? Theme.Danger : Theme.Ink900Solid);
-                        fg = hover ? Theme.OnDanger : Theme.Danger;
-                        return;
-                    case ButtonKind.Secondary:
-                        // Solid control fills (S1): every surface under a control is solid now, so the light overlays
-                        // made for translucent chips are not needed.
-                        bg = down ? Theme.ControlSelected : (hover ? Theme.ControlHover : Theme.ControlFill);
-                        fg = hover ? Theme.Bone : BoneSoft;
-                        break;
-                    case ButtonKind.Ghost:
-                        bg = down ? (customFill ? fillDown : Theme.PressFill) : (hover ? (customFill ? fillHover : Theme.HoverFill) : GhostRest);
-                        fg = hover ? Theme.Bone : BoneSoft;
-                        break;
-                    case ButtonKind.Chip:
-                        bg = down ? ChipDown : (hover ? ChipHover : Theme.Ink800);
-                        fg = Theme.Bone;
-                        break;
-                    default:
-                        bg = down ? Theme.PressFill : (hover ? Theme.HoverFill : Theme.RestFill);
-                        fg = hover ? Theme.Bone : BoneSoft;
-                        break;
-                }
-                if (customFg)
-                {
-                    fg = hover ? fgHover : fgRest;
-                }
-                if (selected)
-                {
-                    bg = customSelected ? selectedBg : (Kind == ButtonKind.Secondary ? Theme.ControlSelected : Theme.PressFill);
-                    fg = customSelected ? selectedFg : Theme.Bone;
-                }
+                    return MutedInk;
+                if (Selected && customSelected && selectedBg == Theme.Amber)
+                    return selectedFg;
+                if (Kind == ButtonKind.Danger || Kind == ButtonKind.DangerFill)
+                    return Theme.OnDanger;
+                return customFg ? (hover ? fgHover : fgRest) : ActionInk;
             }
         }
 
@@ -1120,8 +1041,7 @@ namespace DeepMine
             ring.raycastTarget = false;
             ring.gameObject.AddComponent<LayoutElement>().ignoreLayout = true;
             PlaceAtGlyph(ring.rectTransform, b.Rt, b.BadgeGlyph, b.BadgeGlyphSize, 16f, 16f);
-            // The 16 px lock of the set, 1:1, in Mid: a state, quieter than a badge that asks for attention.
-            Image glyph = Icon(ring.transform, Ic("lock", Theme.IconSmall), Theme.IconSmall, Theme.Mid);
+            Image glyph = Icon(ring.transform, Ic("lock", Theme.IconSmall), Theme.IconSmall, MutedIcon);
             Center(glyph.rectTransform, 0f, 0f, Theme.IconSmall, Theme.IconSmall);
             return ring;
         }
@@ -1131,8 +1051,8 @@ namespace DeepMine
         {
             UiButton b = new UiButton();
             Image bg = Control("Button", parent, Color.white);
-            if (kind == ButtonKind.Primary || kind == ButtonKind.Secondary || kind == ButtonKind.Light || kind == ButtonKind.Buy || kind == ButtonKind.Danger || kind == ButtonKind.DangerFill)
-                bg.sprite = MineArt.Key;
+            bg.type = Image.Type.Sliced;
+            bg.pixelsPerUnitMultiplier = .5f;
             b.Rt = bg.rectTransform;
             b.Bg = bg;
             b.Kind = kind;
@@ -1152,11 +1072,6 @@ namespace DeepMine
             }
             b.Fx = bg.gameObject.AddComponent<UiButtonFx>();
             b.Fx.Owner = b;
-            if (kind == ButtonKind.Chip)
-            {
-                // A chip that is a button has the same inner edge as one that only shows a number.
-                Edge(b.Rt, 8);
-            }
             b.Born();
             b.Refresh(true);
             return b;
@@ -1449,18 +1364,21 @@ namespace DeepMine
 
         public void OnPointerEnter(PointerEventData eventData)
         {
+            if (!Hover && Owner.Interactable && Owner.Button.IsInteractable()) MineAudio.EnterHover(this, eventData);
             Hover = true;
             Owner.Refresh(false);
         }
 
         public void OnPointerExit(PointerEventData eventData)
         {
+            MineAudio.ExitHover(this);
             Hover = false;
             Owner.Refresh(false);
         }
 
         public void OnPointerDown(PointerEventData eventData)
         {
+            MineAudio.ExitHover(this);
             // Latched here: the click handler runs before OnPointerClick below and may disable its own button.
             offAtPress = !Owner.Interactable;
             if (offAtPress && Owner.LockedClick == null)
@@ -1507,6 +1425,7 @@ namespace DeepMine
         private void OnDisable()
         {
             // A pooled or hidden button comes back at rest, never half pressed or still lit.
+            MineAudio.ExitHover(this);
             bool lit = Hover || Down;
             Hover = false;
             Down = false;

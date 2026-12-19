@@ -372,7 +372,14 @@ namespace DeepMine
 
         public long HireCost(int crewCount)
         {
-            double c = defs.Recruitment.hireBaseCostCents * Math.Pow(defs.Recruitment.hireCostGrowthPermille / 1000.0, Math.Max(0, crewCount));
+            var data = defs.Recruitment;
+            var stage = defs.Balance.stage;
+            bool campaign = stage != null && stage.enabled;
+            int growth = campaign ? data.stageHireCostGrowthPermille : data.hireCostGrowthPermille;
+            double c = data.hireBaseCostCents * Math.Pow(growth / 1000.0, Math.Max(0, crewCount));
+            // Keep the opening team affordable. Starting with the fifth miner
+            // each further contract raises the base fee by another 6% compounded.
+            if (campaign && crewCount >= 4) c *= Math.Pow(1.06, crewCount - 3);
             if (c > long.MaxValue / 2)
             { return long.MaxValue / 2; }
             return (long)Math.Round(c);

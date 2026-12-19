@@ -3,7 +3,7 @@ using UnityEngine;
 
 namespace DeepMine
 {
-    /// <summary>Immutable local artwork shared by every miner. No frame textures or pose uploads.</summary>
+    /// <summary>Shared miner artwork. Only an edited eye PNG triggers a texture update.</summary>
     internal sealed class MinerPartAtlas : System.IDisposable
     {
         public const float Ppu = 24f / BalanceData.ArtHeightMeters;
@@ -17,7 +17,15 @@ namespace DeepMine
         };
         private readonly Sprite[,] front = new Sprite[Variants, Joints];
         private readonly Sprite[,] rear = new Sprite[Variants, Joints];
+        // Four higher ranks, four parts each. The base outfit keeps its
+        // original art. Trim depends only on rank, never on overall colour.
+        private const int TrimPieces=4, TrimRows=TrimPieces*4/Columns;
+        private readonly Sprite[,] metal = new Sprite[4,TrimPieces];
         private readonly Sprite[] blink = new Sprite[Variants];
+        private readonly OfficeEyes artwork;
+        private readonly Color32[] eyeBackground, eyeBuffer;
+        private Vector2Int eyeOffset;
+        private readonly Sprite[] eyes;
         private readonly List<Sprite> sprites = new List<Sprite>();
         private readonly Color32[] drawing = new Color32[Cell * Cell];
         private Texture2D texture;
@@ -25,37 +33,138 @@ namespace DeepMine
         public Sprite Front(int id, RigJoint joint) => front[id, (int)joint];
         public Sprite Rear(int id, RigJoint joint) => rear[id, (int)joint];
         public Sprite Blink(int id) => blink[id];
-
-        public MinerPartAtlas()
+        internal Sprite RankedPart(int variant,int stars,RigJoint joint,bool back)
         {
-            texture = new Texture2D(Columns * Cell, RowsPerVariant * Variants * Cell, TextureFormat.RGBA32, false)
+            if(stars<=1) return back ? Rear(variant,joint) : Front(variant,joint);
+            int column=joint==RigJoint.Helmet ? 0 : 2;
+            return metal[stars-2,column+(back?1:0)];
+        }
+        internal Sprite Expression(MinerExpression mood, bool accent) =>
+            eyes[(int)mood * 2 + (accent ? 1 : 0)];
+
+        public MinerPartAtlas(bool office = false, string eyeDirectory = null)
+        {
+            // MenuMinerGraphic batches every joint into one mesh and texture.
+            texture = new Texture2D(Columns * Cell, (RowsPerVariant * Variants+TrimRows) * Cell, TextureFormat.RGBA32, false)
             {
                 name = "Miner parts", filterMode = FilterMode.Point, wrapMode = TextureWrapMode.Clamp,
                 hideFlags = HideFlags.HideAndDontSave
             };
             var pixels = new Color32[Cell * Cell];
+            if (office)
+            {
+                artwork = new OfficeEyes(eyeDirectory ?? OfficeEyes.FrameDirectory);
+                eyes = new Sprite[OfficeEyes.Count];
+                eyeBackground = new Color32[OfficeEyes.Width * OfficeEyes.Height];
+                eyeBuffer = new Color32[eyeBackground.Length];
+                MakeOfficeHeads(pixels);
+                PaintEyes();
+            }
             for (int id = 0; id < Variants; id++)
             {
                 for (int j = 0; j < Joints; j++)
-                    front[id, j] = Make(pixels, id, (RigJoint)j);
+                    front[id, j] = office && j == (int)RigJoint.Head
+                        ? Expression(MinerExpression.Normal, false) : Make(pixels, id, (RigJoint)j);
                 foreach (var joint in RearParts)
                     rear[id, (int)joint] = Make(pixels, id, joint, back: true);
-                blink[id] = Make(pixels, id, RigJoint.Head, blink: true);
+                blink[id] = office ? Expression(MinerExpression.Normal, true) : Make(pixels, id, RigJoint.Head, blink: true);
             }
-            texture.Apply(false, true);
+            for(int i=0;i<4;i++)
+            {
+                metal[i,0]=Make(pixels,1,RigJoint.Helmet,stars:i+2);
+                metal[i,1]=Make(pixels,1,RigJoint.Helmet,back:true,stars:i+2);
+                metal[i,2]=Make(pixels,1,RigJoint.Backpack,stars:i+2);
+                metal[i,3]=Make(pixels,1,RigJoint.Backpack,back:true,stars:i+2);
+            }
+            texture.Apply(false, !office);
         }
 
-        private Sprite Make(Color32[] pixels, int id, RigJoint joint, bool back = false, bool blink = false)
+        // The enlarged head cells fit in the unused top three rows of the atlas.
+        // Replicate the original face dots exactly. Only the PNG area has finer detail.
+        private void MakeOfficeHeads(Color32[] pixels)
+        {
+            var painter = new MinerDots(drawing, Cell, Centre, Centre, 0);
+            var origin = painter.DrawPart(RigJoint.Head, false, false, blankFace: true);
+            FinishPart(RigJoint.Head, pixels);
+            RectInt area = Trim(pixels);
+            int w = area.width * 2, h = area.height * 2;
+            int columns = texture.width / w;
+            int yStart = texture.height - ((eyes.Length + columns - 1) / columns) * h;
+            var pivot = new Vector2((Centre + origin.x - area.x) / area.width,
+                (Centre + origin.y - area.y) / area.height);
+            var face = new Color32[w * h];
+            for (int y = 0; y < h; y++)
+            for (int x = 0; x < w; x++)
+                face[y*w+x] = pixels[(area.y + y/2) * Cell + area.x + x/2];
+
+            eyeOffset = new Vector2Int((Centre - 3 - area.x)*2, (Centre - area.y)*2);
+            for (int y = 0; y < OfficeEyes.Height; y++)
+                System.Array.Copy(face, (eyeOffset.y + y)*w + eyeOffset.x,
+                    eyeBackground, y*OfficeEyes.Width, OfficeEyes.Width);
+
+            for (int i = 0; i < eyes.Length; i++)
+            {
+                int x = i%columns*w, y = yStart + i/columns*h;
+                texture.SetPixels32(x, y, w, h, face);
+                var sprite = Sprite.Create(texture, new Rect(x,y,w,h), pivot, Ppu*2, 0, SpriteMeshType.FullRect);
+                sprite.name = OfficeEyes.FileName(i);
+                sprite.hideFlags = HideFlags.HideAndDontSave;
+                eyes[i] = sprite;
+            }
+        }
+
+        private void PaintEyes()
+        {
+            for (int i = 0; i < eyes.Length; i++)
+            {
+                var layer = artwork[i];
+                for (int j = 0; j < eyeBuffer.Length; j++)
+                {
+                    Color32 p = layer == null ? default : layer[j];
+                    byte alpha = p.a;
+                    p.a = 255;
+                    eyeBuffer[j] = Color32.Lerp(eyeBackground[j], p, alpha / 255f);
+                }
+                Rect rect = eyes[i].rect;
+                texture.SetPixels32((int)rect.x + eyeOffset.x, (int)rect.y + eyeOffset.y,
+                    OfficeEyes.Width, OfficeEyes.Height, eyeBuffer);
+            }
+        }
+
+        internal bool RefreshEyes(double now)
+        {
+            if (artwork == null || !artwork.Refresh(now)) return false;
+            PaintEyes();
+            texture.Apply(false, false);
+            return true;
+        }
+
+        private Sprite Make(Color32[] pixels, int id, RigJoint joint, bool back = false, bool blink = false,int stars=1)
         {
             System.Array.Clear(pixels, 0, pixels.Length);
             System.Array.Clear(drawing, 0, drawing.Length);
-            var painter = new MinerDots(drawing, Cell, Centre, Centre, id);
+            var painter = new MinerDots(drawing, Cell, Centre, Centre, id,stars);
             Vector2 jointPivot = painter.DrawPart(joint, back, blink);
             FinishPart(joint, pixels);
             int x = sprites.Count % Columns * Cell, y = sprites.Count / Columns * Cell;
             texture.SetPixels32(x, y, Cell, Cell, pixels);
 
-            // Trim the transparent quad, leaving one clear texel for edge antialiasing.
+            RectInt area = Trim(pixels);
+            int l = area.x, b = area.y;
+            var bounds = new Rect(x + l, y + b, area.width, area.height);
+            var pivot = new Vector2((Centre + jointPivot.x - l) / bounds.width,
+                (Centre + jointPivot.y - b) / bounds.height);
+            var sprite = Sprite.Create(texture, bounds, pivot, Ppu, 0, SpriteMeshType.FullRect);
+            sprite.name = $"Miner {id} {joint}" + (back ? " rear" : blink ? " blink" : "");
+            if(stars>1) sprite.name+=" star "+stars;
+            sprite.hideFlags = HideFlags.HideAndDontSave;
+            sprites.Add(sprite);
+            return sprite;
+        }
+
+        private static RectInt Trim(Color32[] pixels)
+        {
+            // Leave one clear texel for edge antialiasing.
             int l = Cell, b = Cell, r = 0, t = 0;
             for (int i = 0; i < pixels.Length; i++)
             {
@@ -65,14 +174,7 @@ namespace DeepMine
                 b = Mathf.Min(b, i / Cell - 1);
                 t = Mathf.Max(t, i / Cell + 2);
             }
-            var bounds = new Rect(x + l, y + b, r - l, t - b);
-            var pivot = new Vector2((Centre + jointPivot.x - l) / bounds.width,
-                (Centre + jointPivot.y - b) / bounds.height);
-            var sprite = Sprite.Create(texture, bounds, pivot, Ppu, 0, SpriteMeshType.FullRect);
-            sprite.name = $"Miner {id} {joint}" + (back ? " rear" : blink ? " blink" : "");
-            sprite.hideFlags = HideFlags.HideAndDontSave;
-            sprites.Add(sprite);
-            return sprite;
+            return new RectInt(l, b, r - l, t - b);
         }
 
         // A material-coloured border surrounds each *finished* drawing. Interior
@@ -118,6 +220,7 @@ namespace DeepMine
         {
             foreach (var sprite in sprites) Release(sprite);
             sprites.Clear();
+            if (eyes != null) foreach (var eye in eyes) Release(eye);
             if (texture != null) Release(texture);
         }
     }

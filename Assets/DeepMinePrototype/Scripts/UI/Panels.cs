@@ -91,7 +91,7 @@ namespace DeepMine
         private RectTransform area;
         private bool showing;
         private Vector2 logical = new Vector2(HudController.ReferenceWidth, HudController.ReferenceHeight);
-        private readonly View[] views = new View[12];
+        private readonly View[] views = new View[Enum.GetValues(typeof(PanelId)).Length];
         private CrewList crewList;
         private int crewTitleCount = -1;
         private MapView mapView;
@@ -136,7 +136,7 @@ namespace DeepMine
             area = UiKit.Rect("SheetArea", layer);
             UiKit.Place(area, new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(-RightInset, -TopInset), new Vector2(620f, 600f));
             // The frame is the kit's sheet (header, close, shadow, open and close motion); the panel layer is its canvas.
-            sheet = UiKit.MakeSheet(layer, false, loc.T("tip.close"), Close);
+            sheet = UiKit.MakeSheet(layer, false, loc.T("tip.close"), DismissSheet);
             UiKit.Place(sheet.Root, new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(-RightInset, -TopInset), Vector2.zero);
             sheet.SetSize(new Vector2(620f, 600f), 0f);
             window = sheet.Root;
@@ -338,10 +338,17 @@ namespace DeepMine
         {
             if (open == id)
             {
-                Close();
+                DismissSheet();
                 return;
             }
             Show(id);
+        }
+
+        // A sheet closed by navigation or a HUD rebuild must not play over the incoming page.
+        private void DismissSheet()
+        {
+            if (open != PanelId.None) MineAudio.Cue("back");
+            Close();
         }
 
         /// <summary>Closed as of this call (Open, clicks, keys); the sheet only takes 110 ms more to fade.</summary>
@@ -450,6 +457,16 @@ namespace DeepMine
             }
             if (previous != id)
             {
+                if (animate)
+                    MineAudio.Cue(id switch
+                    {
+                        PanelId.Skills or PanelId.Upgrades => "skills",
+                        PanelId.Recruit => "resumes",
+                        PanelId.Crew => "crew",
+                        PanelId.Map => "atlas",
+                        PanelId.Log => "journal",
+                        _ => "open"
+                    });
                 hud.PanelChanged();
             }
             // The same view asked for again may have another width (hiring, the map): the camera hears of it here.
@@ -467,6 +484,8 @@ namespace DeepMine
 
         private string TitleOf(View v)
         {
+            if (v.Id == PanelId.Goal && w.StageRules)
+                return w.OilPipeInstalled ? loc.T("goal.pipe_done") : loc.F("goal.oil_title", HudController.GoalText(w));
             return v.Id == PanelId.Crew ? CrewTitle() : loc.T(v.Id == PanelId.Goal && w.GoalReached ? "panel.goal" : v.TitleKey);
         }
 
@@ -741,11 +760,11 @@ namespace DeepMine
         }
 
         /// <summary>One line of a sheet with a name on the left: settings, toggles. Returns the strip; controls go on its right.</summary>
-        private static RectTransform OptionRow(Transform parent, float y, float height, string label, string caption)
+        private static RectTransform OptionRow(Transform parent, float y, float height, string label, string caption, bool action = false)
         {
             RectTransform row = UiKit.Rect("Option", parent);
             UiKit.TopStrip(row, 0, 0, y, height);
-            Text name = UiKit.Lift(UiKit.Line(row, label, Theme.F15, Theme.Bone, TextAnchor.MiddleLeft));
+            Text name = UiKit.Lift(UiKit.Line(row, label, Theme.F15, action ? UiKit.ActionInk : Theme.Bone, TextAnchor.MiddleLeft));
             if (caption == null)
             {
                 UiKit.Stretch(name.rectTransform, In, 0, 0, 0);
@@ -754,6 +773,7 @@ namespace DeepMine
             {
                 UiKit.TopLeft(name.rectTransform, In, height * 0.5f - 22f, 300f, 22f);
                 Text sub = UiKit.Caption(row, caption, TextAnchor.MiddleLeft);
+                if (action) sub.color = UiKit.ActionDetail;
                 UiKit.TopLeft(sub.rectTransform, In, height * 0.5f, 300f, 20f);
             }
             UiKit.DividerBottom(row, In);

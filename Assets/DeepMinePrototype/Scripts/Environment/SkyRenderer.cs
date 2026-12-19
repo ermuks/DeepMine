@@ -26,8 +26,6 @@ namespace DeepMine
             public readonly List<SpriteRenderer> Tiles = new List<SpriteRenderer>();
             /// <summary>How much of the camera's sideways movement shows as movement of this band on screen.</summary>
             public float Parallax;
-            /// <summary>Base height above the surface, as a fraction of the band's own height.</summary>
-            public float Lift;
             public int Order;
             /// <summary>How much of the sky colour replaces the band's own colours on a clear day (distance).</summary>
             public float Haze;
@@ -51,8 +49,16 @@ namespace DeepMine
         private readonly List<Vector2> starOffsets = new List<Vector2>();
         private readonly List<SpriteRenderer> dropViews = new List<SpriteRenderer>();
         private readonly List<Drop> drops = new List<Drop>();
+        private Band sunset;
+        private Band mist;
         private Band mountains;
         private Band forest;
+        private SpriteRenderer tram;
+        private SpriteRenderer cart;
+        private SpriteRenderer lamp;
+        private SpriteRenderer lantern;
+        private readonly SpriteRenderer[] baskets = new SpriteRenderer[MineArt.BasketCount];
+        private float tramTime;
         private SpriteRenderer fog;
         private Light2D globalLight;
         private Light2D daylight;
@@ -105,10 +111,10 @@ namespace DeepMine
 
         private static readonly int TintId = Shader.PropertyToID("_Tint");
         private static readonly int HazeId = Shader.PropertyToID("_Haze");
-        private static readonly Color NightSky = new Color(0.04f, 0.06f, 0.13f);
-        private static readonly Color DaySky = new Color(0.43f, 0.64f, 0.86f);
-        private static readonly Color DawnSky = new Color(0.86f, 0.52f, 0.36f);
-        private static readonly Color RainSky = new Color(0.36f, 0.42f, 0.5f);
+        private static readonly Color NightSky = MineArt.Paint(0x131532);
+        private static readonly Color DaySky = MineArt.Paint(0x977495);
+        private static readonly Color DawnSky = MineArt.Paint(0xd78378);
+        private static readonly Color RainSky = MineArt.Paint(0x666186);
         private static readonly Color RainColor = new Color(0.8f, 0.88f, 0.96f, 0.26f);
         private static readonly Color SnowColor = new Color(0.96f, 0.97f, 1f, 0.6f);
 
@@ -120,7 +126,8 @@ namespace DeepMine
             catalog = cat;
             unlit = unlitMaterial;
             white = whiteSprite;
-            sun = MakeSky("Sun", WorldArtGrid.Sprite(catalog, "Environment/Sun.png"), -900);
+            MineArt.PrepareValley();
+            sun = MakeSky("Sun", MineArt.ValleySun, -900);
             moon = MakeSky("Moon", WorldArtGrid.Sprite(catalog, "Environment/Moon.png"), -900);
             for (int i = 0; i < cloudSizes.Length; i++)
                 cloudSizes[i] = WorldArtGrid.Sprite(catalog, "WorldPolish/Cloud_Soft.png", i);
@@ -132,8 +139,15 @@ namespace DeepMine
                 starOffsets.Add(new Vector2(rng.Range(-0.5f, 0.5f), rng.Range(0.05f, 0.5f)));
             }
             Shader backdropShader = Resources.Load<Shader>("DeepMineBackdrop");
-            mountains = MakeBand("Backdrops/Mountains_Far.png", 0.08f, 0.3f, -840, 0.42f, backdropShader);
-            forest = MakeBand("Backdrops/Forest_Mid.png", 0.18f, 0f, -830, 0.32f, backdropShader);
+            sunset = MakeBand(MineArt.ValleySky, 0f, -960, 0f, backdropShader);
+            mist = MakeBand(MineArt.ValleyMist, 0.04f, -880, 0.03f, backdropShader);
+            mountains = MakeBand(MineArt.ValleyHills, 0.08f, -840, 0.04f, backdropShader);
+            forest = MakeBand(MineArt.ValleyTrees, 0.18f, -830, 0.01f, backdropShader);
+            tram = MakeSky("Headframe", MineArt.ValleyTram, -820);
+            for (int i=0; i<baskets.Length; i++) baskets[i] = MakeSky("Ore basket", MineArt.ValleyBasket, -819);
+            lamp = MakeSky("Tram lamp", MineArt.ValleyLamp, -810);
+            lantern = MakeSky("Lantern glow", MineArt.ValleyGlow, -808);
+            cart = MakeSky("Ore cart", MineArt.ValleyCart, -809);
             fog = MakeSky("Fog", white, 450);
             globalLight = LightUtil.Create("GlobalLight2D", transform, Light2D.LightType.Global);
             globalLight.intensity = DeepAmbient;
@@ -194,14 +208,13 @@ namespace DeepMine
             return sr;
         }
 
-        private Band MakeBand(string path, float parallax, float lift, int order, float haze, Shader shader)
+        private Band MakeBand(Sprite sprite, float parallax, int order, float haze, Shader shader)
         {
             Band b = new Band();
             b.Haze = haze;
             b.Material = shader != null ? new Material(shader) : unlit;
-            b.Sprite = WorldArtGrid.Sprite(catalog, path);
+            b.Sprite = sprite;
             b.Parallax = parallax;
-            b.Lift = lift;
             b.Order = order;
             return b;
         }
@@ -232,19 +245,27 @@ namespace DeepMine
             Color sky = Color.Lerp(NightSky, DaySky, day);
             sky = Color.Lerp(sky, DawnSky, dawn * 0.55f);
             sky = Color.Lerp(sky, RainSky * Mathf.Max(0.35f, day), env.CloudCover * 0.6f);
-            cam.backgroundColor = sky;
+            // The palette is the title's copper sunset at first and last light. At
+            // noon soften the lower bands slightly; at night cool and dim them.
+            float light = Mathf.Clamp01(day + dawn * .65f);
+            Color tint = Color.Lerp(new Color(.24f,.31f,.57f), Color.white, light);
+            float wash = env.CloudCover * .12f + env.FogIntensity * .28f;
+            float skyWash = wash + .19f * day * (1f - dawn);
+            cam.backgroundColor = Color.Lerp((Color)MineArt.Paint(0x202044) * tint, sky, skyWash);
+            TickBand(sunset, c, w, skyVisible, tint, sky, skyWash);
+            TickBand(mist, c, w, skyVisible, tint, sky, skyWash);
 
             // The sun, moon and clouds stand in the frame, above the surface line. The stars alone are a still backdrop:
             // they keep their places and sizes on screen (starHorizon, starArc are the view's own).
-            double horizon = 0.0;
-            double arcHeight = SkyFrameHeight;
+            double horizon = 2.5;
+            double arcHeight = SkyFrameHeight - horizon;
             double starHorizon = Math.Max(0.0, viewBottom);
             double starArc = Math.Max(1.0, viewTop - starHorizon);
             float frameW = SkyFrameHalfWidth;
             // Each stays on its end of the arc while it fades (the progress runs past 1 once its time is over).
             PlaceBody(sun, shownSun > 0.004f && skyVisible, Mathf.Clamp01(env.SunProgress), c, frameW, horizon, arcHeight, (1f - env.CloudCover * 0.5f) * shownSun);
             PlaceBody(moon, shownSun < 0.996f && skyVisible, Mathf.Clamp01(env.MoonProgress), c, frameW, horizon, arcHeight, (1f - env.CloudCover * 0.4f) * (1f - shownSun));
-            TickClouds(dt, env, c, w, horizon, arcHeight, skyVisible, day, scale);
+            TickClouds(dt, env, c, w, 0, SkyFrameHeight, skyVisible, day, scale);
 
             // Stars fade out as soon as the sky takes colour at dawn.
             float starZoom = RenderView.Ready ? StarPixelsPerMeter / (float)RenderView.PixelsPerMeter : 1f;
@@ -265,11 +286,9 @@ namespace DeepMine
             }
 
             // Far land: dimmer than anything in the mine, lit by the sky's own brightness, washed out by distance and weather.
-            float landLight = Mathf.Lerp(0.2f, 1f, day);
-            Color landTint = new Color(landLight, landLight, Mathf.Min(1f, landLight * 1.08f), 1f);
-            float wash = env.CloudCover * 0.14f + env.FogIntensity * 0.3f;
-            TickBand(mountains, c, w, skyVisible, landTint, sky, wash);
-            TickBand(forest, c, w, skyVisible, landTint, sky, wash);
+            TickBand(mountains, c, w, skyVisible, tint, sky, wash);
+            TickBand(forest, c, w, skyVisible, tint, sky, wash);
+            TickCamp(c, w, skyVisible, light);
 
             TickPrecipitation(dt, env, c, w, h, skyVisible);
 
@@ -318,6 +337,7 @@ namespace DeepMine
             sun.enabled = false;
             moon.enabled = false;
             fog.enabled = false;
+            SetCampVisible(false);
             for (int i = 0; i < clouds.Count; i++)
             {
                 clouds[i].enabled = false;
@@ -330,15 +350,16 @@ namespace DeepMine
             {
                 dropViews[i].enabled = false;
             }
-            for (int i = 0; i < mountains.Tiles.Count; i++)
-            {
-                mountains.Tiles[i].enabled = false;
-            }
-            for (int i = 0; i < forest.Tiles.Count; i++)
-            {
-                forest.Tiles[i].enabled = false;
-            }
+            HideBand(sunset);
+            HideBand(mist);
+            HideBand(mountains);
+            HideBand(forest);
             cam.backgroundColor = PixelCapture.IsolateBackground;
+        }
+
+        private static void HideBand(Band band)
+        {
+            for (int i = 0; i < band.Tiles.Count; i++) band.Tiles[i].enabled = false;
         }
 
         /// <summary>Capture read-back: the sun as drawn (Unity space), false while hidden.</summary>
@@ -477,7 +498,6 @@ namespace DeepMine
         private void TickBand(Band b, WorldPoint c, float w, bool show, Color tint, Color sky, float wash)
         {
             int used = 0;
-            Band front = forest;
             if (show && b.Sprite != null)
             {
                 if (b.Material != unlit)
@@ -486,13 +506,12 @@ namespace DeepMine
                     b.Material.SetColor(HazeId, new Color(sky.r, sky.g, sky.b, Mathf.Clamp01(b.Haze + wash)));
                 }
                 float width = b.Sprite.bounds.size.x;
-                float frontHeight = front.Sprite != null ? front.Sprite.bounds.size.y : 0f;
-                double baseY = b.Lift * frontHeight;
                 // The band keeps its old smooth place on screen (critique X5: a soft picture is not stepped by default); it is
                 // laid against the render camera so the camera's own pixel steps do not show in it.
                 double camX = RenderView.Ready ? RenderView.CameraX : c.x;
                 double parallax = RenderView.ReduceParallax ? 0.0 : b.Parallax;
-                double shift = camX - c.x * parallax;
+                // Centre the painted valley, rather than the seam between two mirrors.
+                double shift = camX - c.x * parallax - width * 0.5;
                 if (RenderView.Ready && RenderView.BandsOnPixels)
                 {
                     double ppm = RenderView.PixelsPerMeter;
@@ -507,7 +526,7 @@ namespace DeepMine
                     SpriteRenderer sr = GetTile(b, used++);
                     sr.enabled = true;
                     sr.flipX = (i & 1L) != 0;
-                    sr.transform.localPosition = origin.ToUnity((i + 0.5) * width + shift, baseY, 0f);
+                    sr.transform.localPosition = origin.ToUnity((i + 0.5) * width + shift, 0.0, 0f);
                     sr.color = tint;
                 }
             }
@@ -526,6 +545,51 @@ namespace DeepMine
                 b.Tiles.Add(sr);
             }
             return b.Tiles[index];
+        }
+
+        // The headframe is scenery beyond the playable ground. The parked cart
+        // sits between the sale bay and the miner's start. Leave the upgrade
+        // terminal clear in free play. None of these objects are interactive.
+        private void SetCampVisible(bool visible)
+        {
+            tram.enabled = lamp.enabled = cart.enabled = lantern.enabled = visible;
+            foreach (SpriteRenderer basket in baskets) basket.enabled = visible;
+        }
+
+        private void TickCamp(WorldPoint c, float halfWidth, bool surface, float light)
+        {
+            Facility hq = surface ? world.Facilities.HQ : null;
+            if (hq == null || Math.Abs(c.x - hq.x) > halfWidth + 16)
+            {
+                if (tram.enabled) SetCampVisible(false);
+                return;
+            }
+            if (!tram.enabled) SetCampVisible(true);
+            Color copper = Color.Lerp(new Color(.60f,.64f,.82f), Color.white, light);
+            tram.color = lamp.color = cart.color = copper;
+            double cartX = hq.x + (world.StageRules ? 3.70 : -5.20);
+            PlaceProp(tram, hq.x + 3.5);
+            PlaceProp(lamp, cartX - .625);
+            PlaceProp(cart, cartX);
+            if (!DeviceSettings.ReduceMotion) tramTime += UiTime.Delta;
+            for (int i=0; i<baskets.Length; i++)
+            {
+                Vector2 pos = MineArt.BasketPosition(i, tramTime, out float opacity);
+                baskets[i].transform.localPosition = tram.transform.localPosition + WorldArtGrid.DotMeters *
+                    new Vector3(pos.x - MineArt.ValleyWidth*.5f, MineArt.GroundRow - pos.y, 0f);
+                copper.a = opacity;
+                baskets[i].color = copper;
+            }
+            lantern.transform.localPosition = lamp.transform.localPosition + WorldArtGrid.DotMeters *
+                new Vector3(MineArt.LampX - 46.5f, MineArt.GroundRow - MineArt.LampY, 0f);
+            lantern.color = new Color(1f,1f,1f,MineArt.Lantern(tramTime) * (1f - .55f*light));
+        }
+
+        private void PlaceProp(SpriteRenderer prop, double x)
+        {
+            double left = prop.sprite.bounds.extents.x;
+            if (RenderView.Ready) x = RenderView.SnapMeters(x - left) + left;
+            prop.transform.localPosition = origin.ToUnity(x, 0, 0f);
         }
 
         /// <summary>

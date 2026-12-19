@@ -7,10 +7,11 @@ namespace DeepMine
     /// A single point-filtered sheet for the HUD and menus. Each glyph leaves one texel for its ink
     /// contour. Rows read left to right, top to bottom. Dots are transparent and # is interior ink.
     /// </summary>
-    public static class MineIcons
+    public static partial class MineIcons
     {
         private const int Size = 16;
         private const int Columns = 8;
+        private const int Rows = 10;
         private const int Width = Columns * Size;
         private static readonly Dictionary<string, Sprite> icons = new Dictionary<string, Sprite>();
         private static Texture2D sheet;
@@ -52,14 +53,17 @@ namespace DeepMine
                 case 'p': return new Color32(255, 172, 143, 255);
                 case 'r': return new Color32(244, 94, 74, 255);
                 case 'v': return new Color32(181, 50, 66, 255);
+                case 'P': return new Color32(198, 166, 255, 255);
+                case 'V': return new Color32(116, 86, 177, 255);
+                case 'B': return new Color32(64, 113, 202, 255);
                 default: throw new System.ArgumentException("Unknown icon colour " + code);
             }
         }
 
         private static void Build()
         {
-            var names = new List<string>(Columns * Columns);
-            var pixels = new Color32[Width * Width];
+            var names = new List<string>(Columns * Rows);
+            var pixels = new Color32[Width * Size * Rows];
             Color32 ink = Paint('#');
 
             void Outline(int index)
@@ -72,7 +76,7 @@ namespace DeepMine
             {
                 int index = names.Count;
                 int width = rows[0].Length;
-                if (index >= Columns * Columns || width > Size - 2 || rows.Length > Size - 2)
+                if (index >= Columns * Rows || width > Size - 2 || rows.Length > Size - 2)
                 { throw new System.ArgumentException("Icon outside sheet " + key); }
                 names.Add(key);
                 int x = index % Columns * Size + (Size - width) / 2;
@@ -841,7 +845,25 @@ namespace DeepMine
                 "....ddddd.rr..",
                 "...........rv.");
 
-            sheet = new Texture2D(Width, Width, TextureFormat.RGBA32, false)
+            // Four corners at the same dot size as the adjacent map actions.
+            Tile("fit",
+                "wwwww....wwwww",
+                "wiiii....iiiiw",
+                "wi..........iw",
+                "wi..........iw",
+                "wi..........iw",
+                "..............",
+                "..............",
+                "..............",
+                "..............",
+                "is..........si",
+                "is..........si",
+                "is..........si",
+                "issss....ssssi",
+                "sssss....sssss");
+
+            PaintRelics(Tile);
+            sheet = new Texture2D(Width, Size * Rows, TextureFormat.RGBA32, false)
             {
                 name = "MineIcons",
                 filterMode = FilterMode.Point,

@@ -111,7 +111,7 @@ namespace DeepMine
             actions.Clear();
         }
 
-        public void Add(Sprite icon, string label, Action action, bool enabled, bool selected, bool danger)
+        public void Add(Sprite icon, string label, Action action, bool enabled, bool? selected, bool danger)
         {
             Add(icon, label, action, enabled, selected, danger, null);
         }
@@ -120,7 +120,7 @@ namespace DeepMine
         /// One row: an optional glyph on the left (every row of a menu started with BeginWithIcons keeps that column),
         /// the words, and at the right end a tick when it is the current choice or the keycap of its shortcut.
         /// </summary>
-        public void Add(Sprite icon, string label, Action action, bool enabled, bool selected, bool danger, string key)
+        public void Add(Sprite icon, string label, Action action, bool enabled, bool? selected, bool danger, string key)
         {
             UiKit.UiButton row;
             if (used < rows.Count)
@@ -140,8 +140,7 @@ namespace DeepMine
                 // The words take what is left, so whatever follows them stands at the row's right edge.
                 UiKit.Flexible(row.Label);
                 row.Label.alignment = TextAnchor.MiddleLeft;
-                row.SetFills(Theme.ElevatedHover, Theme.ElevatedDown);
-                Image tick = UiKit.Icon(row.Rt, UiKit.Ic("check"), 16f, Theme.Bone);
+                Image tick = UiKit.Icon(row.Rt, UiKit.Ic("check"), 16f, UiKit.ActionInk);
                 UiKit.Size(tick, 16f, 16f);
                 Image cap = UiKit.Keycap(row.Rt, "");
                 UiKit.Size(cap, 20f, 20f);
@@ -164,9 +163,11 @@ namespace DeepMine
             {
                 row.ClearFg();
             }
-            // The current choice carries a tick, not a fill: a fill is what the pointer gives a row.
-            ticks[used].gameObject.SetActive(selected);
-            bool hasKey = !string.IsNullOrEmpty(key) && !selected;
+            // Null clears any selection role left by a previous use of the row.
+            row.SetSelection(selected,true);
+            ticks[used].gameObject.SetActive(selected == true);
+            ticks[used].canvasRenderer.SetColor(enabled && action != null ? UiKit.ActionInk : UiKit.MutedInk);
+            bool hasKey = !string.IsNullOrEmpty(key) && selected != true;
             keycaps[used].gameObject.SetActive(hasKey);
             if (hasKey)
             {
@@ -183,7 +184,7 @@ namespace DeepMine
 
         public void Add(string label, Action action)
         {
-            Add(null, label, action, true, false, false);
+            Add(null, label, action, true, null, false);
         }
 
         /// <summary>Non-interactive line: a group title or a short explanation.</summary>

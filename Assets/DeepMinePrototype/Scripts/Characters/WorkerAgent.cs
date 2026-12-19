@@ -32,6 +32,34 @@ namespace DeepMine
     public sealed class WorkerAgent : Agent
     {
         public Resume Resume;
+        // Keep office purchases on the hired miner. Never modify the original
+        // resume, a pending applicant, or the separate XP/mastery progression.
+        internal int[] Training;
+        internal string OfficeName;
+        internal StaffLoadout Loadout;
+        public StaffGear EquippedGear => Loadout?.equipped ?? StaffGear.None;
+        internal StaffGear GearTargetKind;
+        internal int GearAim;
+        internal long GearSwingX;
+        internal long GearSweepAtStrike;
+        internal double GearSweepAtTime;
+        public bool Favorite { get; internal set; }
+        public int Stars { get; internal set; } = 1;
+        public int StarXp { get; internal set; }
+        // Shift roles never replace a miner's persistent identity or personal XP.
+        public bool IsPorter { get; internal set; }
+        public bool IsCartDriver { get; internal set; }
+        public int CartHauls { get; internal set; }
+        public long CartHaulGrams { get; internal set; }
+        // A hand-off is not a second strike. The seller may be a different
+        // worker, so never add these two measurements together.
+        public long ShiftMinedGrams { get; internal set; }
+        public long ShiftSoldGrams { get; internal set; }
+        internal long CartGramRemainder;
+        internal double CartDeparture = -1;
+        internal int PorterTeamStart;
+        internal double PorterNextMeet;
+        internal bool CrewOrderPending;
         public WorkerState State = WorkerState.Idle;
         public WorkOrderMode Order = WorkOrderMode.Auto;
         public bool OrderStopped;
@@ -55,11 +83,12 @@ namespace DeepMine
         public int StatRouteCat;
         public bool StatBreakSearch;
         public bool HasWorkSpot;
+        internal bool ApproachingSign;
+        internal bool FollowShaft;
         internal int LastJoinNy = int.MaxValue;
         public int WorkNx;
         public int WorkNy;
         public float DecisionTimer;
-        public double StageThrowAt;
         public int Failures;
         public double FirstFailureAt = -1;
         public bool Dismissing;
@@ -138,9 +167,6 @@ namespace DeepMine
             get { return false; }
         }
 
-        /// <summary>Stage rules: no worker levels, the crew's strength gates like the player's.</summary>
-        public bool StageGate;
-
         public override MineGate Gate
         {
             get { return StageGate ? MineGate.Player(Power) : MineGate.Worker(Tier); }
@@ -183,7 +209,7 @@ namespace DeepMine
         /// <summary>The worker looks down only: a "dig down" order that has not been widened (WorkerAgent.WideFan).</summary>
         public static bool DownFan(WorkerAgent a)
         {
-            return a.Order == WorkOrderMode.Downward && !a.WideFan;
+            return a.Order == WorkOrderMode.Downward && !a.WideFan && !CrewManager.CanSurveyFace(a);
         }
 
         private GameWorld w;
@@ -199,6 +225,8 @@ namespace DeepMine
         private long bestCellY;
         private int evaluations;
         private bool satisfied;
+        private int toolRadiusSquared;
+        internal bool GearScan => toolRadiusSquared > 0;
 
         // The places this search found, the best one per reservation tile: what the search can hand to the workers that
         // wait for the same search (CrewManager.FinishSearch). The searcher's own choice is the best of them, as before.
@@ -211,6 +239,7 @@ namespace DeepMine
         private int candCount;
         private int settled;
         private int lockSettled;
+        private float lastCandidateTime;
         private int lastGain;
         private int waiters;
         private int wanted;
@@ -343,6 +372,7 @@ namespace DeepMine
         {
             w = world;
             agent = a;
+            toolRadiusSquared = 0;
             found = 0;
             hasBest = false;
             bestScore = double.MinValue;
@@ -351,6 +381,7 @@ namespace DeepMine
             candCount = 0;
             settled = 0;
             lockSettled = -1;
+            lastCandidateTime = -1f;
             lastGain = 0;
             waiters = 0;
             wanted = 1;
@@ -366,6 +397,17 @@ namespace DeepMine
                 maxCandidates = 400;
             }
             maxTravel = a.Order == WorkOrderMode.HighValue ? 180f : 120f;
+        }
+
+        // Inspect the walkable area within 2 / 4 / 6 metres. Count all stands
+        // in the search budget, even those reached via a long fall outside it.
+        internal void BeginGearScan(int rank)
+        {
+            int metres = 2 * rank;
+            int radius = (int)Math.Round(metres / WorldConstants.NavCellMeters);
+            toolRadiusSquared = radius * radius;
+            maxCandidates = int.MaxValue;
+            maxTravel = 2f * metres / Math.Max(.1f, agent.ClimbSpeed);
         }
 
         public bool Satisfied
@@ -394,22 +436,38 @@ namespace DeepMine
             ny = bestNy;
         }
 
+        // The candidate limit may bisect a symmetric branch. Examine the
+        // rest of that arrival time before choosing between two faces. A
+        // one-microsecond tolerance covers float error on a short path.
+        internal bool HasEqualTravelCandidate(float next)
+        {
+            return lastCandidateTime >= 0 && next <= lastCandidateTime + .000001f;
+        }
+
         public void Evaluate(int nx, int ny, float travelSeconds)
         {
             settled++;
+            // Only finish the original time band. The normal node budget
+            // still applies and waiting workers keep their own allowance.
+            bool equalArrival = HasEqualTravelCandidate(travelSeconds);
             if (travelSeconds > maxTravel)
             {
                 satisfied = true;
                 return;
             }
-            if (lockSettled >= 0 && (settled - lockSettled > (long)lockSettled * Math.Min(waiters, HarvestFloods) || settled - Math.Max(lastGain, lockSettled) > lockSettled))
+            if (!equalArrival && lockSettled >= 0 && (settled - lockSettled > (long)lockSettled * Math.Min(waiters, HarvestFloods) || settled - Math.Max(lastGain, lockSettled) > lockSettled))
             {
                 // Or one search's worth of nodes went by without a place on a new tile: the face has no more to give.
                 // Served as many of the waiting workers as this search may spend on them.
                 satisfied = true;
                 return;
             }
-            if (travelSeconds > 1.5f && ((nx + ny * 3) % 3) != 0)
+            if (GearScan)
+            {
+                long dx = nx - (long)agent.Motor.Nx, dy = ny - (long)agent.Motor.Ny;
+                if (dx * dx + dy * dy > toolRadiusSquared) return;
+            }
+            else if (travelSeconds > 1.5f && ((nx + ny * 3) % 3) != 0)
             {
                 JobSearchStats.NodesThinned++;
                 return;
@@ -461,6 +519,8 @@ namespace DeepMine
                 }
                 if (waiters == 0 || candCount >= wanted)
                 {
+                    if (waiters == 0 && lastCandidateTime < 0 && ColonyDigPlan.Applies(agent))
+                        lastCandidateTime = travelSeconds;
                     satisfied = true;
                 }
             }
@@ -601,6 +661,12 @@ namespace DeepMine
             ref bool any, ref double bestScore, ref long bx, ref long by)
         {
             JobSearchStats.HitsConsidered++;
+            if (w.StageRules && w.Magma.HotPassage(footX, footY)) return;
+            if (w.SignPlaced && w.Crew.SignBlocksStrikeFrom(a,footX,footY,hx,hy))
+            {
+                JobSearchStats.RejectProtected++;
+                return;
+            }
             if (hy >= 0 && !w.Terrain.IsSolid(hx, hy))
             {
                 JobSearchStats.RejectGone++;
@@ -659,6 +725,7 @@ namespace DeepMine
                 return;
             }
             double score;
+            if (w.StageRules && !ColonyDigPlan.Applies(a) && w.Crew.Colony.BreaksIntoMelt(a, hx, hy, mat)) return;
             if (approach)
             {
                 // On the way to an area that is not in reach yet: whatever lies nearest to it. Any cell of the area itself

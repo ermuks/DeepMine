@@ -23,6 +23,113 @@ namespace DeepMine
         }
     }
 
+    /// <summary>One worker-only exclusion disc, measured at the agent's feet in world metres.</summary>
+    public readonly struct CrewBarrier
+    {
+        private readonly double x, y, radiusSquared;
+        private readonly MagmaSim flow;
+        private readonly GameWorld crewWorld;
+        public bool Active => radiusSquared > 0 || flow != null || crewWorld != null;
+        internal bool HasFlow => flow != null && flow.ActiveCount > 0;
+
+        private CrewBarrier(CrewBarrier sign, MagmaSim melt, GameWorld crew = null)
+        {
+            x = sign.x;
+            y = sign.y;
+            radiusSquared = sign.radiusSquared;
+            flow = melt;
+            crewWorld = crew;
+        }
+
+        internal CrewBarrier WithCrewHeat(GameWorld w) =>
+            new CrewBarrier(this, w.Magma.ActiveCount > 0 ? w.Magma : null,
+                w.ContinuousMining && (w.Magma.ActiveCount > 0 || w.CrewAlert) ? w : null);
+
+        internal CrewBarrier WithFlow(MagmaSim melt) =>
+            melt.ActiveCount > 0 ? new CrewBarrier(this, melt) : this;
+
+        public CrewBarrier(double x, double y, double radius)
+        {
+            this.x = x;
+            this.y = y;
+            radiusSquared = radius > 0 ? radius * radius : 0;
+            flow = null;
+            crewWorld = null;
+        }
+
+        public bool Contains(double x, double y)
+        {
+            double dx = x - this.x, dy = y - this.y;
+            return radiusSquared > 0 && dx * dx + dy * dy <= radiusSquared;
+        }
+
+        public bool Blocks(double x0, double y0, double x1, double y1)
+        {
+            // Let a worker already inside find an exit, including around obstacles.
+            // Once outside, even a single long fall must not cross back through the disc.
+            if (radiusSquared <= 0 || Contains(x0, y0)) return false;
+            double dx = x1 - x0, dy = y1 - y0;
+            double projection = (x - x0) * dx + (y - y0) * dy;
+            if (projection <= 0) return false;
+            double lengthSquared = dx * dx + dy * dy;
+            if (projection >= lengthSquared) return Contains(x1, y1);
+            double t = projection / lengthSquared;
+            return Contains(x0 + t * dx, y0 + t * dy);
+        }
+
+        // Inside a reported accident, don't repeat the inward leg that
+        // just failed. A lateral move around the edge or an exit is legal.
+        private bool EntersAlert(double x0,double y0,double x1,double y1)
+        {
+            if (!Contains(x0,y0)) return Blocks(x0,y0,x1,y1);
+            return (x0-x)*(x1-x0) + (y0-y)*(y1-y0) < -1e-6;
+        }
+
+        internal bool ContainsNode(NavGrid nav, int nx, int ny)
+        {
+            WorldPoint foot = nav.FootOf(nx, ny);
+            return Contains(foot.x, foot.y) || (flow != null && flow.HotPassage(foot.x, foot.y)) ||
+                (crewWorld != null && crewWorld.AvoidCrewReturn(foot.x,foot.y));
+        }
+
+        public bool BlocksStep(double x0, double y0, double x1, double y1, StepKind kind)
+        {
+            if (crewWorld != null && crewWorld.CrewAlert)
+            {
+                var alert = crewWorld.CrewDangerArea;
+                if (kind == StepKind.Fall && x0 != x1)
+                {
+                    if (alert.EntersAlert(x0,y0,x1,y0) || alert.EntersAlert(x1,y0,x1,y1)) return true;
+                }
+                else if (alert.EntersAlert(x0,y0,x1,y1)) return true;
+            }
+            if (flow != null && flow.BlocksTravel(x0, y0, x1, y1, kind)) return true;
+            if (kind == StepKind.Fall && x0 != x1)
+                return Blocks(x0, y0, x1, y0) || Blocks(x1, y0, x1, y1);
+            return Blocks(x0, y0, x1, y1);
+        }
+
+        internal bool BlocksEdge(NavGrid nav, int x0, int y0, int x1, int y1, StepKind kind)
+        {
+            WorldPoint a = nav.FootOf(x0, y0), b = nav.FootOf(x1, y1);
+            return BlocksStep(a.x, a.y, b.x, b.y, kind);
+        }
+
+        internal bool BlocksRoute(NavGrid nav, PathQuery q)
+        {
+            if (!Active) return false;
+            if (ContainsNode(nav, q.EndNx, q.EndNy)) return true;
+            int nx = q.StartNx, ny = q.StartNy;
+            foreach (PathStep step in q.Steps)
+            {
+                if (BlocksEdge(nav, nx, ny, step.Nx, step.Ny, step.Kind)) return true;
+                nx = step.Nx;
+                ny = step.Ny;
+            }
+            return false;
+        }
+    }
+
     public enum StepKind : byte
     {
         Walk = 0,
@@ -82,6 +189,9 @@ namespace DeepMine
     /// <summary>One path request. Owned by the requester; executed (time-sliced) by the PathScheduler.</summary>
     public sealed class PathQuery
     {
+        public CrewBarrier Barrier;
+        internal bool FrameDescent;
+        internal bool ShaftReturn;
         public QueryStatus Status = QueryStatus.Queued;
         public string FailReason;
         public int StartNx;
@@ -113,6 +223,9 @@ namespace DeepMine
         public int EndNy;
         public double RequestedAt;
         public bool FromCache;
+        // A cart runs the same route repeatedly. A passable older route
+        // isn't necessarily the shortest one once a new tunnel opens.
+        internal bool FreshRoute;
         /// <summary>Goal is "any sale point": the hierarchical planner may use its shared reverse distance field as heuristic.</summary>
         public bool UseGoalField;
         /// <summary>Nav-chunk keys that may contain goal nodes (predicate goals). Required for hierarchical search.</summary>
@@ -307,6 +420,16 @@ namespace DeepMine
             if (q.Mode == GoalMode.Node)
             {
                 int dyi = q.GoalNy - ny;
+                if (q.ShaftReturn)
+                {
+                    // A miner returning to a known grip needs a valid route under
+                    // the budget, not a minimum-time drop onto a distant floor.
+                    // Bias this one search toward the actual foothold. Edge costs,
+                    // body clearance, heat and sign exclusions are unchanged.
+                    float horizontal = Math.Abs(nx - q.GoalNx) * secX;
+                    float vertical = Math.Abs(dyi) * Step / q.ClimbSpeed;
+                    return 1.25f * (horizontal + vertical);
+                }
                 return Math.Max(Math.Abs(nx - q.GoalNx) * secX, dyi > 0 ? dyi * secUp : -dyi * secDown);
             }
             if (q.GoalBoxes != null && q.GoalBoxes.Count >= 4)
@@ -430,13 +553,14 @@ namespace DeepMine
                 int nx;
                 int ny;
                 PositionOf(rec.Key, out nx, out ny);
-                if (IsGoal(q, rec.Key, nx, ny))
+                bool canStop = !q.Barrier.Active || !q.Barrier.ContainsNode(nav, nx, ny);
+                if (canStop && IsGoal(q, rec.Key, nx, ny))
                 {
                     Reconstruct(q, s, idx);
                     return used;
                 }
                 bool timed = false;
-                if (q.Mode == GoalMode.Evaluator)
+                if (canStop && q.Mode == GoalMode.Evaluator)
                 {
                     timed = JobSearchStats.Timing;
                     long et0 = timed ? System.Diagnostics.Stopwatch.GetTimestamp() : 0;
@@ -446,7 +570,8 @@ namespace DeepMine
                     {
                         JobSearchStats.EvalTicks += System.Diagnostics.Stopwatch.GetTimestamp() - et0;
                     }
-                    if (q.Evaluator.Satisfied)
+                    if (q.Evaluator.Satisfied && !(q.Evaluator is JobEvaluator job && s.Heap.Count > 0 &&
+                        job.HasEqualTravelCandidate(s.Heap[0].Key)))
                     {
                         FinishWithoutGoal(q, s);
                         return used;
@@ -488,7 +613,7 @@ namespace DeepMine
                 int gy;
                 q.Evaluator.GetResult(out gx, out gy);
                 int idx = s.Find(GroundKey(gx, gy), out _);
-                if (idx >= 0)
+                if (idx >= 0 && (!q.Barrier.Active || !q.Barrier.ContainsNode(nav, gx, gy)))
                 {
                     Reconstruct(q, s, idx);
                     return;
@@ -517,6 +642,11 @@ namespace DeepMine
             if (idx < 0 || !s.Nodes[idx].Closed)
             { return false; }
             Fill(into, s, idx);
+            if (into.Barrier.BlocksRoute(nav, into))
+            {
+                into.Steps.Clear();
+                return false;
+            }
             return true;
         }
 
@@ -555,20 +685,39 @@ namespace DeepMine
             public PathQuery Query;
             public SearchState State;
             public int Parent;
+            public int FromX, FromY;
             public float G;
+            public bool BlockedDrop;
 
             public void OnEdge(ref NavEdge e)
             {
                 if (e.Kind == StepKind.Jump && (!Query.AllowJumps || (e.JumpMask & (1 << (int)Query.JumpClass)) == 0))
                 { return; }
+                if (Query.Barrier.Active && Query.Barrier.BlocksEdge(Engine.nav, FromX, FromY, e.Tx, e.Ty, e.Kind))
+                {
+                    if (e.Kind == StepKind.Fall && e.Tx == FromX && e.Ty < FromY && Query.Barrier.HasFlow)
+                        BlockedDrop = true;
+                    return;
+                }
                 Engine.Push(Query, State, GroundKey(e.Tx, e.Ty), Parent, G + e.Cost(Query.WalkSpeed, Query.ClimbSpeed), e.Kind);
             }
         }
 
         private void ExpandGround(PathQuery q, SearchState s, int idx, int x, int y, float g)
         {
-            FlatSink sink = new FlatSink { Engine = this, Query = q, State = s, Parent = idx, G = g };
+            FlatSink sink = new FlatSink { Engine = this, Query = q, State = s, Parent = idx, G = g, FromX = x, FromY = y };
             NavEdges.All(nav, this, x, y, ref sink);
+            // A drop normally skips every grip down to the floor. If melt
+            // closes that drop, allow a worker to reach a side passage above it.
+            // Use the same climb, cost and barrier checks as for a posted shaft.
+            // A saved return waypoint may also be partway down an open shaft.
+            if ((sink.BlockedDrop || (q.FrameDescent && y > q.GoalNy)) &&
+                NavEdges.OnFrame(nav, x, y) && nav.IsValidNode(x, y - 1))
+            {
+                var step = new NavEdge { Tx = x, Ty = y - 1, Kind = StepKind.Climb,
+                    ClimbM = (float)WorldConstants.NavCellMeters };
+                sink.OnEdge(ref step);
+            }
         }
 
         // ------------------------------------------------------------------ binary heap

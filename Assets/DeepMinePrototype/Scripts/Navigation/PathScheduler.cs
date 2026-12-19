@@ -159,7 +159,8 @@ namespace DeepMine
                 int cx = (k & 1) != 0 && (gx & 1) != 0 ? bx + 2 : bx;
                 int cy = (k & 2) != 0 && (gy & 1) != 0 ? by + 2 : by;
                 NavFlags c = nav.Flags(cx, cy);
-                if ((c & NavFlags.Fit) != 0 && (c & NavFlags.Support) != 0)
+                if ((c & NavFlags.Fit) != 0 && (c & NavFlags.Support) != 0 &&
+                    (!q.Barrier.Active || !q.Barrier.ContainsNode(nav, cx, cy)))
                 {
                     q.GoalNx = cx;
                     q.GoalNy = cy;
@@ -702,10 +703,21 @@ namespace DeepMine
         /// </summary>
         private bool RetryFlat(PathQuery q)
         {
-            if (!q.UsedHierarchy || q.FlatFallback || q.Status != QueryStatus.Failed || q.FailReason != "search_limit")
+            if (!q.UsedHierarchy || q.FlatFallback)
             { return false; }
-            if (q.Mode == GoalMode.Node && Math.Max(Math.Abs(q.GoalNx - q.StartNx), Math.Abs(q.GoalNy - q.StartNy)) > FlatFallbackNav)
-            { return false; }
+            // Shared cluster trees know only terrain. Keep their long routes if safe.
+            // A collision needs a constrained search even beyond FlatFallbackNav.
+            if (q.Status == QueryStatus.Succeeded && q.Barrier.BlocksRoute(nav, q))
+            {
+                q.Steps.Clear();
+            }
+            else
+            {
+                if (q.Status != QueryStatus.Failed || q.FailReason != "search_limit")
+                { return false; }
+                if (q.Mode == GoalMode.Node && Math.Max(Math.Abs(q.GoalNx - q.StartNx), Math.Abs(q.GoalNy - q.StartNy)) > FlatFallbackNav)
+                { return false; }
+            }
             ReleaseQuery(q);
             q.FlatFallback = true;
             q.FailReason = null;
@@ -723,6 +735,9 @@ namespace DeepMine
         {
             ulong h = DMath.Hash3(q.StartNx, q.StartNy, DMath.PackXY(q.GoalNx, q.GoalNy), (ulong)(q.WalkSpeed * 1000f) * 31UL + (ulong)(q.ClimbSpeed * 1000f));
             long key = (long)(h & 0x7FFFFFFFFFFFFFFFUL);
+            // A failed floor-to-floor drop does not rule out a descent via wall grips.
+            if (q.FrameDescent) key ^= 0x100L;
+            if (q.ShaftReturn) key ^= 0x200L;
             if (JumpsOn)
             {
                 if (!q.AllowJumps)
@@ -754,8 +769,16 @@ namespace DeepMine
             q.RequestedAt = Now;
             q.FlatFallback = false;
             q.FromCache = false;
-            q.JoinTried = false;
+            // Route rejoining only probes a short prefix. A sign may be farther along.
+            q.JoinTried = q.FreshRoute || q.Barrier.Active;
             q.Joined = false;
+            if (q.Mode == GoalMode.Node && q.Barrier.Active && q.Barrier.ContainsNode(nav, q.GoalNx, q.GoalNy))
+            {
+                q.Steps.Clear();
+                q.FailReason = "unreachable";
+                q.Status = QueryStatus.Failed;
+                return;
+            }
             if (q.StartNx == q.GoalNx && q.StartNy == q.GoalNy && q.Mode == GoalMode.Node)
             {
                 q.Steps.Clear();
@@ -765,12 +788,12 @@ namespace DeepMine
                 q.Status = QueryStatus.Succeeded;
                 return;
             }
-            if (q.Mode == GoalMode.Node && TryCache(q))
+            if (q.Mode == GoalMode.Node && !q.FreshRoute && TryCache(q))
             {
                 CacheHits++;
                 return;
             }
-            if (q.Mode == GoalMode.Node && TryFailedBefore(q))
+            if (q.Mode == GoalMode.Node && !q.Barrier.Active && TryFailedBefore(q))
             {
                 FailedCacheHits++;
                 return;
@@ -880,6 +903,11 @@ namespace DeepMine
             q.CostSeconds = e.Cost;
             q.EndNx = q.GoalNx;
             q.EndNy = q.GoalNy;
+            if (q.Barrier.BlocksRoute(nav, q))
+            {
+                q.Steps.Clear();
+                return false;
+            }
             q.Status = QueryStatus.Succeeded;
             q.FromCache = true;
             return true;
@@ -1253,7 +1281,8 @@ namespace DeepMine
             {
                 hierarchy.NoteSaleQueryWork(q);
             }
-            if (q.Status == QueryStatus.Succeeded)
+            // Do not publish worker-only detours or failures to the unrestricted cache.
+            if (q.Status == QueryStatus.Succeeded && !q.Barrier.Active)
             {
                 Store(q);
                 Remember(q);
@@ -1262,7 +1291,7 @@ namespace DeepMine
             {
                 Failures++;
                 // A search cut short on purpose (NoAllowance) says nothing about what a full search would find.
-                if (q.Mode == GoalMode.Node && (q.FailReason == "unreachable" || (q.FailReason == "search_limit" && !q.NoAllowance)))
+                if (!q.Barrier.Active && q.Mode == GoalMode.Node && (q.FailReason == "unreachable" || (q.FailReason == "search_limit" && !q.NoAllowance)))
                 {
                     // nav.Refresh ran before this search: Version is the graph it failed on.
                     if (failedVersion.Count >= MaxFailedEntries)

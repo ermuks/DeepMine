@@ -1,606 +1,404 @@
-using System;
-using System.Collections.Generic;
-using System.Globalization;
 using UnityEngine;
 using UnityEngine.UI;
 
 namespace DeepMine
 {
-    /// <summary>
-    /// Stage rules: the resumes between digs, on the whole screen. The left 61.6 % holds the pile as cards (face, name,
-    /// level, one overall score); the right 38.4 % the chosen one in full. A chosen card grows a hire button at its foot;
-    /// a hired one keeps its place, dimmed, under a "hired" stamp, until the next dig takes the pile away. Esc goes back.
-    /// </summary>
     public sealed partial class FrontEnd
     {
-        private const float ResumeListShare = 0.616f;
-        private const float ResumeTop = 96f;
-        private const float HiredBodyAlpha = 0.76f;
-        private static readonly Color StampInk = new Color32(169, 56, 47, 255);
-        private static readonly Color FilePaper = new Color32(247, 226, 184, 255);
-        private static readonly Color FileInk = new Color32(54, 40, 46, 255);
-        private static readonly Color FileRust = new Color32(122, 68, 44, 255);
-        private static readonly Color FileRuling = new Color32(206, 169, 124, 255);
-        private static readonly Color FileTeal = new Color32(33, 104, 103, 255);
-
-        private sealed class ResumeTile
+        // The old board remains the entry point. The register and all three
+        // pages share the same wallet, crew counter and close target.
+        private enum DepotPage { Counter, Supplies, Odds }
+        private sealed class Depot
         {
-            public Resume Resume;
-            public UiKit.UiButton Button;
-            public CanvasGroup Body;
-            public RectTransform Selection;
-            public Text Fee;
-            public RectTransform Stamp;
-            public UiKit.UiButton Hire;
-            public long HireCost = -1;
-            public int HireState = -1;
+            public RectTransform Frame, Tabs, Counter, Shop, Bay, Supplies, Odds;
+            public readonly UiKit.UiButton[] Tab = new UiKit.UiButton[3];
+            public readonly UiKit.UiButton[] Tier = new UiKit.UiButton[DrawCatalog.TierCount];
+            public readonly Text[] Price = new Text[DrawCatalog.TierCount];
+            public readonly Image[] PreviewLock = new Image[DrawCatalog.TierCount];
+            public UiKit.UiButton Once, Ten;
+            public Text Wallet, Staff, Title, Status, Rate, Other, Promise, Capacity, Bundle, Foods, Parts, Talent;
+            public Image Crate;
+            public Text Induction, RareWorkerRate;
+            public DepotPage Page;
+            public long OneCost, TenCost;
+            public System.Numerics.BigInteger Balance;
+            public int Crew, Remaining, Stage, Limit, PreviewCount;
+            public float Poll;
+            public Vector2 Size;
         }
 
         private RectTransform resumeRoot;
-        private RectTransform resumeDesk;
-        private RectTransform resumeRoster;
-        private Text resumeMoney;
-        private string resumeMoneyShown;
-        private Text resumeRound;
-        private int resumeRoundShown = -1;
-        private readonly List<ResumeTile> resumeTiles = new List<ResumeTile>();
-        /// <summary>Hired from this pile: they stay on the sheet (stamped) until the next dig brings a new pile.</summary>
-        private readonly List<Resume> resumesHired = new List<Resume>();
-        private ResumeTile resumeChosen;
-        /// <summary>The pile, best score first: the order "hire all" takes them in.</summary>
-        private readonly List<ResumeTile> resumeByScore = new List<ResumeTile>();
-        private UiKit.UiButton resumeHireAll;
-        private int resumeHireAllCount = -1;
-        private long resumeHireAllCost = -1;
-        private RectTransform resumeDetail;
-        private float resumePoll;
-
-        public bool ResumesOpen
-        {
-            get { return resumeRoot != null; }
-        }
+        private Depot depot;
+        private int drawTier;
+        private string DepotLanguage => ColonyText("ko","en","ja");
+        public bool ResumesOpen => resumeRoot!=null;
+        public RectTransform DrawTenRect => depot?.Ten?.Rt;
 
         private void OpenResumes()
         {
-            if (resumeRoot != null || w.Upgrades.Level("crew.recruit") <= 0)
-            { return; }
-            MineAudio.Cue("paper");
+            if (ResumesOpen || !StageHubOpen || w.StagePhase!=StagePhase.Hub || stageBusy ||
+                host.MenuOpen || SystemOpen || ConfirmOpen) return;
+            MineAudio.Cue("resumes");
             CloseSkillWeb();
             hud.Panels.Close();
-            resumeRoot = UiKit.Rect("Resumes", layer);
-            UiKit.Stretch(resumeRoot, 0, 0, 0, 0);
-            UiKit.OwnCanvas(resumeRoot, true);
-            CanvasGroup group = resumeRoot.gameObject.AddComponent<CanvasGroup>();
-            group.alpha = 0f;
-            UiMotion.Alpha(group, 1f, 0.16f, Ease.OutCubic);
-            Image ground = UiKit.Flat("Ground", resumeRoot, Theme.Ink900Solid);
-            ground.raycastTarget = true;
-            UiKit.Stretch(ground.rectTransform, 0, 0, 0, 0);
-            MineArt.Wall(resumeRoot);
-            resumeDesk = UiKit.Rect("HiringOffice", resumeRoot);
-            SizeResumeDesk();
-            RectTransform header = UiKit.Rect("RosterHeader", resumeDesk);
-            UiKit.TopStrip(header, 0f, 0f, 0f, 80f);
-            MineArt.Frame(header, Theme.Ink800Solid);
-            Image hat = UiKit.Icon(header, UiKit.Ic("helmet"), 36f, Theme.Amber);
-            UiKit.TopLeft(hat.rectTransform, 28f, 22f, 36f, 36f);
-            Text title = UiKit.Bold(header, loc.T("stage.resumes"), Theme.F32, Theme.Bone, TextAnchor.MiddleLeft);
-            UiKit.TopLeft(title.rectTransform, 82f, 16f, 244f, 48f);
-            resumeRound = UiKit.Bold(header, "", Theme.F18, Theme.Mid, TextAnchor.MiddleLeft);
-            UiKit.TopLeft(resumeRound.rectTransform, 326f, 20f, 310f, 40f);
-            resumeRoundShown = -1;
-            resumeHireAll = UiKit.Button(header, UiKit.Ic("recruit"), "", Theme.F18, ButtonKind.Primary, HireAllResumes);
-            UiKit.Place(resumeHireAll.Rt, new Vector2(ResumeListShare, 0.5f), new Vector2(ResumeListShare, 0.5f), new Vector2(1f, 0.5f), new Vector2(-16f, 0f), new Vector2(312f, 50f));
-            Image coin = UiKit.Icon(header, UiKit.Ic("coin"), 28f, Theme.Amber);
-            UiKit.Place(coin.rectTransform, new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), new Vector2(-310f, 0f), new Vector2(28f, 28f));
-            resumeMoney = UiKit.Bold(header, "", Theme.F24, Theme.Amber, TextAnchor.MiddleLeft);
-            resumeMoney.horizontalOverflow = HorizontalWrapMode.Overflow;
-            UiKit.Place(resumeMoney.rectTransform, new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), new Vector2(-88f, 0f), new Vector2(210f, 40f));
-            resumeMoneyShown = null;
-            UiKit.UiButton close = UiKit.IconButton(header, UiKit.Ic("close"), 48f, ButtonKind.Secondary, () => StageBack());
-            UiKit.Place(close.Rt, new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), new Vector2(-16f, 0f), new Vector2(48f, 48f));
-            resumeRoster = UiKit.Rect("Applicants", resumeDesk);
-            UiKit.Stretch(resumeRoster, 0f, 0f, 12f, ResumeTop);
-            resumeRoster.anchorMax = new Vector2(ResumeListShare, 1f);
-            BuildResumeClipboard();
-            resumeHireAllCount = -1;
-            resumeHireAllCost = -1;
-            BuildResumeCards();
-            ChooseResume(resumeTiles.Count > 0 ? resumeTiles[0] : null);
-            resumePoll = 0f;
-            RefreshResumes();
+
+            if (!w.DrawUnlocked(drawTier)) drawTier=0;
+            var d=depot=new Depot();
+            resumeRoot=UiKit.Rect("Supply depot",layer);
+            UiKit.Stretch(resumeRoot,0,0,0,0);
+            UiKit.OwnCanvas(resumeRoot,true);
+            var room=UiKit.Rect("Office",resumeRoot).gameObject.AddComponent<RawImage>();
+            room.texture=MineArt.Office();
+            room.raycastTarget=false;
+            var fit=room.gameObject.AddComponent<AspectRatioFitter>();
+            fit.aspectRatio=(float)room.texture.width/room.texture.height;
+            fit.aspectMode=AspectRatioFitter.AspectMode.EnvelopeParent;
+            var shade=UiKit.Flat("Quiet depot",resumeRoot,new Color32(19,12,28,206));
+            shade.raycastTarget=true;
+            UiKit.Stretch(shade.rectTransform,0,0,0,0);
+
+            var header=StageHeader(resumeRoot,ColonyText("광산 보급소","Mine depot","鉱山補給所"),out d.Wallet);
+            UiKit.TopLeft(UiKit.Icon(header,UiKit.Ic("helmet"),32,Color.white).rectTransform,250,19,32,32);
+            d.Staff=FieldText(header,CrewCountText(),292,12,166,46,Theme.F18,Theme.Bone);
+            var back=UiKit.IconButton(header,UiKit.Ic("close"),48,ButtonKind.Secondary,()=>StageBack());
+            back.Rt.name="Draw close";
+            UiKit.Place(back.Rt,Vector2.one,Vector2.one,Vector2.one,new Vector2(-24,-11),48*Vector2.one);
+            MineArt.ShiftButton(back);
+            back.Tip(loc.T("tip.close"),"Esc");
+
+            d.Frame=UiKit.Rect("Supply counter",resumeRoot);
+            FitDepot(d);
+            MineArt.ShiftPlate(d.Frame,true);
+            for(int i=0;i<4;i++) MineArt.Rivet(d.Frame,12+i%2*1194,12+i/2*660);
+            d.Tabs=UiKit.Rect("Depot pages",d.Frame);
+            UiKit.TopLeft(d.Tabs,0,-68,1224,60);
+            void Tab(DepotPage page,string name,string icon,string text)
+            {
+                int i=(int)page;
+                var key=UiKit.Button(d.Tabs,UiKit.Ic(icon),text,Theme.F18,ButtonKind.Secondary,()=>SelectDepot(page));
+                key.Rt.name=name;
+                MineArt.ShiftButton(key);
+                UiKit.TopLeft(key.Rt,186+i*288,0,276,58);
+                d.Tab[i]=key;
+            }
+            Tab(DepotPage.Counter,"Draw home","recruit",ColonyText("보급 뽑기","Draw supplies","補給抽選"));
+            Tab(DepotPage.Supplies,"Draw supplies","backpack",ColonyText("보관함","Inventory","保管庫"));
+            Tab(DepotPage.Odds,"Draw rates","map",ColonyText("상세 확률","Drop rates","提供割合"));
+
+            RectTransform Page(string name)
+            {
+                var panel=UiKit.Rect(name,d.Frame);
+                UiKit.TopLeft(panel,0,0,1224,690);
+                return panel;
+            }
+            d.Counter=Page("Draw counter");
+            d.Shop=Page("Supply selection");
+            d.Supplies=Page("Supply inventory");
+            d.Odds=Page("Supply odds");
+            BuildSupplies(d.Supplies);
+            BuildDrawOdds(d.Odds);
+            BuildDepot(d);
+            SelectDepot(DepotPage.Counter);
+        }
+
+        private void FitDepot(Depot d)
+        {
+            d.Size=hud.LogicalSize;
+            // Keep the tabs below the global wallet on short windows.
+            float scale=Mathf.Clamp01(Mathf.Min((d.Size.x-28)/1224,(d.Size.y-116)/758));
+            UiKit.Center(d.Frame,0,-Mathf.Round(46+34*scale),1224,690);
+            d.Frame.localScale=Vector3.one*scale;
         }
 
         private void CloseResumes()
         {
-            if (resumeRoot == null)
-            { return; }
-            UnityEngine.Object.Destroy(resumeRoot.gameObject);
-            resumeRoot = null;
-            resumeDesk = null;
-            resumeRoster = null;
-            resumeRound = null;
-            resumeTiles.Clear();
-            resumeByScore.Clear();
-            resumeHireAll = null;
-            resumeChosen = null;
-            resumeDetail = null;
+            if (!ResumesOpen) return;
+            resumeRoot.gameObject.SetActive(false);
+            Object.Destroy(resumeRoot.gameObject);
+            resumeRoot=null;
+            recipientList=null;
+            recipient=null;
+            recipients.Clear();
+            depot=null;
+            parcel=null;
             RefreshHubUnlock();
         }
 
-        // Keep the whole pile in view at the minimum logical size. Cap the office on ultra-wide displays.
-        private void SizeResumeDesk()
+        private bool HandleDrawBack()
         {
-            Vector2 room = hud.LogicalSize;
-            Vector2 size = new Vector2(Mathf.Min(1816f, Mathf.Floor(room.x) - 64f), Mathf.Min(984f, Mathf.Floor(room.y) - 56f));
-            if (resumeDesk.sizeDelta != size)
+            if (!ResumesOpen) return false;
+            if (DrawShowing)
             {
-                UiKit.Center(resumeDesk, 0f, 0f, size.x, size.y);
+                if (DrawFinished) DismissDraw(false);
+                else FinishDraw();
+                return true;
             }
-        }
-
-        private static RectTransform ResumeBlock(Transform parent, string name, Color tint)
-        {
-            Image image = UiKit.Flat(name, parent, tint);
-            image.raycastTarget = false;
-            return image.rectTransform;
-        }
-
-        private void BuildResumeClipboard()
-        {
-            RectTransform board = UiKit.Rect("Clipboard", resumeDesk);
-            UiKit.Stretch(board, 12f, 0f, 0f, ResumeTop);
-            board.anchorMin = new Vector2(ResumeListShare, 0f);
-            MineArt.Frame(board, new Color32(107, 64, 49, 255), true);
-            UiKit.Stretch(ResumeBlock(board, "Backing", FileRust), 24f, 16f, 16f, 32f);
-            UiKit.Stretch(ResumeBlock(board, "PageEdge", FileRuling), 22f, 20f, 20f, 28f);
-            resumeDetail = ResumeBlock(board, "Application", FilePaper);
-            UiKit.Stretch(resumeDetail, 20f, 26f, 24f, 24f);
-            RectTransform clip = UiKit.Rect("Clip", board);
-            UiKit.Place(clip, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, 4f), new Vector2(164f, 44f));
-            MineArt.Frame(clip, new Color32(74, 77, 97, 255));
-            MineArt.Rivet(clip, 14f, 18f);
-            MineArt.Rivet(clip, 144f, 18f);
-            UiKit.Center(ResumeBlock(clip, "Slot", Theme.Ink900Solid), 0f, 0f, 84f, 8f);
-        }
-
-        private void BuildResumeCards()
-        {
-            resumeTiles.Clear();
-            List<Resume> pile = new List<Resume>();
-            for (int i = 0; i < resumesHired.Count; i++)
+            if (depot.Page==DepotPage.Counter) return false;
+            if (depot.Page==DepotPage.Supplies && ChoosingRecipient)
             {
-                pile.Add(resumesHired[i]);
+                HideRecipientList();
+                return true;
             }
-            List<Resume> pending = w.Recruitment.Pending;
-            for (int i = 0; i < pending.Count; i++)
+            SelectDepot(DepotPage.Counter);
+            return true;
+        }
+
+        private void SelectDepot(DepotPage page)
+        {
+            if (DrawShowing || depot==null) return;
+            var d=depot;
+            d.Page=page;
+            d.Tabs.gameObject.SetActive(true);
+            d.Shop.gameObject.SetActive(page==DepotPage.Counter);
+            d.Counter.gameObject.SetActive(page==DepotPage.Counter);
+            d.Supplies.gameObject.SetActive(page==DepotPage.Supplies);
+            d.Odds.gameObject.SetActive(page==DepotPage.Odds);
+            for (int i=0;i<d.Tab.Length;i++)
+                d.Tab[i].SetSelected(i==(int)page,true);
+            RefreshRegister();
+            if (page==DepotPage.Supplies) RefreshSupplies();
+            else if (page==DepotPage.Odds) RefreshDrawOdds(drawTier);
+            else RefreshCounter();
+        }
+
+        private void BuildDepot(Depot d)
+        {
+            FieldText(d.Shop,ColonyText("상자 등급","Crate tier","箱の等級"),24,22,252,48,
+                Theme.F18,Theme.Mid,TextAnchor.MiddleCenter);
+            for (int i=0;i<d.Tier.Length;i++)
             {
-                pile.Add(pending[i]);
+                int slot=i;
+                var tier=d.Tier[i]=UiKit.Blank(d.Shop,ButtonKind.Secondary,()=>
+                {
+                    if (DrawShowing || depot!=d) return;
+                    drawTier=slot;
+                    RefreshCounter();
+                });
+                tier.Rt.name="Draw tier "+i;
+                UiKit.TopLeft(tier.Rt,24,78+74*i,246,66);
+                MineArt.ShiftButton(tier);
+                var stamp=UiKit.Icon(tier.Rt,MineArt.DrawCrate(i,false),48,Color.white);
+                UiKit.TopLeft(stamp.rectTransform,12,14,48,36);
+                tier.Label=FieldText(tier.Rt,DrawCatalog.Name(i,DepotLanguage),70,3,134,34,
+                    Theme.F18,Color.white);
+                // Only the draw is locked. The tier itself still opens its preview.
+                var badge=d.PreviewLock[i]=UiKit.Flat("Crate lock",tier.Rt,UiKit.ActionInk);
+                badge.raycastTarget=false;
+                UiKit.TopLeft(badge.rectTransform,210,7,24,24);
+                var padlock=UiKit.Icon(badge.transform,UiKit.Ic("lock"),20,Color.white);
+                UiKit.Center(padlock.rectTransform,0,0,20,20);
+                d.Price[i]=FieldText(tier.Rt,"",70,34,164,26,Theme.F15,UiKit.ActionDetail);
+                tier.Apply();
             }
-            pile.Sort((a, b) => a.serial.CompareTo(b.serial));
-            const int cols = 2;
-            int rows = Mathf.Max(5, (pile.Count + cols - 1) / cols);
-            for (int i = 0; i < pile.Count; i++)
+
+            d.Title=FieldText(d.Shop,"",288,18,582,54,Theme.F32,Theme.Amber,TextAnchor.MiddleCenter);
+            d.Bay=FieldFrame(d.Counter,"Depot bay",282,78,588,444);
+            var scene=UiKit.Icon(d.Bay,MineArt.DrawDepot(),432,Color.white);
+            UiKit.TopLeft(scene.rectTransform,6,6,576,432);
+            d.Crate=UiKit.Icon(d.Bay,MineArt.DrawCrate(drawTier,false),288,Color.white);
+            UiKit.TopLeft(d.Crate.rectTransform,150,150,288,216);
+            var trainingBadge=FieldFrame(d.Shop,"Training preview",300,461,552,44,true);
+            d.Induction=FieldText(trainingBadge,"",6,2,540,40,Theme.F18,Theme.Positive,TextAnchor.MiddleCenter);
+            if(w.BulkTargetTonnes>0)
             {
-                ResumeTile tile = MakeResumeCard(pile[i]);
-                int x = i % cols;
-                int y = i / cols;
-                RectTransform card = tile.Button.Rt;
-                card.anchorMin = new Vector2(x * 0.5f, 1f - (y + 1f) / rows);
-                card.anchorMax = new Vector2((x + 1f) * 0.5f, 1f - (float)y / rows);
-                card.offsetMin = new Vector2(x == 0 ? 0f : 6f, y == rows - 1 ? 0f : 5f);
-                card.offsetMax = new Vector2(x == 0 ? -6f : 0f, y == 0 ? 0f : -5f);
-                resumeTiles.Add(tile);
+                var contract=FieldFrame(d.Shop,"Bulk order",300,88,552,48,true);
+                int t=w.BulkTargetTonnes;
+                FieldText(contract,ColonyText($"인부 납품 {t}t 초과분 보너스  ·  최대 +50%",
+                    $"Crew deliveries above {t}t   ·   Up to +50%",$"仲間の納品 {t}t 超過分   ·   最大 +50%"),
+                    6,4,540,40,Theme.F18,Theme.Amber,TextAnchor.MiddleCenter);
             }
-            if (pile.Count == 0)
+            d.Status=FieldText(d.Shop,"",882,22,318,48,Theme.F18,Theme.Mid,TextAnchor.MiddleCenter);
+
+            var info=FieldFrame(d.Shop,"Next draw",882,78,318,444);
+            var miner=UiKit.Icon(info,UiKit.Ic("recruit"),38,Color.white);
+            UiKit.TopLeft(miner.rectTransform,22,27,38,38);
+            FieldText(info,ColonyText("인부 합류","Worker","作業員加入"),68,22,110,46,Theme.F18,Theme.Bone);
+            d.Rate=FieldText(info,"",178,16,116,56,Theme.F32,Theme.Positive,TextAnchor.MiddleRight);
+            // This is a subset of the worker chance, not a third category.
+            var branch=UiKit.Flat("Included rate",info,Theme.Hairline);
+            branch.raycastTarget=false;
+            UiKit.TopLeft(branch.rectTransform,38,71,2,24);
+            var hook=UiKit.Flat("Included rate",info,Theme.Hairline);
+            hook.raycastTarget=false;
+            UiKit.TopLeft(hook.rectTransform,38,94,11,2);
+            RankStars.Add(info,5,56,87,80,16);
+            FieldText(info,JobTitle(GameWorld.TopStars),139,75,68,40,Theme.F15,Theme.Mid);
+            d.RareWorkerRate=FieldText(info,"",206,75,88,40,Theme.F18,Theme.Bone,TextAnchor.MiddleRight);
+            d.RareWorkerRate.name="Next five star worker";
+            FieldText(info,ColonyText("아이템","Items","アイテム"),24,126,128,42,Theme.F18,Theme.Bone);
+            d.Other=FieldText(info,"",152,126,142,42,Theme.F18,Theme.Bone,TextAnchor.MiddleRight);
+            var rule=UiKit.Flat("Divider",info,Theme.Hairline);
+            rule.raycastTarget=false;
+            UiKit.TopLeft(rule.rectTransform,24,184,270,2);
+            d.Promise=FieldText(info,"",18,198,282,40,Theme.F18,Theme.Amber,TextAnchor.MiddleCenter);
+            d.Capacity=FieldText(info,"",18,240,282,36,Theme.F15,Theme.Mid,TextAnchor.MiddleCenter);
+            var line=UiKit.Flat("Divider",info,Theme.Hairline);
+            line.raycastTarget=false;
+            UiKit.TopLeft(line.rectTransform,24,286,270,2);
+            d.Foods=FieldText(info,"",20,302,278,38,Theme.F18,Theme.Bone,TextAnchor.MiddleCenter);
+            d.Parts=FieldText(info,"",20,341,278,38,Theme.F18,Theme.Bone,TextAnchor.MiddleCenter);
+            d.Talent=FieldText(info,"",20,388,278,36,Theme.F15,Theme.Mid,TextAnchor.MiddleCenter);
+
+            d.Bundle=FitStaffLine(FieldText(d.Shop,"",282,527,918,42,Theme.F18,Theme.Mid,TextAnchor.MiddleCenter));
+            d.Bundle.supportRichText=false;
+            d.Bundle.name="Draw budget";
+            UiKit.UiButton Buy(bool ten)
             {
-                Text empty = UiKit.Label(resumeRoster, loc.T("recruit.empty"), Theme.F24, Theme.Bone, TextAnchor.MiddleCenter);
-                UiKit.Stretch(empty.rectTransform, 0, 0, 0, 0);
+                var button=UiKit.Button(d.Shop,UiKit.Ic("coin"),"",Theme.F18,ButtonKind.Secondary,
+                    ()=>BuyParcel(ten ? 10 : 1),false);
+                button.Rt.name=ten ? "Draw ten" : "Draw once";
+                UiKit.TopLeft(button.Rt,ten ? 747 : 282,578,453,82);
+                MineArt.ShiftButton(button);
+                return button;
             }
-            resumeByScore.Clear();
-            for (int i = 0; i < resumeTiles.Count; i++)
+            d.Once=Buy(false);
+            d.Ten=Buy(true);
+        }
+
+        private void RefreshRegister()
+        {
+            depot.Balance=w.Wallet.BalanceCents;
+            depot.Crew=w.Crew.ActiveCount;
+            depot.Limit=w.MaxWorkers;
+            depot.Stage=w.StageNumber;
+            depot.Remaining=w.DrawRemaining(drawTier);
+            depot.Staff.text=CrewCountText();
+            depot.Wallet.text=depot.Balance<100000000 ? DepotPrice((long)depot.Balance) : UiFmt.Money(depot.Balance);
+        }
+
+        private static string DepotPrice(long cents) =>
+            "$"+(cents/100m).ToString("#,0.##",System.Globalization.CultureInfo.InvariantCulture);
+
+        private void RefreshCounter()
+        {
+            var d=depot;
+            int t=drawTier;
+            bool unlocked=w.DrawUnlocked(t);
+            bool full=w.Crew.ActiveCount>=w.MaxWorkers;
+            for(int i=0;i<d.Tier.Length;i++)
             {
-                resumeByScore.Add(resumeTiles[i]);
+                bool open=w.DrawUnlocked(i);
+                // Introduce one upcoming crate, with its actual unlock condition.
+                bool visible=open || (i>0 && w.DrawUnlocked(i-1));
+                if (d.Tier[i].Rt.gameObject.activeSelf != visible) d.Tier[i].Rt.gameObject.SetActive(visible);
+                if (!visible) continue;
+                int stage=DrawCatalog.Stage(i);
+                d.Tier[i].SetSelected(i==t,true);
+                d.PreviewLock[i].gameObject.SetActive(!open);
+                d.Price[i].color=open ? UiKit.ActionInk : UiKit.ActionDetail;
+                long quote=w.DrawCost(i,1);
+                d.Price[i].text=open ? (quote<100000000 ? DepotPrice(quote) : UiFmt.Money(quote))
+                    : ColonyText("지층 "+stage+" 도달","Reach layer "+stage,"第"+stage+"層で解放");
             }
-            resumeByScore.Sort((a, b) =>
+            d.Crate.sprite=MineArt.DrawCrate(t,false);
+            d.Title.text=DrawCatalog.Name(t,DepotLanguage);
+            int rate=w.DrawWorkerPercent(t), left=w.DrawRemaining(t);
+            d.Remaining=left;
+            d.Status.text=unlocked ? ColonyText("다음 1회 확률","Next draw odds","次の1回の確率")
+                : ColonyText("상자 미리보기","Crate preview","箱のプレビュー");
+            d.Rate.text=rate+"%";
+            d.RareWorkerRate.text=DepotPercent(DrawCatalog.StarPercent(t,5,rate));
+            d.Other.text=(100-rate)+"%";
+            d.Promise.text=full ? ColonyText("인부 정원 도달","Crew full","定員に達しました")
+                : left==1 ? ColonyText("다음 인부 확정","Worker guaranteed","次は作業員確定")
+                : ColonyText(left+"회 안에 인부 확정","Worker within "+left+" draws",left+"回以内に加入確定");
+            d.Capacity.text=full ? ColonyText("아이템만 나와요","Items only","アイテムのみ")
+                : left==1 ? ColonyText("직급은 무작위","Random job title","役職は抽選です")
+                : w.DrawHires==0 ? ColonyText("첫 합류는 모든 등급 합산","First hire across all tiers","初回は全等級を合算")
+                : ColonyText("기본 합류 확률 ","Base worker rate ","基本加入率 ")+DrawCatalog.WorkerPercent(t)+"%";
+            decimal foodRate=(100-rate)*DrawCatalog.FoodPercent(t)/100m;
+            string Percent(decimal share) => share.ToString("0.##",System.Globalization.CultureInfo.InvariantCulture)+"%";
+            d.Foods.text=ColonyText("음식","Food","食品")+" ×"+DrawCatalog.Quantity(t,0)+"   "+Percent(foodRate);
+            d.Parts.text=ColonyText("재료","Materials","素材")+" ×"+DrawCatalog.Quantity(t,SupplyCatalog.FoodCount)+"   "+Percent(100-rate-foodRate);
+            d.Talent.text=ColonyText("직급·훈련 적용 전 채굴 위력  ","Base mining power  ","役職・研修前の採掘力  ")+w.DrawStaminaRange(t);
+            var training=w.DrawInduction(t);
+            d.Induction.text=full || !training.Active ? "" : InductionText(training);
+            d.Induction.transform.parent.gameObject.SetActive(training.Active && !full);
+            d.OneCost=w.DrawCost(t,1);
+            d.TenCost=w.DrawCost(t,10);
+            string once=DepotPrice(d.OneCost), bundle=DepotPrice(d.TenCost);
+            string separator=once.Length>19 || bundle.Length>19 ? "\n" : "   ";
+            d.Once.SetText(ColonyText("1회 뽑기","Draw 1","1回引く")+separator+once);
+            d.Ten.SetText(ColonyText("10회 뽑기","Draw 10","10回引く")+separator+bundle);
+            bool one=w.CanDraw(t,1), ten=w.CanDraw(t,10);
+            d.Once.SetInteractable(one);
+            d.Ten.SetInteractable(ten);
+            d.Once.SetKind(one ? ButtonKind.Light : ButtonKind.Secondary);
+            d.Ten.SetKind(ten ? ButtonKind.Light : ButtonKind.Secondary);
+            RefreshDrawBudget(true);
+        }
+
+        // Preview the selected bill using the same signed cent balance as the
+        // register. A hover never rolls a draw or changes either price.
+        private void RefreshDrawBudget(bool force)
+        {
+            var d=depot;
+            int count=d.Ten.Fx.Hover ? 10 : d.Once.Fx.Hover ? 1 : 0;
+            if (!force && count==d.PreviewCount) return;
+            d.PreviewCount=count;
+            if (!w.DrawUnlocked(drawTier))
             {
-                int byScore = ResumeScore(b.Resume).CompareTo(ResumeScore(a.Resume));
-                return byScore != 0 ? byScore : a.Resume.serial.CompareTo(b.Resume.serial);
-            });
-        }
-
-        private ResumeTile MakeResumeCard(Resume r)
-        {
-            ResumeTile tile = new ResumeTile();
-            tile.Resume = r;
-            tile.Button = UiKit.Blank(resumeRoster, ButtonKind.Secondary, () => ChooseResume(tile));
-            RectTransform rt = tile.Button.Rt;
-            tile.Selection = UiKit.Rect("Chosen", rt);
-            UiKit.Stretch(tile.Selection, 0, 0, 0, 0);
-            MineArt.Frame(tile.Selection, new Color32(65, 56, 68, 255), true);
-            tile.Selection.gameObject.SetActive(false);
-            RectTransform body = UiKit.Rect("Body", rt);
-            UiKit.Center(body, 0f, 0f, 0f, 120f);
-            body.anchorMin = new Vector2(0f, 0.5f);
-            body.anchorMax = new Vector2(1f, 0.5f);
-            tile.Body = body.gameObject.AddComponent<CanvasGroup>();
-            tile.Body.interactable = false;
-            tile.Body.blocksRaycasts = false;
-            ResumePortrait(body, r, 72f, 58f, 1);
-            const float left = 136f;
-            Text name = UiKit.Bold(body, r.Name(w.Defs.ResumeText, loc.IsKorean), Theme.F24, Theme.Bone, TextAnchor.MiddleLeft);
-            UiKit.TopStrip(name.rectTransform, left, 80f, 4f, 34f);
-            Text level = UiKit.Line(body, "Lv " + r.Level.ToString(CultureInfo.InvariantCulture), Theme.F18, Theme.Mid, TextAnchor.MiddleRight);
-            UiKit.TopStrip(level.rectTransform, left, 24f, 6f, 30f);
-            Text score = UiKit.Bold(body, loc.F("resume.score", ResumeScore(r)), Theme.F18, Theme.Bone, TextAnchor.MiddleLeft);
-            UiKit.TopStrip(score.rectTransform, left, 20f, 38f, 28f);
-            float gaugeX = left + Mathf.Max(112f, Mathf.Ceil(score.preferredWidth) + 12f);
-            UiKit.TopStrip(ResumeBlock(body, "ScoreTrack", Theme.Ink900Solid), gaugeX, 24f, 48f, 10f);
-            RectTransform track = UiKit.Rect("Score", body);
-            UiKit.TopStrip(track, gaugeX + 2f, 26f, 50f, 6f);
-            RectTransform rank = ResumeBlock(track, "Rank", new Color32(117, 212, 185, 255));
-            UiKit.Stretch(rank, 0, 0, 0, 0);
-            rank.anchorMax = new Vector2(ResumeScore(r) * 0.01f, 1f);
-            tile.Fee = UiKit.Line(body, "", Theme.F18, Theme.Amber, TextAnchor.MiddleLeft);
-            UiKit.TopStrip(tile.Fee.rectTransform, left + 30f, 20f, 76f, 32f);
-            Image coin = UiKit.Icon(tile.Fee.transform, UiKit.Ic("coin"), 20f, Theme.Amber);
-            UiKit.TopLeft(coin.rectTransform, -30f, 6f, 20f, 20f);
-            tile.Hire = UiKit.Button(rt, UiKit.Ic("recruit"), "", Theme.F18, ButtonKind.Primary, () => HireChosen(tile));
-            UiKit.Place(tile.Hire.Rt, new Vector2(0f, 0.5f), new Vector2(1f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(58f, -32f), new Vector2(-156f, 44f));
-            tile.Hire.Rt.gameObject.SetActive(false);
-
-            // Replace the fee with an ink stamp. The name and rating stay visible for comparison.
-            RectTransform stamp = ResumeBlock(rt, "Stamp", FilePaper);
-            UiKit.Place(stamp, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(left, -32f), new Vector2(148f, 36f));
-            StampEdge(stamp, new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0f, 3f));
-            StampEdge(stamp, new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(0f, 3f));
-            StampEdge(stamp, new Vector2(0f, 0f), new Vector2(0f, 1f), new Vector2(3f, 0f));
-            StampEdge(stamp, new Vector2(1f, 0f), new Vector2(1f, 1f), new Vector2(3f, 0f));
-            Text ink = UiKit.Bold(stamp, loc.T("stage.hired"), Theme.F18, StampInk, TextAnchor.MiddleCenter);
-            ink.raycastTarget = false;
-            UiKit.Stretch(ink.rectTransform, 0, 0, 0, 0);
-            tile.Stamp = stamp;
-            stamp.gameObject.SetActive(false);
-            return tile;
-        }
-
-        // Both views share one dot grid. Only the magnification changes on the clipboard.
-        private void ResumePortrait(Transform parent, Resume r, float x, float y, int scale)
-        {
-            RectTransform plinth = UiKit.Rect("Plinth", parent);
-            UiKit.TopLeft(plinth, x - 50f * scale, y - 56f * scale, 100f * scale, 104f * scale);
-            Color ore = UiKit.ShirtOf(r.variant);
-            UiKit.TopLeft(ResumeBlock(plinth, "Stone", Theme.Ink900Solid), 6f * scale, 83f * scale, 88f * scale, 14f * scale);
-            UiKit.TopLeft(ResumeBlock(plinth, "Vein", ore), 9f * scale, 86f * scale, 82f * scale, 8f * scale);
-            UiKit.TopLeft(ResumeBlock(plinth, "Lip", Color.Lerp(ore, Color.white, 0.35f)), 14f * scale, 83f * scale, 72f * scale, 3f * scale);
-            UiKit.TopLeft(ResumeBlock(plinth, "Shadow", Theme.Ink900Solid), 30f * scale, 83f * scale, 40f * scale, 4f * scale);
-            MinerPortrait.Place(plinth, r.variant, new Vector2(.5f, 1), new Vector2(0, -83f * scale), scale);
-        }
-
-        private static void StampEdge(RectTransform stamp, Vector2 min, Vector2 max, Vector2 size)
-        {
-            Image edge = UiKit.Flat("Edge", stamp, StampInk);
-            edge.raycastTarget = false;
-            edge.rectTransform.anchorMin = min;
-            edge.rectTransform.anchorMax = max;
-            edge.rectTransform.pivot = new Vector2(0.5f, 0.5f);
-            edge.rectTransform.anchoredPosition = Vector2.zero;
-            edge.rectTransform.sizeDelta = size;
-        }
-
-        /// <summary>0..100: the three work stats, each placed in the range a resume can have, averaged.</summary>
-        private int ResumeScore(Resume r)
-        {
-            RecruitmentData rd = w.Defs.Recruitment;
-            float a = Mathf.InverseLerp(rd.mineRateMin, rd.mineRateMax, r.mineRate);
-            float b = Mathf.InverseLerp(rd.moveKmhMin, rd.moveKmhMax, r.moveKmh);
-            float c = Mathf.InverseLerp(rd.staminaMin, rd.staminaMax, r.maxStamina);
-            return Mathf.RoundToInt((a + b + c) / 3f * 100f);
-        }
-
-        private bool ResumeHired(Resume r)
-        {
-            return resumesHired.Contains(r);
-        }
-
-        private void ChooseResume(ResumeTile tile)
-        {
-            if (resumeChosen != null)
-            {
-                if (tile != null && resumeChosen != tile)
-                { MineAudio.Cue("paper"); }
-                resumeChosen.Button.SetSelected(false);
-                resumeChosen.Selection.gameObject.SetActive(false);
-                resumeChosen.Hire.Rt.gameObject.SetActive(false);
-            }
-            resumeChosen = tile;
-            if (tile != null)
-            {
-                tile.Button.SetSelected(true);
-                tile.Selection.gameObject.SetActive(true);
-                tile.HireState = -1;
-            }
-            WriteResumeDetail();
-            RefreshResumes();
-        }
-
-        private void HireChosen(ResumeTile tile)
-        {
-            if (tile == null || ResumeHired(tile.Resume))
-            { return; }
-            long cost = w.HireCostOf(tile.Resume);
-            if (w.Hire(tile.Resume, null, cost) == null)
-            {
-                tile.Hire.Shake();
+                int level=DrawCatalog.Stage(drawTier);
+                d.Bundle.color=Theme.Amber;
+                d.Bundle.text=ColonyText("지층 "+level+"에 도달하면 열립니다.",
+                    "Available from layer "+level+".","第"+level+"層から開けられます。");
                 return;
             }
-            StampHired(tile);
-            MineAudio.Cue("hire");
-            WriteResumeDetail();
-            RefreshResumes();
-        }
-
-        private void StampHired(ResumeTile tile)
-        {
-            resumesHired.Add(tile.Resume);
-            tile.Hire.Rt.gameObject.SetActive(false);
-            tile.Stamp.gameObject.SetActive(true);
-            tile.Stamp.localScale = new Vector3(1.4f, 1.4f, 1f);
-            UiMotion.Scale(tile.Stamp, 1f, 0.16f, Ease.OutCubic);
-            tile.Body.alpha = HiredBodyAlpha;
-        }
-
-        /// <summary>
-        /// Who "hire all" takes now, best score first: as many as this round's hires and the crew limit leave room for,
-        /// each at the price it will have by then (the fee grows with the crew), skipping whoever the money does not reach.
-        /// </summary>
-        private void PlanHireAll(out int count, out long total)
-        {
-            count = 0;
-            total = 0;
-            int room = w.WorkerRoom(null);
-            int crew = w.Crew.Count;
-            for (int i = 0; i < resumeByScore.Count && count < room; i++)
+            if (count==0 && d.Balance>=d.OneCost)
             {
-                Resume r = resumeByScore[i].Resume;
-                if (ResumeHired(r))
-                { continue; }
-                long cost = w.HireCostAtLevel(r.Level, crew + count);
-                if (cost > 4000000000000000000L - total || !w.Wallet.CanAfford(total + cost))
-                { continue; }
-                total += cost;
-                count++;
-            }
-        }
-
-        private void HireAllResumes()
-        {
-            if (resumeHireAllCount <= 0)
-            { return; }
-            int hired = 0;
-            for (int i = 0; i < resumeByScore.Count && w.WorkerRoom(null) > 0; i++)
-            {
-                ResumeTile tile = resumeByScore[i];
-                if (ResumeHired(tile.Resume))
-                { continue; }
-                long cost = w.HireCostOf(tile.Resume);
-                if (!w.Wallet.CanAfford(cost) || w.Hire(tile.Resume, null, cost) == null)
-                { continue; }
-                StampHired(tile);
-                hired++;
-            }
-            if (hired == 0)
-            {
-                resumeHireAll.Shake();
+                d.Bundle.color=Theme.Mid;
+                d.Bundle.text=ColonyText("인부가 늘면 다음 가격이 올라요. 10회 비용은 결제 시 고정됩니다.",
+                    "Prices increase with hires. All ten draws use the price shown.",
+                    "加入で次の価格が上がります。10回分は購入時の価格に固定されます。");
                 return;
             }
-            // One stamp sound for the whole transaction, regardless of the number of workers.
-            MineAudio.Cue("hire");
-            WriteResumeDetail();
-            RefreshResumes();
-        }
-
-        /// <summary>Money, the stamps and the chosen card's hire button (written only when they change).</summary>
-        private void RefreshResumes()
-        {
-            if (resumeRoot == null)
-            { return; }
-            string money = UiFmt.Money(w.Wallet.BalanceCents);
-            if (money != resumeMoneyShown)
+            if (count==0) count=1;
+            var after=d.Balance-(count==1 ? d.OneCost : d.TenCost);
+            if (after.Sign<0)
             {
-                resumeMoneyShown = money;
-                resumeMoney.text = money;
+                string gap=DepotPrice((long)-after);
+                d.Bundle.color=Theme.Amber;
+                d.Bundle.text=ColonyText(count+"회 뽑기까지 "+gap+" 부족",
+                    "Draw "+count+"   ·   "+gap+" short",count+"回引くには "+gap+" 不足");
+                return;
             }
-            int perRound = w.HiresPerRound;
-            int used = Math.Min(w.HiresThisRound, perRound);
-            int roundKey = used * 1000 + perRound;
-            if (roundKey != resumeRoundShown)
+            string balance=after<=long.MaxValue ? DepotPrice((long)after) : UiFmt.Money(after);
+            d.Bundle.color=Theme.Bone;
+            d.Bundle.text=ColonyText(count+"회 뽑기 후 잔액   "+balance,
+                "Balance after "+count+"   "+balance,count+"回引いた後の残高   "+balance);
+            // Replace the generic hint only when this quote alone would put
+            // an otherwise ready promotion out of reach. Never reserve funds.
+            foreach(var worker in w.Crew.Workers)
             {
-                resumeRoundShown = roundKey;
-                resumeRound.text = loc.F("stage.hires_round", used, perRound);
-                resumeRound.color = used >= perRound ? Theme.Amber : Theme.Mid;
+                long fee=w.PromotionCost(worker);
+                if(after>=fee || !w.CanPromote(worker)) continue;
+                string name=worker.Name(loc.IsKorean);
+                string gap=DepotPrice((long)(fee-after));
+                d.Bundle.color=Theme.Amber;
+                d.Bundle.text+=ColonyText($"   ·   {name} 승진비 {gap} 부족",
+                    $"   ·   {gap} short to promote {name}",$"   ·   {name}の昇進費が {gap} 不足");
+                return;
             }
-            int allCount;
-            long allCost;
-            PlanHireAll(out allCount, out allCost);
-            int waiting = 0;
-            for (int i = 0; i < resumeTiles.Count; i++)
-            {
-                waiting += ResumeHired(resumeTiles[i].Resume) ? 0 : 1;
-            }
-            // "All" means all: the button is live only when every resume left can be hired now (room and money).
-            if (allCount != waiting || waiting == 0)
-            {
-                allCount = 0;
-                allCost = 0;
-            }
-            if (allCount != resumeHireAllCount || allCost != resumeHireAllCost)
-            {
-                resumeHireAllCount = allCount;
-                resumeHireAllCost = allCost;
-                resumeHireAll.SetText(allCount > 0 ? loc.F("stage.hire_all", allCount) + "  " + UiFmt.Money(allCost) : loc.T("stage.hire_all_none"));
-                resumeHireAll.SetKind(allCount > 0 ? ButtonKind.Primary : ButtonKind.Secondary);
-                resumeHireAll.SetInteractable(allCount > 0);
-            }
-            for (int i = 0; i < resumeTiles.Count; i++)
-            {
-                ResumeTile tile = resumeTiles[i];
-                bool hired = ResumeHired(tile.Resume);
-                if (tile.Stamp.gameObject.activeSelf != hired)
-                {
-                    tile.Stamp.gameObject.SetActive(hired);
-                    tile.Body.alpha = hired ? HiredBodyAlpha : 1f;
-                }
-                bool show = tile == resumeChosen && !hired;
-                if (tile.Hire.Rt.gameObject.activeSelf != show)
-                {
-                    tile.Hire.Rt.gameObject.SetActive(show);
-                }
-                bool fee = !hired && !show;
-                if (tile.Fee.gameObject.activeSelf != fee)
-                {
-                    tile.Fee.gameObject.SetActive(fee);
-                }
-                if (hired)
-                { continue; }
-                long cost = w.HireCostOf(tile.Resume);
-                if (cost != tile.HireCost)
-                {
-                    tile.HireCost = cost;
-                    tile.HireState = -1;
-                    tile.Fee.text = UiFmt.Money(cost);
-                }
-                if (!show)
-                { continue; }
-                bool room = w.WorkerRoom(null) > 0;
-                bool can = room && w.Wallet.CanAfford(cost);
-                int state = room ? (can ? 2 : 1) : 0;
-                if (state == tile.HireState)
-                { continue; }
-                tile.HireState = state;
-                tile.Hire.SetText(room ? loc.T("recruit.hire") + "  " + UiFmt.Money(cost) : loc.T("stage.hires_next"));
-                tile.Hire.SetKind(can ? ButtonKind.Primary : ButtonKind.Secondary);
-                tile.Hire.SetInteractable(can);
-            }
-        }
-
-        /// <summary>The right 38.4 %: everything on the chosen resume.</summary>
-        private void WriteResumeDetail()
-        {
-            if (resumeDetail == null)
-            { return; }
-            for (int i = resumeDetail.childCount - 1; i >= 0; i--)
-            {
-                UnityEngine.Object.Destroy(resumeDetail.GetChild(i).gameObject);
-            }
-            if (resumeChosen == null)
-            { return; }
-            Resume r = resumeChosen.Resume;
-            ResumeTextData t = w.Defs.ResumeText;
-            bool ko = loc.IsKorean;
-            const float pad = 30f;
-            // The applicant number and work history read like a paper filing card.
-            ResumePortrait(resumeDetail, r, 102f, 88f, 2);
-            const float head = 202f;
-            Text id = UiKit.Line(resumeDetail, "#" + r.serial.ToString("0000", CultureInfo.InvariantCulture), Theme.F18, FileRust, TextAnchor.MiddleRight);
-            UiKit.TopStrip(id.rectTransform, head, pad, 14f, 24f);
-            Text name = UiKit.Bold(resumeDetail, r.Name(t, ko), ko ? Theme.F32 : Theme.F24, FileInk, TextAnchor.MiddleLeft);
-            UiKit.TopStrip(name.rectTransform, head, pad, 38f, 44f);
-            string grade = "Lv " + r.Level.ToString(CultureInfo.InvariantCulture) + "    " + loc.F("resume.score", ResumeScore(r));
-            if (ResumeHired(r))
-            {
-                grade += "    " + loc.T("stage.hired");
-            }
-            Text level = UiKit.Bold(resumeDetail, grade, Theme.F18, ResumeHired(r) ? StampInk : FileTeal, TextAnchor.MiddleLeft);
-            UiKit.TopStrip(level.rectTransform, head, pad, 82f, 26f);
-            FitResumeText(level);
-            Text sub = UiKit.Label(resumeDetail, loc.F("resume.age", r.age) + "  ·  " + loc.T("resume.prevjob") + " " + t.previousJobs.Get(r.previousJob, ko), Theme.F18, FileInk, TextAnchor.UpperLeft);
-            UiKit.TopStrip(sub.rectTransform, head, pad, 116f, 62f);
-            FitResumeText(sub);
-            UiKit.TopStrip(ResumeBlock(resumeDetail, "Binding", FileRust), pad, pad, 186f, 3f);
-            Text statsCaption = UiKit.Bold(resumeDetail, loc.T("resume.stats"), Theme.F18, FileRust, TextAnchor.MiddleLeft);
-            UiKit.TopStrip(statsCaption.rectTransform, pad, pad, 190f, 32f);
-            RecruitmentData rd = w.Defs.Recruitment;
-            float spare = Mathf.Max(0f, resumeDetail.rect.height - 698f);
-            float pitch = 60f + Mathf.Floor(spare * 0.1f);
-            float y = 230f;
-            ResumeStat("pickaxe", loc.T("stat.mineRate"), r.mineRate.ToString("0.00", CultureInfo.InvariantCulture) + loc.T("unit.per_sec"), Mathf.InverseLerp(rd.mineRateMin, rd.mineRateMax, r.mineRate), new Color32(197, 112, 42, 255), pad, y);
-            float speedKmh = w.PreviewHire(r).WalkSpeedMps * 3.6f;
-            ResumeStat("boot", loc.T("stat.moveSpeed"), speedKmh.ToString("0.0", CultureInfo.InvariantCulture) + " km/h", Mathf.InverseLerp(rd.moveKmhMin, rd.moveKmhMax, r.moveKmh), FileTeal, pad, y + pitch);
-            ResumeStat("heart", loc.T("stat.stamina"), r.maxStamina.ToString("0", CultureInfo.InvariantCulture), Mathf.InverseLerp(rd.staminaMin, rd.staminaMax, r.maxStamina), StampInk, pad, y + pitch * 2f);
-            y += pitch * 3f + 6f;
-            UiKit.TopStrip(ResumeBlock(resumeDetail, "Rule", FileRust), pad, pad, y, 2f);
-            float row = 50f + Mathf.Floor(spare * 0.13f);
-            ResumeInfo(loc.T("resume.school"), t.schools.Get(r.school, ko) + " · " + t.majors.Get(r.major, ko), pad, y, row);
-            ResumeInfo(loc.T("resume.hobby"), t.hobbies.Get(r.hobby, ko), pad, y + row, row);
-            ResumeInfo(loc.T("resume.skill"), t.skills.Get(r.skill, ko), pad, y + row * 2f, row);
-            ResumeInfo(loc.T("resume.family"), t.families.Get(r.family, ko), pad, y + row * 3f, row);
-            ResumeInfo(loc.T("resume.motivation"), "\"" + t.motivations.Get(r.motivation, ko) + "\"", pad, y + row * 4f, row);
-        }
-
-        private void ResumeStat(string glyph, string label, string value, float share, Color tint, float pad, float y)
-        {
-            Image icon = UiKit.Icon(resumeDetail, UiKit.Ic(glyph), 20f, tint);
-            UiKit.TopLeft(icon.rectTransform, pad, y + 3f, 20f, 20f);
-            Text l = UiKit.Line(resumeDetail, label, Theme.F18, FileInk, TextAnchor.MiddleLeft);
-            UiKit.TopStrip(l.rectTransform, pad + 30f, pad, y, 26f);
-            Text v = UiKit.Bold(resumeDetail, value, Theme.F18, FileInk, TextAnchor.MiddleRight);
-            UiKit.TopStrip(v.rectTransform, pad, pad, y, 26f);
-            RectTransform track = ResumeBlock(resumeDetail, "Scale", FileInk);
-            UiKit.TopStrip(track, pad, pad, y + 30f, 14f);
-            RectTransform well = ResumeBlock(track, "Well", FileRuling);
-            UiKit.Stretch(well, 2f, 2f, 2f, 2f);
-            RectTransform fill = ResumeBlock(well, "Rating", tint);
-            UiKit.Stretch(fill, 0, 0, 0, 0);
-            fill.anchorMax = new Vector2(share, 1f);
-            UiKit.TopStrip(ResumeBlock(fill, "Reflection", Color.Lerp(tint, FilePaper, 0.34f)), 0, 0, 0, 3f);
-            for (int i = 1; i < 10; i++)
-            {
-                RectTransform notch = ResumeBlock(well, "Tick", FileInk);
-                UiKit.Place(notch, new Vector2(i * 0.1f, 0f), new Vector2(i * 0.1f, 1f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(2f, 0f));
-            }
-        }
-
-        private void ResumeInfo(string label, string value, float pad, float y, float row)
-        {
-            Text l = UiKit.Bold(resumeDetail, label, Theme.F18, FileRust, TextAnchor.MiddleLeft);
-            UiKit.TopLeft(l.rectTransform, pad, y, 118f, row);
-            FitResumeText(l);
-            Text v = UiKit.Label(resumeDetail, value, Theme.F18, FileInk, TextAnchor.MiddleLeft);
-            UiKit.TopStrip(v.rectTransform, pad + 124f, pad, y, row);
-            v.lineSpacing = .88f;
-            FitResumeText(v);
-            UiKit.TopStrip(ResumeBlock(resumeDetail, "Rule", FileRuling), pad, pad, y + row - 1f, 1f);
-        }
-
-        // Long translated work histories can take three lines. Keep both sizes on the font's pixel grid.
-        private static void FitResumeText(Text text)
-        {
-            if (text.preferredHeight <= text.rectTransform.rect.height)
-            { return; }
-            text.fontSize = Theme.F15;
-            text.font = MineArt.Typeface(Theme.F15);
+            if (d.Crew<d.Limit)
+                d.Bundle.text+=ColonyText("   ·   인부가 합류하면 다음 뽑기 가격이 올라요.",
+                    "   ·   A hire raises the next price.","   ·   加入で次の価格が上がります。");
         }
 
         private void TickResumes(float dt)
         {
-            if (resumeRoot == null)
-            { return; }
-            if (resumeDesk != null)
-            {
-                Vector2 before = resumeDesk.sizeDelta;
-                SizeResumeDesk();
-                if (before != resumeDesk.sizeDelta)
-                {
-                    WriteResumeDetail();
-                }
-            }
-            resumePoll -= dt;
-            if (resumePoll <= 0f)
-            {
-                resumePoll = 0.1f;
-                RefreshResumes();
-            }
+            if (depot==null || host.MenuOpen || SystemOpen) return;
+            if (depot.Size!=hud.LogicalSize) FitDepot(depot);
+            if (DrawShowing) { TickDraw(); return; }
+            if (depot.Page==DepotPage.Counter) RefreshDrawBudget(false);
+            depot.Poll-=dt;
+            if (depot.Poll>0) return;
+            depot.Poll=.25f;
+            if (depot.Balance==w.Wallet.BalanceCents && depot.Crew==w.Crew.ActiveCount &&
+                depot.Stage==w.StageNumber && depot.Limit==w.MaxWorkers && depot.Remaining==w.DrawRemaining(drawTier) &&
+                (depot.Page!=DepotPage.Counter || depot.OneCost==w.DrawCost(drawTier,1))) return;
+            RefreshRegister();
+            if (depot.Page==DepotPage.Counter) RefreshCounter();
+            else if (depot.Page==DepotPage.Odds) RefreshDrawOdds(drawTier);
         }
     }
 }

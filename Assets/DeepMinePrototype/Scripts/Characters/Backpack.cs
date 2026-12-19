@@ -3,8 +3,8 @@ using System;
 namespace DeepMine
 {
     /// <summary>
-    /// Per-character backpack. Integer grams and integer cell counts per material. Nothing is ever dropped:
-    /// mining only removes the cells that fit, and selling transfers exact counts.
+    /// Integer grams and counts per material. A stage strike may take the pack past capacity.
+    /// Sales use the actual contents. Movement and gauges use the capped load.
     /// </summary>
     public sealed class Backpack
     {
@@ -21,6 +21,11 @@ namespace DeepMine
         public long FreeGrams
         {
             get { return Math.Max(0L, CapacityGrams - MassGrams); }
+        }
+
+        public bool IsFull
+        {
+            get { return MassGrams >= CapacityGrams; }
         }
 
         public bool CanFit(long grams)

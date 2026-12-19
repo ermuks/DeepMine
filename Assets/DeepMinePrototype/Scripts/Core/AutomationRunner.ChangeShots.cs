@@ -8,9 +8,10 @@ namespace DeepMine
 {
     /// <summary>
     /// -dmChangeShots &lt;outDir&gt;: pictures of the skill web (a new game, a tile that waits and then comes, the whole web)
-    /// and of the resumes' hire-all button (off, on, pressed). Levels and money are set by function call; the hire-all
+    /// and of the ten-draw button and results. Levels and money are set by function call; the purchase
     /// press is an injected click. Run with -dmNewGame -dmNoMenu -dmSaveDir dir.
     /// Add -dmPixelReview for the title, settings, hub and a full round of UI input checks.
+    /// Add -dmRelicReview to check the new-game reward tray with pointer clicks after stage two opens.
     /// With -dmPixelReview, add -dmShaftReview for mid-progression and full skill maps in a separate new game.
     /// </summary>
     public sealed partial class AutomationRunner
@@ -83,6 +84,19 @@ namespace DeepMine
                 audio.Note("menu");
                 host.OpenMainMenu();
                 yield return WaitReal(2.4f);
+                if (GameBootstrap.HasArg("-dmHoverReview"))
+                {
+                    var mixer = host.GetComponentInChildren<MineAudio>();
+                    int brushes = 0;
+                    void CountBrush(string id, string take) { if (id == "hover") ++brushes; }
+                    yield return MoveTo(new Vector2(140, 100));
+                    yield return WaitReal(.2f);
+                    mixer.Played += CountBrush;
+                    yield return MoveTo(DeployPoint(front.MenuAudioButton, .5f, .5f));
+                    yield return WaitReal(.34f);
+                    mixer.Played -= CountBrush;
+                    Check(log, "one hover while resting on a button", brushes == 1, brushes.ToString());
+                }
                 yield return UiBClick(front.MenuAudioButton);
                 yield return WaitReal(.4f);
                 Check(log, "title speaker opens mixer", front.MenuAudioOpen, "");
@@ -161,70 +175,51 @@ namespace DeepMine
                 yield return UiBShot(outDir, "hub");
             }
             w.Wallet.Earn(900000000000L);
-            if (review) yield return UiBClick(front.StageHubRect(0));
+            if (review) yield return ClickOfficeProp(log, front, 0);
             else front.StageHubPress(0);
             yield return WaitReal(1.0f);
-            Check(log, "the web is open", front.SkillWebOpen, "");
-            yield return UiBShot(outDir, "c01_web_new_game");
-            if (review)
-            {
-                yield return UiBClick(front.SkillNodeRect("player.range"));
-                yield return WaitReal(.3f);
-                Check(log, "mouse opens mining skill card", front.SkillBuyRect != null, "");
-                yield return UiBShot(outDir, "card");
-                yield return UiBClick(front.SkillBuyRect);
-                yield return WaitReal(.4f);
-                Check(log, "button buys one level", w.Upgrades.Level("player.range") == 1, "");
-                if (front.SkillBuyRect != null) front.StageBack();
-            }
-            while (w.Upgrades.Level("player.range") < 4 && w.Upgrades.TryBuy("player.range"))
-            {
-            }
-            yield return WaitReal(1.5f);
-            Check(log, "the backpack waits for reach 5 and is not shown", front.SkillNodeRect("player.backpack") == null, "reach " + w.Upgrades.Level("player.range"));
-            yield return UiBShot(outDir, "c02_wait_hidden");
-            w.Upgrades.TryBuy("player.range");
-            yield return WaitReal(0.25f);
-            yield return UiBShot(outDir, "c03_wait_coming");
-            yield return WaitReal(1.5f);
-            Check(log, "reach 5 brings the backpack", front.SkillNodeRect("player.backpack") != null, "reach " + w.Upgrades.Level("player.range"));
-            yield return UiBShot(outDir, "c04_wait_met");
-            DebugWorldTools.BuyWithChain(w, "crew.recruit");
-            yield return WaitReal(0.5f);
-            front.StageBack();
-            front.StageBack();
-            yield return WaitReal(0.5f);
-            w.Recruitment.FillStage(w.Stage.resumeCount, w.Upgrades.Level("crew.talent"), w.Clock.SimTime);
+            yield return NotebookToManagement(log, front, outDir, false);
+            yield return BuyOfficeRecruitment(log, front, null);
+            for (int i = 0; i < 3 && front.SkillWebOpen; i++) front.StageBack();
+            yield return WaitReal(.5f);
+            Check(log, "return to office with live recruitment", !front.SkillWebOpen && front.StageResumesOpen, "");
             if (review)
             {
                 yield return UiBShot(outDir,"hubunlocked");
-                yield return UiBClick(front.StageHubRect(2));
+                yield return ClickOfficeProp(log, front, 2);
             }
             else front.StageHubPress(2);
             yield return WaitReal(1.0f);
-            Check(log, "the resumes are open", front.ResumesOpen, "");
-            Check(log, "hire-all is off while not all can be hired", front.ResumeHireAllRect != null && !front.ResumeHireAllRect.GetComponent<UnityEngine.UI.Button>().interactable,
-                "resumes " + w.Recruitment.Pending.Count + ", hires per round " + w.HiresPerRound);
-            yield return UiBShot(outDir, "c05_hire_all_off");
+            Check(log, "depot opened from the board", front.ResumesOpen, "");
+            Check(log, "ten draws are offered without a hiring quota", front.DrawTenRect != null && front.DrawTenRect.GetComponent<UnityEngine.UI.Button>().interactable,
+                "first draw guarantee " + w.DrawRemaining(0));
+            yield return UiBShot(outDir, "c05_depot");
             w.Upgrades.SetLevel("crew.slots", 7);
             yield return WaitReal(1.0f);
-            Check(log, "hire-all is on when all can be hired", front.ResumeHireAllRect != null && front.ResumeHireAllRect.GetComponent<UnityEngine.UI.Button>().interactable,
-                "resumes " + w.Recruitment.Pending.Count + ", hires per round " + w.HiresPerRound);
-            yield return UiBShot(outDir, "c06_hire_all_on");
+            Check(log, "office upgrade shortens the next regular guarantee", w.DrawGuarantee(0)<DrawCatalog.Guarantee(0),w.DrawGuarantee(0).ToString());
             int crew = w.Crew.Workers.Count;
-            yield return UiBClick(front.ResumeHireAllRect);
-            yield return WaitReal(1.2f);
-            Check(log, "a click on hire-all hires them all", w.Crew.Workers.Count == crew + w.Stage.resumeCount, crew + " -> " + w.Crew.Workers.Count);
-            yield return UiBShot(outDir, "c07_hire_all_pressed");
+            var beforeDraw=w.Wallet.BalanceCents;
+            long packCost=w.DrawCost(0,10);
+            yield return UiBClick(front.DrawTenRect);
+            yield return WaitReal(.42f);
+            yield return UiBShot(outDir, "c06_opening");
+            yield return WaitReal(2.7f);
+            Check(log, "one purchase grants ten results and the first worker", front.DrawFinished && w.DrawCount==10 &&
+                w.DrawHires>0 && w.Crew.Count==crew+w.DrawHires && w.Wallet.BalanceCents==beforeDraw-packCost, crew + " -> " + w.Crew.Count);
+            yield return UiBShot(outDir, "c07_results");
+            front.StageBack();
             front.StageBack();
             yield return WaitReal(0.5f);
             front.StageHubPress(0);
             yield return WaitReal(0.8f);
+            yield return UiBClick(front.ManagementRect);
+            yield return WaitReal(.6f);
+            // Populate the overview with an older office's mix of company levels.
+            // The player stamps and paired requirements were checked above.
             string[] ids =
             {
-                "player.backpack", "player.maxStamina", "player.moveSpeed", "player.carry", "player.mineRate", "player.dynamite", "economy.sell",
-                "economy.speed", "player.haggle", "crew.slots", "crew.range", "crew.backpack", "crew.moveSpeed", "crew.carry", "crew.power",
-                "crew.talent", "crew.dynamite"
+                "economy.sell", "economy.speed", "crew.slots", "crew.range", "crew.backpack",
+                "crew.moveSpeed", "crew.carry", "crew.power", "crew.talent"
             };
             for (int round = 0; round < 3; round++)
             {
@@ -240,8 +235,8 @@ namespace DeepMine
                 yield return UiBClick(front.SkillFitRect);
                 yield return WaitReal(.45f);
                 yield return UiBShot(outDir,"fit");
-                Check(log, "overview scales the expanded tree down", front.SkillNodeRect("player.range") != null &&
-                    front.SkillNodeRect("player.range").parent.parent.localScale.x < 1f, "");
+                Check(log, "overview scales the expanded management tree down", front.SkillNodeRect("crew.recruit") != null &&
+                    front.SkillNodeRect("crew.recruit").parent.parent.localScale.x < 1f, "");
             }
             for (int i = 0; i < 6; i++)
             {
@@ -250,10 +245,9 @@ namespace DeepMine
             }
             yield return WaitReal(0.6f);
             yield return UiBShot(outDir, "c09_web_whole");
-            front.StageBack();
-            front.StageBack();
+            for (int i = 0; i < 3 && front.SkillWebOpen; i++) front.StageBack();
             yield return WaitReal(0.5f);
-            if (review) yield return UiBClick(front.StageHubRect(1));
+            if (review) yield return ClickOfficeProp(log, front, 1);
             else front.StageHubPress(1);
             yield return StageWaitDig(w, front, 6f);
             yield return WaitReal(1.0f);
@@ -263,20 +257,31 @@ namespace DeepMine
             if (review)
             {
                 Check(log, "dig resumed after roster", w.StagePhase == StagePhase.Running, "");
-                // Isolate the unlock screen without asking the scripted player to clear a whole stage.
+                // Isolate the automatic opening without having to mine the whole stage.
                 w.StageCleared = true;
                 w.StageDeepCellY = w.StageFloorCellY;
                 w.StageDeepCellX = 620;
+                w.UnlockBreakthrough();
                 w.RequestStageEnd();
+                // A full crew must finish unloading before the hub starts its fade.
+                // Keep the existing UI timeout separate from the actual trip home.
+                float returningAt = Time.realtimeSinceStartup;
+                while (w.ReturningToPost && Time.realtimeSinceStartup - returningAt < 15f)
+                    yield return null;
+                float returnDuration = Time.realtimeSinceStartup - returningAt;
                 yield return StageWaitHub(w, front, 5f);
+                var nextButton = front.StageHubRect(1);
+                Check(log, "next dig accepts a click after unloading", w.StagePhase == StagePhase.Hub &&
+                    front.StageHubOpen && !front.StageFading && nextButton != null &&
+                    nextButton.GetComponent<UnityEngine.UI.Button>().IsInteractable(),
+                    $"return {returnDuration:F2}s, bags {w.LoadedBags}, fading {front.StageFading}");
                 yield return UiBShot(outDir, "cleared");
-                yield return UiBClick(front.StageUnlockRect);
-                yield return WaitReal(.65f);
-                Check(log, "paid to open stage two", w.StageUnlocked == 2, "");
-                yield return UiBClick(front.StageHubRect(1));
+                Check(log, "depth opened stage two automatically", w.StageUnlocked == 2 &&
+                    front.StageUnlockRect == null && w.StageUnlockCost(2) == 0, "");
+                yield return ClickOfficeProp(log, front, 1);
                 yield return StageWaitDig(w, front, 5f);
                 yield return UiBShot(outDir, "stage2");
-                Check(log, "stage two targets 16 m", w.StageNumber == 2 && w.StageGoalDepth == 16.0, "");
+                Check(log, "stage two targets 10 m", w.StageNumber == 2 && w.StageGoalDepth == 10.0, "");
             }
             if (audio != null)
             {
@@ -286,10 +291,39 @@ namespace DeepMine
                 if (GameBootstrap.HasArg("-dmSoundCycle"))
                 {
                     yield return audio.CheckMusicCycle();
-                    Check(log, "music rests and resumes in sync", audio.CyclePassed, audio.CycleSummary);
+                    Check(log, "music streams through the two-minute loop", audio.CyclePassed, audio.CycleSummary);
                 }
                 if (GameBootstrap.HasArg("-dmMaterialReview"))
                     yield return ReviewMaterials(audio, outDir, log);
+            }
+            if (review && GameBootstrap.HasArg("-dmRelicReview") && GameBootstrap.HasArg("-dmNewGame")
+                && !string.IsNullOrEmpty(GameBootstrap.Arg("-dmSaveDir")))
+            {
+                // Inject the discoveries in a fresh save. Navigation uses the player input system.
+                foreach (int id in new[] { RelicCatalog.Seed, RelicCatalog.Strap, RelicCatalog.Boots })
+                {
+                    w.Relics[id].Revealed = true;
+                    w.CollectRelic(id);
+                }
+                w.RequestStageEnd();
+                yield return StageWaitHub(w, front, 20);
+                Check(log, "hub stays usable until the title opens", front.StageHubOpen && !front.RelicRewardOpen, "");
+                var balance = w.Wallet.BalanceCents;
+                yield return ClickOfficeProp(log, front, 3);
+                yield return WaitReal(1.2f);
+                Check(log, "title shows the first of three relics", host.MenuOpen && front.RewardIndex == 0
+                    && front.RewardSlotRect(2) != null && front.RewardSlotRect(3) == null, "");
+                yield return UiBShot(outDir, "relic-first");
+                yield return UiBClick(front.RewardSlotRect(2));
+                yield return WaitReal(.3f);
+                Check(log, "click jumps to the third relic", front.RewardIndex == 2, "");
+                yield return UiBShot(outDir, "relic-third");
+                yield return UiBClick(front.RewardConfirmRect);
+                yield return WaitReal(.55f);
+                Check(log, "confirm returns to the title with reward paid once", host.MenuOpen
+                    && !front.RelicRewardOpen && w.Wallet.BalanceCents == balance
+                    && w.Relics[RelicCatalog.Boots].Owned && w.Relics[RelicCatalog.Seed].PendingOrder == 0, "");
+                yield return UiBShot(outDir, "relic-confirmed");
             }
             if (review && GameBootstrap.HasArg("-dmShaftReview"))
             {
@@ -369,6 +403,8 @@ namespace DeepMine
             w.Wallet.Set(2496300L, w.Wallet.LifetimeEarnedCents, w.Wallet.LifetimeSpentCents);
             front.StageHubPress(0);
             yield return WaitReal(.45f);
+            yield return UiBClick(front.ManagementRect);
+            yield return WaitReal(.55f);
             yield return UiBClick(front.SkillFitRect);
             yield return MoveTo(new Vector2(6f, 6f));
             yield return WaitReal(.5f);

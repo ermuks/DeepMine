@@ -33,10 +33,6 @@ namespace DeepMine
         // Space held through a text field or a question is latched until released (design wp4a_input_motor.md 2.4).
         private bool followLatched;
         private bool followWasOn;
-        // A stick of dynamite in hand (stage strip button or Q): the next left click throws it, its flight drawn till then.
-        private bool dynamiteAim;
-        private readonly double[] arcX = new double[40];
-        private readonly double[] arcY = new double[40];
         // Stage rules, a left click: the one place my miner is to dig (a Mine order: he goes, climbing if need be, and
         // strikes it once). Its ring, the size of one strike, stays on the place until the strike or another order.
         private PlayerCommand reserved;
@@ -320,6 +316,8 @@ namespace DeepMine
             using (StartupProfiler.Measure(ProfScope.InputCreate))
             {
                 input = new GameInput();
+                input.LeftClick.performed += RecordStageEdge;
+                input.LeftClick.canceled += RecordStageEdge;
                 moveInput = new GameMoveInput(input);
             }
             saveDir = SaveSystem.DefaultDirectory;
@@ -354,6 +352,7 @@ namespace DeepMine
             ActiveSaveDir = saveDir;
             // Settings of this PC live beside the saves of this run (a scripted run's own folder, never the player's).
             bool deviceKnown = DeviceSettings.Load(saveDir);
+            language = DeviceSettings.TitleLanguage;
             HabitSession = false;
             if (interactive)
             {
@@ -592,6 +591,13 @@ namespace DeepMine
 
         private void OnApplicationFocus(bool focus)
         {
+            if (!focus)
+            {
+                StopHeldDig();
+                stageEdges.Clear();
+                leftGesture.Cancel();
+                if (cameraCtl != null) cameraCtl.ExternalDrag = false;
+            }
             // The confinement is dropped by the OS when the window loses focus; ask for it again on return.
             ApplyPointerControl();
         }
@@ -605,6 +611,8 @@ namespace DeepMine
             }
             if (input != null)
             {
+                input.LeftClick.performed -= RecordStageEdge;
+                input.LeftClick.canceled -= RecordStageEdge;
                 input.Dispose();
             }
             if (Instance == this)
@@ -696,11 +704,14 @@ namespace DeepMine
             Origin = new WorldOrigin();
             using (StartupProfiler.Measure(ProfScope.WorldCreate))
             {
-                world = new GameWorld(defs, seed);
+                world = new GameWorld(defs, seed, continuousMining: true);
             }
             using (StartupProfiler.Measure(ProfScope.WorldNewGame))
             {
-                world.NewGame();
+                // Keep the terrain and resume streams intact. Seeded runs are reproducible.
+                ulong sites = interactive && save == null && seedArg == null
+                    ? BitConverter.ToUInt64(Guid.NewGuid().ToByteArray(), 0) : 0;
+                world.NewGame(sites);
             }
             if (save != null)
             {
@@ -718,7 +729,7 @@ namespace DeepMine
                 catch (Exception e)
                 {
                     Debug.LogError("[DeepMine] Save apply failed, starting new game: " + e);
-                    world = new GameWorld(defs, seed);
+                    world = new GameWorld(defs, seed, continuousMining: true);
                     world.NewGame();
                     ProtectUnreadableSave("apply failed: " + e.GetType().Name);
                 }
@@ -935,7 +946,28 @@ namespace DeepMine
             frameTimes[frameIndex] = rawDt;
             frameIndex = (frameIndex + 1) % frameTimes.Length;
             StartupProfilerDriver.NoteControllable();
-            HandleGlobalKeys();
+            if (hud.Front.Commuting)
+            {
+                // The office transition owns input, never the crew's clock.
+                ApplyFollowHold(true);
+                if (Keyboard.current != null && Keyboard.current.spaceKey.wasPressedThisFrame)
+                    hud.Front.SkipOfficeRun();
+                stageEdges.Clear();
+                StopHeldDig();
+                if (!world.ContinuousMining)
+                {
+                    RenderView.ResetMotion();
+                    LastSimMs = 0f;
+                    return;
+                }
+            }
+            else
+            {
+                HandleGlobalKeys();
+                // Cancel a pending walk-to-dig before even one tick of a fast frame runs.
+                if (heldDigWorld != null && !CanHoldDig()) StopHeldDig();
+                ProcessStageClicks();
+            }
             if (paused || menuOpen || LegacyFrameLoop) RenderView.ResetMotion();
             float t0 = Time.realtimeSinceStartup;
             if (!paused && !menuOpen && !LegacyFrameLoop)
@@ -977,7 +1009,8 @@ namespace DeepMine
             if (AutosaveEnabled && autosaveTimer <= 0f)
             {
                 autosaveTimer = defs.Balance.autosaveSeconds;
-                SaveGame(true);
+                // Watching the title's miners must not turn a first launch into a saved game.
+                if (!menuOpen || HasSave) SaveGame(true);
             }
         }
 
@@ -1002,7 +1035,8 @@ namespace DeepMine
                         cursor.HideBrush();
                     }
                 }
-                bool keysTaken = InputGate.GameInputBlocked(menuOpen, system, hud.Front.ConfirmOpen, hud.KeyboardCaptured);
+                bool keysTaken = hud.Front.StageHubOpen || hud.Front.Commuting || hud.Front.WorkshopOpen ||
+                    InputGate.GameInputBlocked(menuOpen, system, hud.Front.ConfirmOpen, hud.KeyboardCaptured);
                 if (!keysTaken && !cameraCtl.Following)
                 {
                     // W/S pan the free view only (they no longer climb: my miner goes where the right button sends him);
@@ -1014,8 +1048,8 @@ namespace DeepMine
                         cameraCtl.PanByPixels(new Vector2(0f, -metres * cameraCtl.PixelsPerCell * WorldConstants.PixelsPerUnit));
                     }
                 }
-                cameraCtl.Tick(dt, input, menuOpen || system || hud.PointerOverUi, keysTaken);
-                if (!menuOpen)
+                cameraCtl.Tick(dt, input, menuOpen || system || hud.Front.Commuting || hud.PointerOverUi, keysTaken);
+                if (!menuOpen && !hud.Front.Commuting && !hud.Front.StageHubOpen)
                 {
                     HandleWorldPointer();
                 }
@@ -1089,11 +1123,6 @@ namespace DeepMine
         /// </summary>
         private void HandleEsc(bool confirm, bool text)
         {
-            if (dynamiteAim && !confirm && !text && !menuOpen)
-            {
-                SetDynamiteAim(false);
-                return;
-            }
             if (!confirm && !text && !menuOpen && !hud.Front.SystemOpen && hud.Panels.Open == PanelId.None && hud.Front.StageBack())
             { return; }
             EscState s = new EscState();
@@ -1155,6 +1184,16 @@ namespace DeepMine
             bool confirm = hud.Front.ConfirmOpen;
             bool text = hud.KeyboardCaptured;
             ApplyFollowHold(InputGate.GameInputBlocked(menuOpen, system, confirm, text));
+            if (hud.Front.StaffOpen || hud.Front.WorkshopOpen)
+            {
+                if (!text && input.Cancel.WasPressedThisFrame()) hud.Front.StageBack();
+                return;
+            }
+            if (menuOpen && hud.Front.RelicRewardOpen)
+            {
+                hud.Front.RewardInput(input.Cancel.WasPressedThisFrame());
+                return;
+            }
             if (menuOpen && !confirm && !text && (input.Settings.WasPressedThisFrame() ||
                 (hud.Front.MenuAudioOpen && input.Cancel.WasPressedThisFrame())))
             {
@@ -1206,7 +1245,8 @@ namespace DeepMine
             }
             if (input.MapToggle.WasPressedThisFrame())
             {
-                hud.Panels.Toggle(PanelId.Map);
+                if (world.StageRules && hud.Front.ColonyButtonRect != null) hud.Front.ToggleColonyMap();
+                else hud.Panels.Toggle(PanelId.Map);
             }
             if (input.Log.WasPressedThisFrame())
             {
@@ -1220,10 +1260,6 @@ namespace DeepMine
             if (input.Pause.WasPressedThisFrame())
             {
                 TogglePause();
-            }
-            if (moveInput.Dynamite.WasPressedThisFrame())
-            {
-                ToggleDynamiteAim();
             }
             if (input.FocusPlayer.WasPressedThisFrame())
             {
@@ -1260,6 +1296,65 @@ namespace DeepMine
             }
         }
 
+        // Record each edge at the physical mouse position. Several edges can arrive
+        // before a single Update. Sampling only the last position loses short clicks.
+        private readonly List<(Vector2 screen, bool down)> stageEdges = new List<(Vector2, bool)>(4);
+        private WorldPoint pressedGround;
+        internal event Action<PlayerCommand> StageAimIssued;
+        private readonly List<RaycastResult> stageUiHits = new List<RaycastResult>();
+        private PointerEventData stagePointer;
+        private EventSystem stageEventSystem;
+
+        private void RecordStageEdge(InputAction.CallbackContext context)
+        {
+            if (world == null || !world.StageRules || menuOpen || mode != InteractionMode.Normal) return;
+            Vector2 at = context.control.device is Mouse mouse ? mouse.position.ReadValue() : input.PointerPosition;
+            stageEdges.Add((at,context.performed));
+        }
+
+        private bool OverStageUi(Vector2 screen)
+        {
+            // Update can run before the UI module updates its hover cache.
+            var system = EventSystem.current;
+            if (system == null) return false;
+            if (stageEventSystem != system)
+            {
+                stageEventSystem = system;
+                stagePointer = new PointerEventData(system);
+            }
+            stagePointer.Reset();
+            stagePointer.position = screen;
+            system.RaycastAll(stagePointer, stageUiHits);
+            bool over = stageUiHits.Count != 0;
+            stageUiHits.Clear();
+            return over;
+        }
+
+        private void ProcessStageClicks()
+        {
+            if (world.StageRules && !menuOpen && mode == InteractionMode.Normal &&
+                !hud.Front.StageHubOpen && !hud.Front.StagePageOpen && !hud.Front.SystemOpen && !hud.Front.ConfirmOpen && !hud.KeyboardCaptured)
+            {
+                // Process input against the frame the player saw, before fast-forward
+                // can advance the camera or land the old command's impact.
+                foreach (var edge in stageEdges)
+                {
+                    bool over = OverStageUi(edge.screen);
+                    if (edge.down && !over)
+                        pressedGround = cameraCtl.ScreenToWorld(edge.screen);
+                    TickPanGesture(edge.screen, over, pressedGround, edge.down, !edge.down);
+                }
+                if (leftGesture.Active)
+                    TickPanGesture(input.PointerPosition, false, pressedGround, false, false);
+            }
+            else if (world.StageRules && leftGesture.Active)
+            {
+                leftGesture.Cancel();
+                cameraCtl.ExternalDrag = false;
+            }
+            stageEdges.Clear();
+        }
+
         private void HandleWorldPointer()
         {
             bool overUi = hud.PointerOverUi;
@@ -1268,10 +1363,12 @@ namespace DeepMine
             cursor.BeginMarkers();
             cursor.TickEcho();
             DrawQueueMarkers();
-            TickPanGesture(screen, overUi, p);
+            if (!world.StageRules)
+                TickPanGesture(screen, overUi, p, input.LeftClick.WasPressedThisFrame(),
+                    input.LeftClick.WasReleasedThisFrame() || !input.LeftClick.IsPressed());
             if (world.StageRules)
             {
-                PointerStage(p, overUi);
+                PointerStage(leftGesture.Active && !leftGesture.Dragging ? pressedGround : p, overUi);
                 cursor.EndMarkers();
                 return;
             }
@@ -1307,11 +1404,69 @@ namespace DeepMine
             cursor.EndMarkers();
         }
 
+        private GameWorld heldDigWorld;
+        private PlayerCommand heldDigOrder;
+        private int heldDigRun;
+
+        private bool CanHoldDig()
+        {
+            if (world == null || !world.StageRules || world.StagePhase != StagePhase.Running ||
+                world.ReturningToPost || world.Player.StageOut || !world.Player.CanStartMining ||
+                (heldDigWorld != null && (heldDigWorld != world || heldDigRun != world.StageRuns)) ||
+                (!Application.isFocused && !Application.isBatchMode) || !moveInput.DigHold.IsPressed() ||
+                paused || mode != InteractionMode.Normal || menuOpen || hud.KeyboardCaptured ||
+                hud.PointerOverUi || hud.Panels.Open != PanelId.None || hud.Front.SystemOpen ||
+                hud.Front.ConfirmOpen || hud.Front.StagePageOpen || hud.Front.StageFading ||
+                hud.Front.ColonyMapOpen || leftGesture.Active || input.LeftClick.IsPressed() ||
+                input.MiddleClick.IsPressed() || input.RightClick.IsPressed() ||
+                input.LeftClick.WasReleasedThisFrame() || input.RightClick.WasPressedThisFrame() ||
+                input.MiddleClick.WasReleasedThisFrame() || input.Cancel.WasPressedThisFrame()) return false;
+            var at = input.PointerPosition;
+            return at.x >= 0 && at.y >= 0 && at.x < ViewSize.Width && at.y < ViewSize.Height;
+        }
+
+        private void StopHeldDig()
+        {
+            // Never touch a separately ordered action or interrupt an already committed swing.
+            if (heldDigWorld != null && heldDigWorld == world && heldDigRun == world.StageRuns && heldDigOrder != null)
+            {
+                var p = world.Player;
+                if (p.Current == heldDigOrder && heldDigOrder.Phase != CommandPhase.Acting && p.Queue.Count == 0)
+                    p.CancelAll(world);
+                else p.Queue.Remove(heldDigOrder);
+            }
+            heldDigWorld = null;
+            heldDigOrder = null;
+        }
+
+        private void TickHeldDig(WorldPoint pointer)
+        {
+            // Only a fresh press can start a new sequence. A modal, sale, speed pause or
+            // exhausted bag ends it even if the user keeps the key down through the change.
+            if (heldDigWorld == null && !moveInput.DigHold.WasPressedThisFrame()) return;
+            var p = world.Player;
+            if (!CanHoldDig() || heldDigOrder?.Phase == CommandPhase.Failed ||
+                (p.Current != null && p.Current.Type != PlayerCommandType.Mine))
+            {
+                StopHeldDig();
+                return;
+            }
+            heldDigWorld = world;
+            heldDigRun = world.StageRuns;
+            if (p.PendingCount != 0 || p.IsSwinging || p.Job != null || !p.ReadyToStrike(world) ||
+                ((p.Motor.Airborne || p.Motor.SinkPending(world.Nav)) &&
+                 (aimTy + .5) * WorldConstants.CellSize <= p.Motor.Y)) return;
+            // Use the same resolved face, walking rules, stamina and reward as a single click.
+            // No backlog can form, even if the aim moves while the pick is falling.
+            heldDigOrder = p.EnqueueAimedMine(aimTx, aimTy, pointer.x, pointer.y);
+            if (heldDigOrder == null) StopHeldDig();
+            else ReserveStrike(heldDigOrder, aimTx, aimTy);
+        }
+
         /// <summary>
-        /// Stage rules: a left click strikes once at the first ground from my miner toward the pointer (TickPanGesture tells
-        /// a click from a drag of the view), the right button sends him there (OrderAt). With a stick of dynamite in hand
-        /// the flight it would take is drawn instead, and the left click throws it. The outline is the strike a click
-        /// would land now.
+        /// Stage rules: a left click digs towards the pointer (TickPanGesture tells
+        /// a click from a drag of the view), the right button sends him there (OrderAt). The outline shows where
+        /// a click would land now. Automatic mining never captures the pointer.
         /// </summary>
         private void PointerStage(WorldPoint p, bool overUi)
         {
@@ -1322,48 +1477,54 @@ namespace DeepMine
             }
             cursor.HideRect();
             PlayerAgent pl = world.Player;
-            bool running = mode == InteractionMode.Normal && world.StagePhase == StagePhase.Running && !pl.StageOut;
-            if (dynamiteAim && (!running || world.PlayerDynamite <= 0))
+            bool running = mode == InteractionMode.Normal && !hud.Front.WorkshopOpen &&
+                world.StagePhase == StagePhase.Running && !world.ReturningToPost && !pl.StageOut;
+            if (hud.Front.PlacingCrewSign)
             {
-                SetDynamiteAim(false);
+                StopHeldDig();
+                cursor.HideBrush();
+                cursor.HideReserve();
+                AimInReach = false;
+                aimShownFrame = -1;
+                if (!running || input.RightClick.WasPressedThisFrame()) hud.Front.CancelCrewSign();
+                else hud.Front.AimCrewSign(p.CellX, p.CellY, !overUi);
+                return;
             }
             DrawReservation(running);
             if (overUi || !running)
             {
+                StopHeldDig();
                 cursor.HideBrush();
-                cursor.HideArc();
                 return;
             }
             if (input.RightClick.WasPressedThisFrame())
             {
                 OrderAt(p);
             }
-            if (dynamiteAim)
-            {
-                cursor.HideBrush();
-                int n = world.PredictPlayerThrow(p.x, p.y, arcX, arcY);
-                cursor.ShowArc(arcX, arcY, n, ArcDot, Theme.Amber);
-                return;
-            }
-            cursor.HideArc();
             // The place a left click would dig, as the click itself resolves it (StageDigAim). Bright when he can strike it
-            // from where he stands, dim when he has to go there first. Red on the ground that refuses the click (the
-            // foundation, the stage's floor) when nothing else is there; no ring where a click finds no ground at all.
-            if (StageAimAt(p))
+            // from where he stands, dim when he has to go there first. Never highlight a rejected target.
+            AimInReach = false;
+            if (pl.CanStartMining && StageAimAt(p))
             {
+                TickHeldDig(p);
                 MiningShape shape = MiningTargeting.BuildShape(world, pl, defs.GetTool(pl.ToolId), aimTx, aimTy);
-                long hx;
-                long hy;
-                bool here = MiningTargeting.CanStrikeFrom(world, pl.Motor.X, pl.Motor.Y, aimTx, aimTy, out hx, out hy);
-                cursor.ShowRing((aimTx + 0.5) * WorldConstants.CellSize, (aimTy + 0.5) * WorldConstants.CellSize, shape.Size * 0.5 * WorldConstants.CellSize, here && pl.HasStaminaForStrike ? Theme.Bone : Theme.Mid);
-            }
-            else if (aimWhy != DigAimBlock.Nothing)
-            {
-                MiningShape shape = MiningTargeting.BuildShape(world, pl, defs.GetTool(pl.ToolId), aimBx, aimBy);
-                cursor.ShowRing((aimBx + 0.5) * WorldConstants.CellSize, (aimBy + 0.5) * WorldConstants.CellSize, shape.Size * 0.5 * WorldConstants.CellSize, Theme.Danger);
+                bool here = StageDigAim.CanHit(world, pl, pl.Motor.X, pl.Motor.Y, aimTx, aimTy);
+                AimInReach = here;
+                aimShownFrame = Time.frameCount;
+                if (heatFrame != aimFrame)
+                {
+                    heatFrame = aimFrame;
+                    AimNearMagma = StageDigAim.OpensMagma(world, shape) && TerrainView != null && TerrainView.CanShowClue(aimTx,aimTy);
+                }
+                cursor.ShowRing((aimTx + 0.5) * WorldConstants.CellSize, (aimTy + 0.5) * WorldConstants.CellSize,
+                    shape.Size * 0.5 * WorldConstants.CellSize, AimNearMagma ? Theme.Danger : here ? Theme.Bone : Theme.Mid);
             }
             else
             {
+                // A chain can remove the face before the player lands on the newly exposed
+                // floor. Don't reserve a stale target in midair. Check the aim on landing.
+                if (heldDigWorld != null && !pl.IsSwinging && !pl.Motor.Airborne && !pl.Motor.SinkPending(world.Nav))
+                    StopHeldDig();
                 cursor.HideBrush();
             }
         }
@@ -1375,11 +1536,18 @@ namespace DeepMine
         private int aimFrame;
         private long aimEpoch;
         private bool aimOk;
+        private int aimShownFrame = -1;
+        internal bool AimInReach { get; private set; }
+        private int heatFrame = -1;
+        internal bool AimNearMagma { get; private set; }
         private long aimTx;
+        public bool ExploreAim(out long x, out long y)
+        {
+            x = aimTx;
+            y = aimTy;
+            return aimOk && aimShownFrame == Time.frameCount && hud != null && !hud.PointerOverUi;
+        }
         private long aimTy;
-        private DigAimBlock aimWhy;
-        private long aimBx;
-        private long aimBy;
 
         /// <summary>
         /// The pointer's StageDigAim answer, worked out again only when the pointer enters another cell, my miner moves,
@@ -1397,7 +1565,7 @@ namespace DeepMine
             aimFootY = m.Y;
             aimEpoch = epoch;
             aimFrame = Time.frameCount;
-            aimOk = StageDigAim.Resolve(world, world.Player, p.x, p.y, out aimTx, out aimTy, out aimWhy, out aimBx, out aimBy);
+            aimOk = StageDigAim.Resolve(world, world.Player, p.x, p.y, out aimTx, out aimTy, out _, out _, out _);
             return aimOk;
         }
 
@@ -1409,92 +1577,52 @@ namespace DeepMine
             {
                 reserved = null;
             }
-            if (reserved == null)
+            if (reserved == null || !StageDigAim.IsTarget(world, pl, reserved.StrikeX, reserved.StrikeY))
             {
                 cursor.HideReserve();
                 return;
             }
-            if (reserved.Phase != CommandPhase.Pending)
-            {
-                // Once he has picked the face to strike (StartMine), the ring sits on it.
-                reserveX = (reserved.StrikeX + 0.5) * WorldConstants.CellSize;
-                reserveY = (reserved.StrikeY + 0.5) * WorldConstants.CellSize;
-            }
+            reserveX = (reserved.StrikeX + 0.5) * WorldConstants.CellSize;
+            reserveY = (reserved.StrikeY + 0.5) * WorldConstants.CellSize;
             cursor.ShowReserve(reserveX, reserveY, reserveRadius, ReserveRing);
         }
 
-        private static readonly Color ArcDot = new Color(0.945f, 0.933f, 0.902f, 0.8f);
-
         /// <summary>
         /// Stage rules, a left click: dig there. The place is reserved (one only: a new click replaces it) and my miner
-        /// strikes it once, at once if he can from where he stands, or after walking or climbing to a spot he can. A
-        /// swing already under way is not thrown away: the new place waits for it.
+        /// strikes the face, opening a route to a buried point if needed. A new
+        /// aim can interrupt the wind-up, but a committed strike always settles.
         /// </summary>
         private void StageStrikeAt(WorldPoint p)
         {
+            if (world.ReturningToPost) return;
             PlayerAgent pl = world.Player;
             if (world.StagePhase != StagePhase.Running || pl.StageOut)
             { return; }
-            // The click is read as the ground it was meant for (StageDigAim), the same answer the ring showed.
-            long ex;
-            long ey;
-            DigAimBlock why;
-            long bx;
-            long by;
-            if (!StageDigAim.Resolve(world, pl, p.x, p.y, out ex, out ey, out why, out bx, out by))
+            if (!pl.CanStartMining)
             {
-                // Nothing to dig there: the order under way is kept, and the reason shows where it lies.
-                hud.RefuseDig(StageDigAim.FailKey(why), bx, by);
+                hud.RefuseDig(pl.Backpack.IsFull ? "fail.backpack_full" : "fail.no_stamina", p.CellX, p.CellY);
                 MineAudio.Cue("reject");
-                InputProbe.Log("stage dig_refused " + why);
                 return;
             }
-            if (pl.Current != null && pl.Current.Type == PlayerCommandType.Mine && pl.Current.Phase == CommandPhase.Acting)
-            {
-                pl.Queue.Clear();
-            }
-            else
-            {
-                pl.CancelAll(world);
-            }
-            PlayerCommand c = pl.EnqueueAimedMine(ex, ey, p.x, p.y);
+            // An invalid click must neither cancel a valid route nor reserve a blocked cell.
+            PlayerCommand c = pl.ClickMine(world, p.x, p.y, speed);
             if (c == null)
             {
-                InputProbe.Log("stage dig_refused queue");
+                InputProbe.Log("stage dig_refused");
                 return;
             }
+            StageAimIssued?.Invoke(c);
+            ReserveStrike(c, c.StrikeX, c.StrikeY);
+            InputProbe.Log("stage dig " + InputProbe.F(p.x) + " " + InputProbe.F(p.y));
+        }
+
+        private void ReserveStrike(PlayerCommand c, long ex, long ey)
+        {
+            PlayerAgent pl = world.Player;
             reserved = c;
             reserveX = (ex + 0.5) * WorldConstants.CellSize;
             reserveY = (ey + 0.5) * WorldConstants.CellSize;
             reserveRadius = MiningTargeting.BuildShape(world, pl, defs.GetTool(pl.ToolId), ex, ey).Size * 0.5 * WorldConstants.CellSize;
-            InputProbe.Log("stage dig " + InputProbe.F(p.x) + " " + InputProbe.F(p.y));
-        }
-
-        public bool DynamiteAiming
-        {
-            get { return dynamiteAim; }
-        }
-
-        /// <summary>The stage strip's dynamite button and Q: a stick in hand (its flight drawn), or put away again.</summary>
-        public void ToggleDynamiteAim()
-        {
-            SetDynamiteAim(!dynamiteAim);
-        }
-
-        private void SetDynamiteAim(bool on)
-        {
-            if (on && (world == null || !world.StageRules || world.StagePhase != StagePhase.Running || world.PlayerDynamite <= 0 || world.Player.StageOut))
-            {
-                on = false;
-            }
-            if (on == dynamiteAim)
-            { return; }
-            dynamiteAim = on;
-            if (!on && cursor != null)
-            {
-                cursor.HideArc();
-            }
-            InputProbe.Log("dynamite_aim " + on);
         }
 
         /// <summary>Last resort for ground far from any opening: the face met on the straight way to my miner, who stands in open space.</summary>
@@ -1666,7 +1794,7 @@ namespace DeepMine
                 Color c = !exposed ? Theme.Mid : (tooHard ? Theme.Danger : Theme.Bone);
                 cursor.ShowBrush(x0, y0, x1, y1, c);
                 cursor.ShowLeash(p.x, p.y);
-                if (!SameHover(4 + lang, mat, DepthKey(-p.y), world.SellMultiplierPermille, tooHard ? 1 : 0))
+                if (!SameHover(4 + lang, mat, DepthKey(-p.y), (long)(world.SellMultiplierPermille * 10), tooHard ? 1 : 0))
                 {
                     string price = d != null ? Fmt.Money(SaleService.PriceOf(d, 1, world.SellMultiplierPermille)) : "";
                     hoverText = (d != null ? d.Name(loc.IsKorean) : "?") + "  · " + loc.F("hint.material", d != null ? d.Hardness : 0, d != null ? Fmt.Mass(d.MassGrams) : "", price) + "\n" + Fmt.Depth(-p.y) + (tooHard ? "\n<color=#FF6B5C>" + loc.T("fail.too_hard") + "</color>" : "\n" + loc.T("hint.dig"));
@@ -1740,6 +1868,8 @@ namespace DeepMine
         /// </summary>
         private void OrderAt(WorldPoint p)
         {
+            if (hud.Front.PlacingCrewSign) { hud.Front.CancelCrewSign(); return; }
+            if (world.DispatchOnly || hud.Front.WorkshopOpen) return;
             long cx = p.CellX;
             long cy = p.CellY;
             Facility f = world.Facilities.FacilityAtPoint(p.x, p.y, 1.2);
@@ -1806,7 +1936,7 @@ namespace DeepMine
         /// The left button on the world: a drag moves the view (past PointerGesture.DragThresholdPixels), a click digs
         /// (ClickAt). A press that starts on the HUD or a window belongs to it and starts nothing here.
         /// </summary>
-        private void TickPanGesture(Vector2 screen, bool overUi, WorldPoint p)
+        private void TickPanGesture(Vector2 screen, bool overUi, WorldPoint p, bool pressed, bool released)
         {
             if (mode != InteractionMode.Normal)
             {
@@ -1814,7 +1944,7 @@ namespace DeepMine
                 cameraCtl.ExternalDrag = false;
                 return;
             }
-            if (input.LeftClick.WasPressedThisFrame() && !overUi)
+            if (pressed && !overUi)
             {
                 leftGesture.Begin(screen);
             }
@@ -1831,7 +1961,7 @@ namespace DeepMine
                 cameraCtl.ExternalDrag = true;
                 cameraCtl.PanByPixels(d);
             }
-            if (input.LeftClick.WasReleasedThisFrame() || !input.LeftClick.IsPressed())
+            if (released)
             {
                 bool dragged = leftGesture.Dragging;
                 bool click = leftGesture.End();
@@ -1847,19 +1977,33 @@ namespace DeepMine
             }
         }
 
-        /// <summary>A left click on the world: throws the stick in hand, or digs (one strike under stage rules, a queued dig otherwise).</summary>
-        private void ClickAt(WorldPoint p)
+        /// <summary>A left click selects one destination under stage rules and queues a dig otherwise.</summary>
+        public void JoinDispatch()
         {
-            if (dynamiteAim)
-            {
-                bool thrown = world.ThrowPlayerDynamite(p.x, p.y);
-                InputProbe.Log(thrown ? "stage dynamite" : "stage dynamite_none");
-                // One stick per press of the button: the next click digs again.
-                SetDynamiteAim(false);
-                return;
-            }
+            if (world == null || !world.JoinDispatch()) return;
+            hud.Front.CloseWorkshop();
+            stageEdges.Clear();
+            leftGesture.Cancel();
+            StopHeldDig();
+            cameraCtl.ExternalDrag = false;
+            cameraCtl.ReturnToPlayer();
+            SaveGame(true);
+        }
+
+        internal void CancelSignGesture()
+        {
+            // Cancelling with the mouse still down must not turn its
+            // eventual release into a mining order.
+            leftGesture.Cancel();
+            cameraCtl.ExternalDrag=false;
+        }
+
+        internal void ClickAt(WorldPoint p)
+        {
             if (world.StageRules)
             {
+                if (hud.Front.PlacingCrewSign) { hud.Front.PlaceCrewSign(p.CellX,p.CellY); return; }
+                if (world.DispatchOnly || hud.Front.WorkshopOpen) return;
                 StageStrikeAt(p);
                 return;
             }
@@ -2194,6 +2338,7 @@ namespace DeepMine
         {
             if (!menuOpen)
             { return; }
+            if (!HasSave) autosaveTimer = defs.Balance.autosaveSeconds;
             menuOpen = false;
             ApplyPointerControl();
             hud.SyncFront();
@@ -2237,15 +2382,18 @@ namespace DeepMine
 
         public void SetLanguage(Language l)
         {
+            if (language == l) return;
             language = l;
-            if (saveLockReason != null)
-            {
-                // Nothing is written while the save is protected: rebuild from this session's own state, not the disk.
-                InitAll(SaveSystem.Capture(world, CurrentSettings()));
-                return;
-            }
-            SaveGame(true);
-            InitAll(SaveSystem.Read(saveDir, "slot0"));
+            defs.Loc.Current = l;
+            if (menuOpen && !HasSave) DeviceSettings.TitleLanguage = l;
+            else if (saveLockReason == null) SaveGame(true);
+            // Only the labels need rebuilding. Reloading a save here also replaces the
+            // world, player and camera, even when switching languages on the title.
+            hud.gameObject.SetActive(false);
+            Destroy(hud.gameObject);
+            hud = NewChild<HudController>("HUD");
+            hud.Init(this);
+            ApplyPointerControl();
         }
 
         public void DevAddMoney(long cents)

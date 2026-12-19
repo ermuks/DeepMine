@@ -140,7 +140,7 @@ namespace DeepMine
         public event Action GoalReachedEvent;
         public event Action StatsChanged;
 
-        public GameWorld(GameDefinitions defs, ulong seed)
+        public GameWorld(GameDefinitions defs, ulong seed, bool continuousMining = false)
         {
             Defs = defs;
             Seed = seed;
@@ -151,6 +151,7 @@ namespace DeepMine
             Progression = new Progression(this, defs.Progression);
             Terrain = new TerrainStore(Generator, defs.Materials.Count);
             InitStage(b);
+            ContinuousMining = continuousMining && stage != null;
             // Stage rules let a character through much smaller holes; its picture keeps its size.
             int wNav = Math.Max(1, (int)Math.Round((stage != null ? stage.fitWidthMeters : b.agentWidthMeters) / WorldConstants.NavCellMeters));
             int hNav = Math.Max(1, (int)Math.Round((stage != null ? stage.fitHeightMeters : b.agentHeightMeters) / WorldConstants.NavCellMeters));
@@ -169,6 +170,7 @@ namespace DeepMine
             Paths = new PathScheduler(Engine, Nav, Hierarchy);
             Paths.BudgetPerFrame = b.pathExpansionsPerFrame;
             Mining = new MiningService(Terrain, defs.Materials, Rights);
+            Mining.IsDirectFind = IsDirectFind;
             Mining.SweepThinCells = b.sweepThinCells;
             Mining.SweepMarginCells = b.sweepMarginCells;
             Sales = new SaleService(defs.Materials, Wallet);
@@ -213,7 +215,7 @@ namespace DeepMine
 
         // ------------------------------------------------------------------ setup
 
-        public void NewGame()
+        public void NewGame(ulong relicSeed = 0)
         {
             BalanceData b = Defs.Balance;
             Clock.SimTime = 0;
@@ -227,6 +229,17 @@ namespace DeepMine
                 Facilities.Add(FacilityKind.UpgradeTerminal, 3.4, 0.0, 0.9, 0, 0);
             }
             Facilities.Add(FacilityKind.SupplyCrate, -2.6, 0.0, 0.3, 0, 0);
+            ClearBridges();
+            UpdateFoundationRects();
+            RestoreRelics(null, relicSeed);
+            RestoreColony(null);
+            RestoreExploration(null);
+            RestoreMineLamp(null);
+            RestoreLegacyTool(-1);
+            RestoreDigProgress(null);
+            RestoreCrewLife(null);
+            RestoreDraws(null);
+            RestoreSupplies(null,false);
             ApplyAllStats();
             Player.Stamina = Player.MaxStamina;
             int sx;
@@ -236,15 +249,14 @@ namespace DeepMine
             Player.Motor.PlaceAt(Nav, sx, 0);
             Player.LastSurfaceTime = 0;
             Environment.Update(Clock.GameMinutes);
-            ClearBridges();
             Interventions.Clear();
+            GoalReached = false;
             OilFieldReachedAt = -1;
             OilFirstSoldAt = -1;
             OilCellsSold = 0;
             CrudeCellsSold = 0;
             Progression.ResetMarkers(0);
             verifiedFoundations.Clear();
-            UpdateFoundationRects();
             NewGameStage();
         }
 
@@ -292,11 +304,17 @@ namespace DeepMine
             BalanceData b = Defs.Balance;
             PlayerAgent p = Player;
             p.WalkSpeed = UpgradeOr("player.moveSpeed", b.playerMoveSpeed) * MovementSpeedFactor;
-            p.ClimbSpeed = p.WalkSpeed * b.climbSpeedFactor;
-            p.MineRate = UpgradeOr("player.mineRate", b.playerMineRate);
-            p.MaxStamina = UpgradeOr("player.maxStamina", b.playerMaxStamina);
+            p.ClimbSpeed = p.WalkSpeed * b.climbSpeedFactor * TrainingClimb(climbTraining);
+            p.MineRate = EquippedRate(UpgradeOr("player.mineRate", b.playerMineRate));
+            p.MaxStamina = EquippedStamina(UpgradeOr("player.maxStamina", b.playerMaxStamina));
             p.StaminaRegen = stage != null ? 0f : UpgradeOr("player.staminaRegen", b.staminaRegenPerSecond);
-            p.StaminaPerStrike = b.staminaPerStrike;
+            p.StaminaPerStrike = b.staminaPerStrike * TrainingPickCost(pickRelief);
+            p.WalkSpeed = EquippedWalk(p.WalkSpeed);
+            if (HasRelic(RelicCatalog.Hook)) p.ClimbSpeed *= 1.5f;
+            p.ClimbSpeed *= RushRate;
+            p.StageGate = stage != null;
+            p.ContinuousWork = ContinuousMining;
+            if (ContinuousMining) p.Stamina = p.MaxStamina;
             if (!IsToolOwned(PlayerToolId))
             {
                 PlayerToolId = "pickaxe";
@@ -307,8 +325,11 @@ namespace DeepMine
             // the stage's depth, kept by the floor (MiningRights.FloorCellY) that the next stage's unlock lowers.
             int power = stage != null ? StagePickaxePower : (int)UpgradeOr("player.power", 3);
             p.Power = power + (tool != null ? tool.powerBonus : 0);
-            p.RangeLevel = Upgrades.Level("player.range");
+            p.RangeLevel = PlayerRange(Upgrades.Level("player.range"));
             p.Backpack.CapacityGrams = (long)UpgradeOr("player.backpack", b.playerBackpackGrams) * (stage != null ? Math.Max(1, stage.valueDivisor) : 1);
+            p.Backpack.CapacityGrams = EquippedCapacity(p.Backpack.CapacityGrams, true);
+            OutpostGear(p);
+            ApplySupplies(p);
             p.AutoReturnUnlocked = Upgrades.Level("player.autoReturn") > 0;
             p.RecallUnlocked = Upgrades.Level("player.recall") > 0;
             if (p.Stamina > p.MaxStamina)
@@ -337,7 +358,7 @@ namespace DeepMine
         public void ApplyWorkerStats(WorkerAgent a)
         {
             BalanceData b = Defs.Balance;
-            HirePreview s = WorkerStatsOf(a.Resume);
+            HirePreview s = TrainedStats(a);
             a.WalkSpeed = s.WalkSpeedMps;
             a.ClimbSpeed = s.ClimbSpeedMps;
             a.MineRate = s.MineRate;
@@ -348,8 +369,12 @@ namespace DeepMine
             // Power never gates workers (D9 N9, levels do): it is the hard-rock efficiency HardRockService reads (WP6u).
             a.Power = CrewLegacyPower();
             a.StageGate = stage != null;
-            a.RangeLevel = Upgrades.Level("crew.range");
+            a.ContinuousWork = ContinuousMining;
+            if (ContinuousMining) a.Stamina = a.MaxStamina;
+            a.RangeLevel = BonusRange(Upgrades.Level("crew.range"), false);
             a.Backpack.CapacityGrams = s.BackpackGrams * (stage != null ? Math.Max(1, stage.valueDivisor) : 1);
+            if (a.IsCartDriver) a.Backpack.CapacityGrams = Crew.CartCapacity(a, a.Backpack.CapacityGrams);
+            ApplySupplies(a);
         }
 
         /// <summary>
@@ -368,7 +393,19 @@ namespace DeepMine
             s.ClimbSpeedMps = s.WalkSpeedMps * b.climbSpeedFactor;
             s.MineRate = r.mineRate * UpgradeOr("crew.mineRate", 1000f) / 1000f;
             s.MaxStamina = r.maxStamina;
-            s.BackpackGrams = (long)UpgradeOr("crew.backpack", b.workerBackpackGrams);
+            s.BackpackGrams = EquippedCapacity((long)UpgradeOr("crew.backpack", b.workerBackpackGrams), false);
+            if (HasRelic(RelicCatalog.Lunch)) s.MaxStamina *= 1.3f;
+            if (HasRelic(RelicCatalog.Boots)) s.ClimbSpeedMps *= 1.5f;
+            if (HasRelic(RelicCatalog.Awl)) s.MineRate *= 1.4f;
+            // Don't compound the deepest speed boost with already-maxed boots.
+            // Overshooting a short path segment makes a crew lose more time re-aiming
+            // than it saves walking. Keep the equipped rate and cap only the bonus.
+            float travel = Math.Min(RushRate, Math.Max(1f, 4000f / Math.Max(1f, moveGear)));
+            s.WalkSpeedMps *= travel;
+            s.ClimbSpeedMps *= travel;
+            s.MineRate *= RushRate;
+            ApplyCrewTraits(r, ref s);
+            OutpostGear(ref s);
             return s;
         }
 
@@ -380,7 +417,7 @@ namespace DeepMine
         }
 
         /// <summary>Sale price multiplier: the sell contract level times the market of the deepest zone reached.</summary>
-        public int SellMultiplierPermille
+        public decimal SellMultiplierPermille
         {
             get
             {
@@ -391,7 +428,11 @@ namespace DeepMine
                 {
                     p /= Math.Max(1, stage.valueDivisor);
                 }
-                return (int)Math.Max(1L, Math.Min(int.MaxValue, p));
+                // A small stage rate (e.g. 13‰) must keep its fraction all the way to the receipt.
+                decimal rate = Math.Max(1L, Math.Min(int.MaxValue, p));
+                if (HasRelic(RelicCatalog.Scales)) rate *= 1.2m;
+                if (HasRelic(RelicCatalog.Heart)) rate *= 2m;
+                return rate;
             }
         }
 
@@ -467,7 +508,7 @@ namespace DeepMine
                 frontCrewCount = Crew.Count;
                 FrontHalfMeters = 0.6 + 0.25 * Math.Sqrt(Crew.Count);
             }
-            if (stage != null && StagePhase == StagePhase.Hub)
+            if (stage != null && !MineRunning)
             { return; }
             if (ProtectionStale)
             {
@@ -488,13 +529,24 @@ namespace DeepMine
             Environment.Update(Clock.GameMinutes);
             using (StartupProfiler.Measure(ProfScope.SimAgents))
             {
-                Player.Tick(this, dt);
-                UpdateSurfaceFlag(Player);
-                UpdateProgress();
+                if (!DispatchOnly)
+                {
+                    if (ReturningToPost) TickPlayerReturn(dt);
+                    else Player.Tick(this, dt);
+                    UpdateSurfaceFlag(Player);
+                    UpdateProgress();
+                }
             }
             using (StartupProfiler.Measure(ProfScope.SimCrew))
             {
-                Crew.Tick(dt);
+                if (!ContinuousMining && ReturningToPost) Crew.TickReturn(dt);
+                else
+                {
+                    TickCrewLife(dt);
+                    Crew.Tick(dt);
+                }
+                TickColony(dt);
+                TickExploration(dt);
                 for (int i = 0; i < Crew.Workers.Count; i++)
                 {
                     UpdateSurfaceFlag(Crew.Workers[i]);
@@ -505,8 +557,9 @@ namespace DeepMine
                 if (stage != null)
                 {
                     TickDynamite(dt);
+                    ClaimRevealedRelics();
                     TickStage(dt);
-                    if (StagePhase == StagePhase.Hub)
+                    if (!MineRunning)
                     { return; }
                 }
             }
@@ -514,6 +567,10 @@ namespace DeepMine
             {
                 Magma.Tick(now);
             }
+            // A collapse on the crossing step takes precedence over progress.
+            if (caveCrossings.Count != 0 && MineRunning && !StageCleared)
+                ResolveCaveCrossings();
+            if (ContinuousMining) UpdateContinuousMine();
             StartupProfiler.Scope pathsScope = StartupProfiler.Measure(ProfScope.SimPaths);
             long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
             Paths.Tick();
@@ -557,7 +614,7 @@ namespace DeepMine
             {
                 MaxReachedDepthMeters = depth;
             }
-            if (!GoalReached && Player.Motor.Y <= -WorldConstants.TargetDepthMeters && !Player.Motor.Airborne)
+            if (!StageRules && !GoalReached && Player.Motor.Y <= -WorldConstants.TargetDepthMeters && !Player.Motor.Airborne)
             {
                 GoalReached = true;
                 if (GoalReachedEvent != null)
@@ -572,6 +629,7 @@ namespace DeepMine
         public PathQuery NewQuery(Agent a, int priority)
         {
             PathQuery q = new PathQuery();
+            if (a is WorkerAgent) q.Barrier = StageRules ? CrewBarrier.WithCrewHeat(this) : CrewBarrier;
             q.StartNx = a.Motor.Nx;
             q.StartNy = a.Motor.Ny;
             q.WalkSpeed = a.WalkSpeed;
@@ -590,8 +648,14 @@ namespace DeepMine
         {
             PathQuery q = NewQuery(a, priority);
             q.Mode = GoalMode.Predicate;
+            // A cancelled walk can leave the feet a few cm outside while the nearest
+            // node is inside. A zero-step success would fail the checkout forever.
+            var origin = Nav.FootOf(q.StartNx, q.StartNy);
+            bool needsStep = ReturningToPost && Facilities.SalePointAtFoot(a.Motor.X, a.Motor.Y) == null
+                && Facilities.SalePointAtFoot(origin.x, origin.y) != null;
             q.GoalTest = (nx, ny) =>
             {
+                if (needsStep && nx == q.StartNx && ny == q.StartNy) return false;
                 WorldPoint f = Nav.FootOf(nx, ny);
                 Facility at = Facilities.SalePointAtFoot(f.x, f.y);
                 return at != null && (specific == null || at == specific);
@@ -608,7 +672,7 @@ namespace DeepMine
                 return (float)Facilities.DistanceToNearestSalePoint(f.x, f.y);
             };
             q.MaxNodes = Defs.Balance.workerPathMaxNodes;
-            if (specific == null)
+            if (specific == null && !needsStep)
             {
                 SyncGoalField();
                 q.UseGoalField = true;
@@ -727,14 +791,36 @@ namespace DeepMine
 
         public void OnStrikeCompleted(Agent a, MiningShape shape, StrikeResult r)
         {
-            if (r == null)
+            if (r == null || r.InstantPaid)
             { return; }
+            int previousFind = FindSerial;
+            OnExploreStrike(a, shape, r);
+            bool pay = r.PendingFind && FindSerial != previousFind;
+            if (r.PendingFind && !pay)
+            {
+                // If a protected or changed face prevented the find, keep
+                // the ordinary material actually mined instead.
+                for (int i = 1; i < r.ByMaterial.Length; i++)
+                    if (r.ByMaterial[i] > 0)
+                        a.Backpack.Add((byte)i,r.ByMaterial[i],Defs.Materials.Get((byte)i).MassGrams);
+            }
+            r.PendingFind = false;
+            if (ContinuousMining) ChargeAutoMining(a, r);
+            if (stage != null && a.IsPlayer && r.Removed > 0 && r.MinCellY < StageDeepCellY)
+                Crew.Colony.NotePlayerLead(a);
             NoteStageStrike(shape, r);
             if (stage != null && r.Removed > 0)
             {
+                OnColonyStrike(a, shape, r);
+                OnCrewStrike(a, shape, r);
                 // Where someone stood and took ground: the crew's work front (workers out of work near them walk there).
                 Crew.NoteWorkFront(a.Motor.Nx, a.Motor.Ny);
-                if (a is WorkerAgent worker) Crew.Colony.NoteStrike(worker);
+                if (a is WorkerAgent worker)
+                {
+                    RecordGearStrike(worker, shape, r);
+                    worker.ShiftMinedGrams+=r.MassAdded;
+                    Crew.Colony.NoteStrike(worker);
+                }
             }
             a.LifetimeCellsMined += r.Removed;
             if (!a.IsPlayer && r.LevelBlocked > 0)
@@ -755,16 +841,20 @@ namespace DeepMine
                 long bx1;
                 long by1;
                 shape.Bounds(out bx0, out by0, out bx1, out by1);
-                a.LifetimeCellsMined += Mining.Sweep(bx0, by0, bx1, by1, a.Gate, a.Backpack);
-                if (r.MinCellY < 0 && -r.MinCellY > MaxMinedDepthCells)
+                a.LifetimeCellsMined += Mining.Sweep(bx0, by0, bx1, by1, a.Gate, pay ? null : a.Backpack, committed: StageRules,
+                    directPickaxe: a.IsPlayer && a.ToolId == "pickaxe", payout: pay ? r : null,
+                    preserveMelt: StageRules && !a.IsPlayer && Generator.MagmaEnabled &&
+                        by0 - Math.Max(Mining.SweepMarginCells, Mining.SweepThinCells + 2) - 1 <= -Generator.MagmaMinDepthCells
+                        ? Generator.MagmaMaterial : WorldConstants.Air);
+                RecordMiningDepth((bx0 + bx1) / 2, r.MinCellY);
+                if (pay)
                 {
-                    MaxMinedDepthCells = -r.MinCellY;
-                    FrontCellX = (bx0 + bx1) / 2;
-                    HasFront = true;
-                    if (OilFieldReachedAt < 0 && MaxMinedDepthCells >= (long)Math.Round(Defs.Balance.oilFieldDepthMeters * WorldConstants.CellsPerMeter))
-                    {
-                        OnOilFieldReached();
-                    }
+                    var receipt = Sales.PayImpact(r, SellMultiplierPermille);
+                    r.InstantPaid = true;
+                    r.InstantCents = receipt.TotalCents;
+                    RecordMiningIncome(receipt);
+                    VeinPaid?.Invoke((shape.CenterX+.5)*WorldConstants.CellSize,
+                        (shape.CenterY+.5)*WorldConstants.CellSize,receipt);
                 }
             }
             if (r.BestMaterial != 0)
@@ -787,11 +877,35 @@ namespace DeepMine
             }
         }
 
+        private void RecordMiningDepth(long x, long y)
+        {
+            if (y >= 0 || -y <= MaxMinedDepthCells) return;
+            MaxMinedDepthCells = -y;
+            FrontCellX = x;
+            HasFront = true;
+            if (!StageRules && !OilFieldReached && MaxMinedDepthCells >= (long)Math.Round(Defs.Balance.oilFieldDepthMeters * WorldConstants.CellsPerMeter))
+            {
+                OnOilFieldReached();
+            }
+        }
+
+        private void RecordMiningIncome(SaleReceipt receipt)
+        {
+            if (StageRules && MineRunning && !HasRelic(RelicCatalog.Heart))
+                PendingHeartSales += receipt.TotalCents;
+            CountOilSold(receipt);
+        }
+
         public SaleReceipt SellBackpack(Agent a, Facility f)
         {
             SaleReceipt r = Sales.SellAll(a.Backpack, SellMultiplierPermille);
-            double cents = (double)r.TotalCents;
-            CountOilSold(r);
+            if (StageRules && r.CellsSold > 0)
+            {
+                OnColonySale(a, r, f);
+                OnCrewSale(a, r);
+                RecoverParts(a, r);
+            }
+            RecordMiningIncome(r);
             WorkerAgent wa = a as WorkerAgent;
             if (wa != null && r.CellsSold > 0 && stage == null)
             {
@@ -1269,18 +1383,7 @@ namespace DeepMine
         // ------------------------------------------------------------------ hiring
 
         /// <summary>Hiring fee (grows with the crew) plus the new worker's equipment: hireGearPermille of the crew gear's per-earner price.</summary>
-        public long CurrentHireCost
-        {
-            get
-            {
-                long fee = Recruitment.HireCost(Crew.Count);
-                int gear = Defs.Recruitment.hireGearPermille;
-                if (gear <= 0)
-                { return fee; }
-                double c = fee + (double)Upgrades.GearCentsPerEarner * gear / 1000.0;
-                return c >= 4e18 ? 4000000000000000000L : (long)Math.Round(c);
-            }
-        }
+        public long CurrentHireCost => HireCostAtLevel(1);
 
         /// <summary>Crew size limit (Balance maxWorkers).</summary>
         public int MaxWorkers
@@ -1315,10 +1418,14 @@ namespace DeepMine
         /// <summary>What a resume of this level costs now (the investor keeps this much back while a lane waits for the level).</summary>
         public long HireCostAtLevel(int level)
         {
-            return HireCostAtLevel(level, Crew.Count);
+            return HireCostAtLevel(level, HiringIndex);
         }
 
-        /// <summary>The same price with the crew at another size: what the n-th hire of a row of hires will cost.</summary>
+        // A dismissal must not reset the increasing campaign price. Earlier saves
+        // and scripted crews may have fewer recorded arrivals than actual miners.
+        public int HiringIndex => StageRules ? Math.Max(Recruitment.HiredCount, Crew.Count) : Crew.Count;
+
+        /// <summary>Use HiringIndex + the number already quoted in this batch.</summary>
         public long HireCostAtLevel(int level, int crewCount)
         {
             int weight = Recruitment.HireLevelCostWeightPermille;
@@ -1326,7 +1433,7 @@ namespace DeepMine
             int gear = Defs.Recruitment.hireGearPermille;
             bool plain = level <= 1 || weight <= 0;
             if (plain && gear <= 0)
-            { return fee; }
+            { return HireAfterSeal(fee); }
             double c = fee + (gear > 0 ? (double)Upgrades.GearCentsPerEarner * gear / 1000.0 : 0.0);
             if (!plain)
             {
@@ -1334,7 +1441,7 @@ namespace DeepMine
                 double experience = (double)rules.CumulativeXpMilli(level) / rules.CumulativeXpMilli(RecruitmentService.HireCostReferenceLevel);
                 c += fee * (weight / 1000.0) * experience;
             }
-            return c >= 4e18 ? 4000000000000000000L : (long)Math.Round(c);
+            return HireAfterSeal(c >= 4e18 ? 4000000000000000000L : (long)Math.Round(c));
         }
 
         /// <summary>Level, tier, stats and price a hire of this resume gets now (no allocation).</summary>
@@ -1395,6 +1502,13 @@ namespace DeepMine
             }
             LastHireRefusal = HireRefusal.None;
             Recruitment.Remove(r);
+            return WelcomeHire(r);
+        }
+
+        // The same onboarding and save identity for legacy applicants and
+        // depot workers. A crate has already been paid for, so no hire fee.
+        private WorkerAgent WelcomeHire(Resume r)
+        {
             Recruitment.HiredCount++;
             if (StageRules)
             {
@@ -1404,6 +1518,10 @@ namespace DeepMine
             WorkerAgent a = Crew.Spawn(r, 0);
             PlaceAtHQ(a);
             a.LastSurfaceTime = Clock.SimTime;
+            // The lobby shows the hires beside the player. Do not also draw them
+            // stacked at HQ until the next departure brings the whole crew out.
+            if (ContinuousMining) StartNewEmployee(a);
+            else if (StageRules && StagePhase == StagePhase.Hub) a.StageHidden = true;
             Dialogue.InjectEvent("new_hire", a);
             return a;
         }

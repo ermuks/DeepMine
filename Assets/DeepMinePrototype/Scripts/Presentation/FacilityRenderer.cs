@@ -60,6 +60,7 @@ namespace DeepMine
             root.SetParent(transform, false);
         }
 
+
         private SpriteRenderer MakeSprite(string name, string path, int order, Transform parent)
         {
             GameObject go = new GameObject(name);

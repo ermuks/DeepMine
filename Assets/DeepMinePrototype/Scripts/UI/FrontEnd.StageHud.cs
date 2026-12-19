@@ -1,19 +1,30 @@
 using System;
-using System.Globalization;
 using UnityEngine;
 using UnityEngine.UI;
 
 namespace DeepMine
 {
     /// <summary>
-    /// Stage rules, during a dig: one strip at the top centre. How deep the pit is against the stage's depth (a bar and
-    /// two numbers), the sticks of dynamite left as the button that takes one in hand (Q; the next left click throws it),
-    /// and the button that closes the dig.
+    /// Depth, earnings and the office shortcut. Continuous mines keep
+    /// automatic mining beside the player instead of resizing this strip.
     /// </summary>
     public sealed partial class FrontEnd
     {
-        private const float StripHeight = 64f;
-        private const float StripBar = 186f;
+        private const float StripHeight = 68f;
+        private const float StripBar = 196f;
+        private const float StripWidth = 680f;
+        internal Vector2 StagePausePosition
+        {
+            get
+            {
+                var row = returnRow != null && returnRow.gameObject.activeSelf ? returnRow : rushTag;
+                float extra = row != null && row.gameObject.activeSelf ? row.rect.height - row.anchoredPosition.y : 0f;
+                if (stripRoot == null || !stripRoot.gameObject.activeSelf) return new Vector2(0,-Theme.Edge);
+                return stripRoot.anchoredPosition - new Vector2(0, StripHeight + extra + Theme.S8);
+            }
+        }
+        private const float TimerWidth = 92f;
+        private const float TimerSlot = TimerWidth + 16f;
 
         private RectTransform stripRoot;
         private CanvasGroup stripGroup;
@@ -24,51 +35,113 @@ namespace DeepMine
         /// <summary>What this dig has earned so far (every sale, mine and the crew's).</summary>
         private Text stripEarned;
         private System.Numerics.BigInteger stripEarnedShown = -1;
-        private UiKit.UiButton stripDynamite;
-        private Text stripDynamiteKey;
-        private bool stripAimShown;
+        private RectTransform stripTimer;
+        private Text stripRemaining, stripActivity;
+        private int stripActivityShown;
+        private UiKit.Bar stripCharge;
+        private CanvasGroup stripTimerGroup;
+        private int stripSecondsShown = -1;
         private UiKit.UiButton stripEnd;
         private int stripDepthShown = int.MinValue;
-        private int stripSticksShown = int.MinValue;
         private int stripStageShown = int.MinValue;
         private bool stripClearedShown;
+        private bool stripOilReady;
         private bool stripOn;
         private float stripPoll;
 
         private void BuildStageStrip()
         {
             stripRoot = UiKit.Rect("StageStrip", layer);
-            const float width = 754f;
-            UiKit.Place(stripRoot, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -Theme.Edge), new Vector2(width, StripHeight));
+            UiKit.Place(stripRoot, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -Theme.Edge), new Vector2(StripWidth, StripHeight));
             UiKit.OwnCanvas(stripRoot, true);
             stripGroup = stripRoot.gameObject.AddComponent<CanvasGroup>();
-            Image bg = MineArt.Frame(stripRoot, Theme.Ink800, true);
+            Image bg = MineArt.ShiftPlate(stripRoot, brass:true);
             bg.raycastTarget = true;
-            Image pick = UiKit.Icon(stripRoot, UiKit.Ic("pickaxe"), 32f, Theme.Bone);
-            UiKit.TopLeft(pick.rectTransform, 16, 16, 32, 32);
-            stripStage = UiKit.Line(stripRoot, "", Theme.F18, Theme.Amber, TextAnchor.MiddleLeft);
-            UiKit.TopLeft(stripStage.rectTransform, 54, 0, 150, StripHeight);
+            Image pick = MineArt.ShiftEmblem(stripRoot, UiKit.Ic("pickaxe"));
+            stripStage = UiKit.Bold(stripRoot, "", Theme.F18, Theme.Bone, TextAnchor.MiddleLeft);
             stripDepth = UiKit.Line(stripRoot, "", Theme.F18, Theme.Bone, TextAnchor.MiddleCenter);
-            UiKit.TopLeft(stripDepth.rectTransform, 184, 7, StripBar, 28);
-            stripBar = UiKit.MakeBar(stripRoot, Theme.Info);
-            UiKit.TopLeft(UiKit.BarRect(stripBar), 184, 37, StripBar, 12);
+            stripBar = UiKit.MakeBar(stripRoot, Theme.Amber);
+            MineArt.ShiftGauge(stripBar);
+            PlaceStageProgress(pick,stripStage,stripDepth,stripBar);
             stripBarFill = stripBar.FillImage;
             stripEarned = UiKit.Line(stripRoot, "", Theme.F18, Theme.Positive, TextAnchor.MiddleCenter);
-            UiKit.TopLeft(stripEarned.rectTransform, 376, 0, 146, StripHeight);
-            stripDynamite = UiKit.Button(stripRoot, UiKit.Ic("dynamite"), "", Theme.F18, ButtonKind.Ghost, () => host.ToggleDynamiteAim());
-            UiKit.TopLeft(stripDynamite.Rt, 522, 10, 66, 44);
-            stripDynamiteKey = UiKit.Line(stripRoot, GameKeys.LabelOf(GameAction.Dynamite), Theme.F18, Theme.Mid, TextAnchor.MiddleLeft);
-            UiKit.TopLeft(stripDynamiteKey.rectTransform, 588, 0, 16, StripHeight);
-            // StageEnded supplies the return sound on the next simulation tick.
-            stripEnd = UiKit.Button(stripRoot, UiKit.Ic("exit"), loc.T("stage.end"), Theme.F18, ButtonKind.Secondary,
-                () => w.RequestStageEnd(), fallbackClick: false);
-            UiKit.TopLeft(stripEnd.Rt, width - 138, 10, 128, 44);
+            UiKit.TopLeft(stripEarned.rectTransform, 400, 0, 136, StripHeight);
+            stripTimer = UiKit.Rect("AutoMiningTimer", stripRoot);
+            UiKit.TopLeft(stripTimer, StripWidth - 140, 0, TimerWidth, StripHeight);
+            stripTimerGroup = stripTimer.gameObject.AddComponent<CanvasGroup>();
+            stripTimerGroup.blocksRaycasts = false;
+            Image icon = UiKit.Icon(stripTimer, UiKit.Ic("dynamite"), 24f, Theme.Bone);
+            UiKit.TopLeft(icon.rectTransform, 0, 7, 24, 24);
+            stripRemaining = UiKit.Line(stripTimer, "", Theme.F18, Theme.Bone, TextAnchor.MiddleCenter);
+            stripRemaining.name = "Remaining";
+            UiKit.TopLeft(stripRemaining.rectTransform, 26, 6, TimerWidth - 26, 24);
+            stripActivity = UiKit.Line(stripTimer, "", Theme.F15, Theme.Mid, TextAnchor.MiddleCenter);
+            stripActivity.name = "ActiveWindow";
+            UiKit.TopLeft(stripActivity.rectTransform, 0, 39, TimerWidth, 22);
+            stripSecondsShown = stripActivityShown = int.MinValue;
+            stripCharge = UiKit.MakeBar(stripTimer, Theme.Amber);
+            MineArt.ShiftGauge(stripCharge);
+            UiKit.TopLeft(UiKit.BarRect(stripCharge), 0, 31, TimerWidth, 8);
+            stripTimer.gameObject.SetActive(false);
+            stripEnd = UiKit.Button(stripRoot, UiKit.Ic("exit"), loc.T(w.ContinuousMining ? "stage.office" : "stage.end"),
+                Theme.F18, ButtonKind.Secondary, () =>
+                {
+                    if (w.ReturningToPost) w.CancelReturn();
+                    else if (w.ContinuousMining) ReturnToOffice();
+                    else w.RequestStageEnd();
+                    stripPoll = 0;
+                }, fallbackClick: false);
+            stripEnd.Rt.name = "PostReturn";
+            MineArt.ShiftButton(stripEnd);
+            PlaceStripEnd(StripWidth);
             stripRoot.gameObject.SetActive(false);
+        }
+
+        private void PlaceStripEnd(float width)
+        {
+            const float height = HudController.ActionHeight;
+            UiKit.TopLeft(stripEnd.Rt, width - 140, (StripHeight - height) * .5f, 128, height);
+        }
+
+        private void UpdateStageTimer()
+        {
+            bool unlocked = !w.ContinuousMining && w.AutoDynamiteUnlocked && !w.ReturningToPost && !w.DispatchRun;
+            if (unlocked != stripTimer.gameObject.activeSelf)
+            {
+                stripTimer.gameObject.SetActive(unlocked);
+                float width = unlocked ? StripWidth + TimerSlot : StripWidth;
+                stripRoot.sizeDelta = new Vector2(width, StripHeight);
+                PlaceStripEnd(width);
+            }
+            if (!unlocked) return;
+
+            // Follow simulation time at every speed. Only redraw when a second or a pixel changes.
+            float remaining = w.DynamiteRemainingSeconds;
+            int active = Mathf.CeilToInt(w.AutoMiningTimeLeft);
+            if (stripActivityShown != active)
+            {
+                stripActivityShown = active;
+                stripActivity.text = active>0 ? loc.F("stage.auto.active", active) : loc.T("stage.auto.restart");
+                stripActivity.color = active<=w.DynamiteIntervalSeconds ? Theme.Amber : Theme.Mid;
+            }
+            // Do not promise another throw when the interval would end after the cutoff.
+            bool nextThrow = active > 0 && remaining <= w.AutoMiningTimeLeft + .0001f;
+            int seconds = active == 0 ? -2 : nextThrow ? Mathf.CeilToInt(remaining) : -1;
+            if (seconds != stripSecondsShown)
+            {
+                stripSecondsShown = seconds;
+                stripRemaining.text = active == 0 ? loc.T("stage.auto.idle") : nextThrow ? UiFmt.Span(seconds, loc) : "-";
+            }
+            float progress = nextThrow ? 1f - remaining / Mathf.Max(.01f, w.DynamiteIntervalSeconds) : 0f;
+            stripCharge.Set(Mathf.Round(progress * TimerWidth) / TimerWidth);
+            float opacity = !host.IsPaused && (active==0 || w.Player.CanStartMining) ? 1f : .58f;
+            if (stripTimerGroup.alpha != opacity) stripTimerGroup.alpha = opacity;
         }
 
         private void TickStageStrip(float dt)
         {
-            bool on = w.StagePhase == StagePhase.Running && !host.MenuOpen && !SystemOpen && !ConfirmOpen && hud.Panels.Open == PanelId.None && hubRoot == null && hud.ChromeVisible;
+            bool on = w.StagePhase == StagePhase.Running && !host.MenuOpen && !SystemOpen && !ConfirmOpen && !WorkshopOpen && hud.Panels.Open == PanelId.None && hubRoot == null && hud.ChromeVisible;
+            TickDispatch(on, dt);
             if (on != stripOn || stripRoot == null)
             {
                 if (stripRoot == null)
@@ -81,15 +154,13 @@ namespace DeepMine
             }
             if (!on)
             { return; }
+            TickRushFx(dt);
+            UpdateStageTimer();
             // At the smallest logical width, a large balance and depth can reach the centre.
-            float clear = Mathf.Max(0, Mathf.Ceil(hud.ChipsRight + 12 - (hud.LogicalSize.x - stripRoot.sizeDelta.x) * .5f));
+            // Extend the timer to the right without moving the stage and depth labels.
+            float extension = (stripRoot.sizeDelta.x - StripWidth) * .5f;
+            float clear = Mathf.Max(extension, Mathf.Ceil(hud.ChipsRight + 12 - (hud.LogicalSize.x - stripRoot.sizeDelta.x) * .5f));
             if (stripRoot.anchoredPosition.x != clear) stripRoot.anchoredPosition = new Vector2(clear, -Theme.Edge);
-            bool aim = host.DynamiteAiming;
-            if (aim != stripAimShown)
-            {
-                stripAimShown = aim;
-                stripDynamite.SetSelected(aim);
-            }
             stripPoll -= dt;
             if (stripPoll > 0f)
             { return; }
@@ -97,40 +168,40 @@ namespace DeepMine
             if (w.StageNumber != stripStageShown)
             {
                 stripStageShown = w.StageNumber;
-                stripStage.text = loc.F("stage.title", w.StageNumber);
                 stripDepthShown = int.MinValue;
             }
             // Tenths of a metre: the text is rewritten ten times per metre dug, not every frame.
             int tenths = (int)Math.Floor(Math.Max(0.0, w.StageDeepMeters) * 10.0);
-            if (tenths != stripDepthShown || w.StageCleared != stripClearedShown)
+            bool closing = w.ReturningToPost;
+            TickReturnStatus(closing);
+            bool install = w.ContinuousMining && w.OilFieldReached && !w.OilPipeInstalled;
+            if (install != stripOilReady)
             {
+                stripOilReady = install;
+                stripDepthShown = int.MinValue;
+                stripEarnedShown = -1;
+                stripEarned.color = install ? Theme.Amber : Theme.Positive;
+                if (install) stripEarned.text = loc.T("stage.pipe_next");
+            }
+            if (tenths != stripDepthShown || w.StageCleared != stripClearedShown || closing != returnShown)
+            {
+                returnShown = closing;
                 stripDepthShown = tenths;
                 stripClearedShown = w.StageCleared;
+                stripEnd.SetKind(!closing && w.StageCleared ? ButtonKind.Light : ButtonKind.Secondary);
+                stripEnd.SetText(closing ? ColonyText("취소", "Cancel", "取消") :
+                    w.ContinuousMining ? loc.T("stage.office") :
+                    w.StageCleared ? ColonyText("귀환", "Return", "帰還") : loc.T("stage.end"));
+                stripStage.text = w.FinalStage && w.StageCleared && !w.OilPipeInstalled
+                    ? loc.T("stage.oil_found") : loc.F("stage.title", w.StageNumber);
                 stripBar.Set(w.StageProgress);
-                stripBarFill.color = w.StageCleared ? Theme.Positive : Theme.Info;
-                stripDepth.color = w.StageCleared ? Theme.Positive : Theme.Bone;
-                stripDepth.text = UiFmt.Length(tenths / 10.0) + " / " + UiFmt.Length(w.StageGoalDepth);
-                if (stripDepth.preferredWidth > StripBar)
-                {
-                    stripDepth.text = (tenths / 10.0).ToString("0.#", CultureInfo.InvariantCulture) + " / " +
-                        w.StageGoalDepth.ToString("0.#", CultureInfo.InvariantCulture) + UiFmt.Nb + "m";
-                }
+                stripBarFill.color = w.StageCleared ? Theme.Positive : Theme.Amber;
+                SetStageDepth(stripDepth,tenths / 10.0);
             }
-            if (w.StageEarnedCents != stripEarnedShown)
+            if (!install && w.StageEarnedCents != stripEarnedShown)
             {
                 stripEarnedShown = w.StageEarnedCents;
                 stripEarned.text = "+" + UiFmt.Money(w.StageEarnedCents);
-            }
-            int sticks = w.PlayerDynamite;
-            if (sticks != stripSticksShown)
-            {
-                stripSticksShown = sticks;
-                bool any = sticks > 0;
-                stripRoot.sizeDelta = new Vector2(any ? 754f : 660f, StripHeight);
-                UiKit.TopLeft(stripEnd.Rt, stripRoot.sizeDelta.x - 138, 10, 128, 44);
-                stripDynamite.Rt.gameObject.SetActive(any);
-                stripDynamiteKey.gameObject.SetActive(any);
-                stripDynamite.Label.text = sticks.ToString(CultureInfo.InvariantCulture);
             }
         }
     }

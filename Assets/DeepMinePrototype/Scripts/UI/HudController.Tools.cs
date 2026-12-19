@@ -13,7 +13,7 @@ namespace DeepMine
     public sealed partial class HudController
     {
         private const float ToolInset = 8f;
-        private const float ToolDockHeight = ChipHeight + 2f * ToolInset;
+        private const float ToolDockHeight = ActionHeight + 2f * ToolInset;
         private const float ContextY = ToolInset;
         // The dock fades in over 110 ms and out in 90 ms; it takes clicks from the first frame all the same.
         private const float ContextOut = 0.09f;
@@ -24,9 +24,11 @@ namespace DeepMine
         private const float HintOut = 0.09f;
         private const float HintIn = 0.12f;
         private const float HintInDelay = 0.04f;
-        /// <summary>One height for the bottom row (H12): the time dock is 56 like the capsule and the tool dock.</summary>
-        private const float TimeDockHeight = 56f;
-        private const float TimeButton = 40f;
+        /// <summary>Keep transport controls on the same baseline as the miner's vitals.</summary>
+        private const float TimeDockHeight = CapsuleHeight;
+        // 38.4 screen pixels at 1280 x 720, with the same target height across HUD docks.
+        internal const float ActionHeight = 48f;
+        private const float TimeButton = ActionHeight;
         private const float TimeInset = (TimeDockHeight - TimeButton) * 0.5f;
         private const float SpeedButtonWidth = 100f;
         /// <summary>
@@ -128,36 +130,43 @@ namespace DeepMine
             hintText = hintTexts[0];
         }
 
-        /// <summary>The build and demolish tools' controls (B3): their glyph and name, and the 40 px close button.</summary>
+        /// <summary>The build and demolish tools' glyph, name and close button.</summary>
         private void BuildBuildChip()
         {
             buildChip = UiKit.Rect("BuildChip", toolDock);
-            UiKit.TopLeft(buildChip, ToolInset, ContextY, 200f, ChipHeight);
+            UiKit.TopLeft(buildChip, ToolInset, ContextY, 200f, ActionHeight);
             buildIcon = UiKit.Icon(buildChip, UiKit.Ic("lift"), Theme.IconInline, Color.white);
-            UiKit.TopLeft(buildIcon.rectTransform, ChipPad, (ChipHeight - Theme.IconInline) * 0.5f, Theme.IconInline, Theme.IconInline);
+            UiKit.TopLeft(buildIcon.rectTransform, ChipPad, (ActionHeight - Theme.IconInline) * 0.5f, Theme.IconInline, Theme.IconInline);
             buildName = UiKit.Lift(UiKit.Bold(buildChip, "", Theme.F15, Theme.Bone, TextAnchor.MiddleLeft));
             buildName.horizontalOverflow = HorizontalWrapMode.Overflow;
-            modeCancelButton = UiKit.IconButton(buildChip, UiKit.Ic("close"), ChipHeight, Theme.IconInline, ButtonKind.Ghost, () => host.SetMode(InteractionMode.Normal));
+            modeCancelButton = UiKit.IconButton(buildChip, UiKit.Ic("close"), ActionHeight, Theme.IconInline, ButtonKind.Secondary, () => host.SetMode(InteractionMode.Normal));
             cancelTip = modeCancelButton.Tip(loc.T("tip.cancel"), "Esc").At(TipSide.Above).Against(TipAnchor(modeCancelButton.Rt, ContextY));
         }
 
         private void BuildTimeDock()
         {
-            Image dock = UiKit.Dock("TimeDock", chrome);
-            float width = TimeInset + TimeButton + 4f + SpeedButtonWidth + TimeInset;
+            Image dock = UiKit.Flat("TimeDock", chrome, Theme.Clear);
+            MineArt.ShiftPlate(dock.transform);
+            float speedX = TimeInset + TimeButton + Theme.S8;
+            float width = speedX + SpeedButtonWidth + TimeInset;
             timeDock = dock.rectTransform;
             UiKit.Place(timeDock, new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(-Theme.Edge, Theme.Edge), new Vector2(width, TimeDockHeight));
             UiKit.OwnCanvas(timeDock, true);
-            pauseButton = UiKit.IconButton(dock.transform, UiKit.Ic("pause"), TimeButton, ButtonKind.Ghost, () => host.TogglePause());
+            pauseButton = UiKit.IconButton(dock.transform, UiKit.Ic("pause"), TimeButton, ButtonKind.Secondary, () => host.TogglePause());
+            MineArt.ShiftButton(pauseButton);
+            pauseButton.SetSelectedColors(Theme.Amber, Theme.OnAmber);
             UiKit.TopLeft(pauseButton.Rt, TimeInset, TimeInset, TimeButton, TimeButton);
             pauseTip = pauseButton.Tip(loc.T("tip.pause"), "P").At(TipSide.Above).Against(TipAnchor(pauseButton.Rt, TimeInset));
-            speedButton = UiKit.Button(dock.transform, UiKit.Ic("speed"), "×1", Theme.F18, ButtonKind.Ghost, OpenSpeedMenu);
+            speedButton = UiKit.Button(dock.transform, UiKit.Ic("speed"), "×1", Theme.F18, ButtonKind.Secondary, OpenSpeedMenu);
+            MineArt.ShiftButton(speedButton);
+            speedButton.SetSelectedColors(Theme.Amber, Theme.OnAmber);
             speedButton.Label.fontStyle = FontStyle.Bold;
-            UiKit.TopLeft(speedButton.Rt, TimeInset + TimeButton + 4f, TimeInset, SpeedButtonWidth, TimeButton);
+            UiKit.TopLeft(speedButton.Rt, speedX, TimeInset, SpeedButtonWidth, TimeButton);
             speedTip = speedButton.Tip(loc.T("tip.speed")).At(TipSide.Above).Against(TipAnchor(speedButton.Rt, TimeInset));
             speedTip.Provider = this;
             // Paused: said once more at the top centre, where the eye is not on the dock.
-            Image chip = UiKit.Chip("Paused", chrome);
+            Image chip = UiKit.Flat("Paused", chrome, Theme.Clear);
+            MineArt.ShiftPlate(chip.transform);
             chip.raycastTarget = false;
             pauseChip = chip.rectTransform;
             Image icon = UiKit.Icon(chip.transform, UiKit.Ic("pause"), Theme.IconInline, Theme.Bone);
@@ -331,10 +340,10 @@ namespace DeepMine
                 buildName.text = loc.T("mode.name." + mode);
                 float nameWidth = TextWidth(buildName);
                 float x = ChipPad + Theme.IconInline + ChipGap;
-                UiKit.TopLeft(buildName.rectTransform, x, 0f, nameWidth, ChipHeight);
-                UiKit.TopLeft(modeCancelButton.Rt, x + nameWidth + ChipGap, 0f, ChipHeight, ChipHeight);
-                buildChipWidth = x + nameWidth + ChipGap + ChipHeight;
-                buildChip.sizeDelta = new Vector2(buildChipWidth, ChipHeight);
+                UiKit.TopLeft(buildName.rectTransform, x, 0f, nameWidth, ActionHeight);
+                UiKit.TopLeft(modeCancelButton.Rt, x + nameWidth + ChipGap, 0f, ActionHeight, ActionHeight);
+                buildChipWidth = x + nameWidth + ChipGap + ActionHeight;
+                buildChip.sizeDelta = new Vector2(buildChipWidth, ActionHeight);
                 toolDockWidth = buildChipWidth + 2f * ToolInset;
                 UiKit.Place(toolDock, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), Vector2.zero, new Vector2(-toolDockWidth * 0.5f, 0f), new Vector2(toolDockWidth, ToolDockHeight));
                 toolFrame.SetSize(new Vector2(toolDockWidth, ToolDockHeight), 0f);
@@ -456,7 +465,7 @@ namespace DeepMine
             if (lit != speedLit)
             {
                 speedLit = lit;
-                speedButton.SetSelected(lit == 1);
+                speedButton.SetSelected(lit == 1, true);
             }
         }
 
@@ -468,10 +477,10 @@ namespace DeepMine
         private void PlacePauseChip()
         {
             Vector2 at = Front.CardVisible ? Front.CardSpot + new Vector2(0f, -(Front.CardHeightNow + Theme.S8)) : new Vector2(TopCentreShift(pauseChip.sizeDelta.x), -Theme.Edge);
-            if (w.StageRules && !Front.CardVisible) at.y -= 72f;
+            if (w.StageRules && !Front.CardVisible) at = Front.StagePausePosition;
             if (at == pauseChipAt)
             { return; }
-            bool first = pauseChipAt.x > 0.5f;
+            bool first = pauseChipAt.y > 0f;
             bool up = at.y > pauseChipAt.y;
             pauseChipAt = at;
             UiMotion.Pos(pauseChip, at, first || pauseGroup.alpha <= 0f ? 0f : 0.12f, up ? Ease.InCubic : Ease.OutCubic);

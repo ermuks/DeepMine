@@ -2,6 +2,12 @@
 // A single playback event can still contain a second hard contact.
 const fs=require('node:fs'),path=require('node:path');
 const folder=process.argv[2] || path.resolve(__dirname,'../../Assets/DeepMinePrototype/Resources/MineSound');
+// For the original recording fixtures retain the correlation test. The new
+// session has its own attack and tail checks on the actual 48 kHz samples.
+if(fs.existsSync(path.join(folder,'skills.wav'))){
+    require('./Eleven/ui.cjs')(folder);
+    return;
+}
 const cues=['click_1','click_2','click_3','toggle_1','toggle_2','open','back','reject',
     'paper_1','paper_2','hire','upgrade','sale_1','sale_2','depart','return','tired',
     'collect_1','collect_2','collect_3','full','clear'];

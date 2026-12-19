@@ -526,7 +526,7 @@ namespace DeepMine
                 float time = instant || state < 0 ? 0f : 0.12f;
                 state = s;
                 UiMotion.Pos(knob, new Vector2(on ? 18f : 2f, 0f), time);
-                UiMotion.Tint(track.canvasRenderer, on ? Theme.Positive : Theme.Ink600, time);
+                UiMotion.Tint(track.canvasRenderer, MineArt.Paint(on ? MineArt.SelectedFace : MineArt.OptionFace), time);
             }
         }
 
@@ -538,8 +538,8 @@ namespace DeepMine
             Image track = Pill("Track", rt, Color.white);
             track.raycastTarget = false;
             Stretch(track.rectTransform, 0, 0, 0, 0);
-            track.canvasRenderer.SetColor(Theme.Ink600);
-            Image knob = Pill("Knob", rt, Theme.Bone);
+            track.canvasRenderer.SetColor(MineArt.Paint(MineArt.OptionFace));
+            Image knob = Pill("Knob", rt, ActionInk);
             knob.sprite = CircleSprite;
             knob.type = Image.Type.Simple;
             knob.raycastTarget = false;
@@ -637,7 +637,7 @@ namespace DeepMine
                 UiMotion.Tint(ThumbImage.canvasRenderer, thumb, instant ? 0f : Theme.ThumbSlide);
                 for (int k = 0; k < Items.Length; k++)
                 {
-                    Items[k].SetSelectedColors(Theme.Clear, content);
+                    Items[k].SetSelectedColors(thumb, content);
                 }
             }
 
@@ -683,8 +683,10 @@ namespace DeepMine
             group.alpha = 0f;
             Image thumb = Sliced("Thumb", layer, R8, Color.white);
             thumb.raycastTarget = false;
-            Place(thumb.rectTransform, new Vector2(0f, 0f), new Vector2(0f, 1f), new Vector2(0f, 0.5f), Vector2.zero, new Vector2(itemWidth, 0f));
-            thumb.canvasRenderer.SetColor(Theme.KeyFill);
+            // The opaque buttons sit above this sliding underline.
+            Place(thumb.rectTransform, Vector2.zero, Vector2.zero, new Vector2(0,1),
+                Vector2.zero, new Vector2(itemWidth, 3f));
+            thumb.canvasRenderer.SetColor(Theme.Amber);
             UiButton[] items = new UiButton[count];
             for (int i = 0; i < count; i++)
             {
@@ -698,10 +700,7 @@ namespace DeepMine
                 Place(b.Rt, new Vector2(0f, 0f), new Vector2(0f, 1f), new Vector2(0f, 0.5f), new Vector2(i * (itemWidth + gap), 0f), new Vector2(itemWidth, 0f));
                 HorizontalLayoutGroup h = HList(b.Rt, 6, 0);
                 h.childAlignment = TextAnchor.MiddleCenter;
-                // Quieter than the thumb: a hovered segment must not look like a second chosen one.
-                b.SetFills(Theme.Alpha(Theme.RestFill, 4f / 255f), Theme.RestFill);
-                b.SetFg(Theme.Mid, Theme.Bone);
-                b.SetSelectedColors(Theme.Clear, Theme.Bone);
+                b.SetSelectedColors(Theme.Amber, ActionInk);
                 items[i] = b;
             }
             return new Segmented(rt, items, thumb.rectTransform, thumb, group, itemWidth + gap);
@@ -711,7 +710,7 @@ namespace DeepMine
 
         /// <summary>
         /// Frame of the one docked window: a body (12 px corners, one shadow), a 56 px header band (icon 24, title 24 bold,
-        /// close 40) and a body under it. The owner places Root and gives it its size with SetSize; Frame is what slides and
+        /// close 48) and a body under it. The owner places Root and gives it its size with SetSize; Frame is what slides and
         /// fades, so opening never touches the owner's geometry. Interactive from the frame it opens; takes no raycasts from
         /// the frame it starts closing. Every surface is a UiKit.Frame, so a new size can be eased in place (critique round
         /// 3, D1): face, band, title and the clip of the body move together while the body is laid out at its new size at once.
@@ -993,9 +992,9 @@ namespace DeepMine
             {
                 s.Titles[i] = MakeTitleFace(s.TitleGroup, i == 0);
             }
-            s.CloseButton = IconButton(s.Header, Ic("close"), 40f, ButtonKind.Ghost, onClose);
+            s.CloseButton = IconButton(s.Header, Ic("close"), 48f, ButtonKind.Ghost, onClose);
             // Its glyph's right edge on the content inset, like the buy buttons under it (S3).
-            Place(s.CloseButton.Rt, new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), new Vector2(-(Sheet.Inset - (40f - Theme.IconInline) * 0.5f), 0f), new Vector2(40f, 40f));
+            Place(s.CloseButton.Rt, new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), new Vector2(-(Sheet.Inset - (48f - Theme.IconRail) * 0.5f), 0f), new Vector2(48f, 48f));
             s.CloseButton.Tip(closeTip, "Esc");
             s.Clip = TopRightRect("Clip", s.Frame);
             s.Clip.gameObject.AddComponent<RectMask2D>();
@@ -1040,7 +1039,8 @@ namespace DeepMine
         /// </summary>
         public sealed class Dialog
         {
-            public const float Width = 440f;
+            public const float Width = 464f;
+            internal const float ChoiceHeight = 52f;
             public const float Pad = 24f;
             public RectTransform Root;
             public CanvasGroup ScrimGroup;
@@ -1060,8 +1060,8 @@ namespace DeepMine
             /// <summary>Adds a button at the right end of the row (add the cancelling one first, the confirming one last).</summary>
             public UiButton AddButton(string label, ButtonKind kind, UnityAction onClick)
             {
-                UiButton b = Button(Buttons, null, label, Theme.F15, kind, onClick);
-                Size(b.Bg, -1, Theme.ControlH).minWidth = 96f;
+                UiButton b = Button(Buttons, null, label, Theme.F18, kind, onClick);
+                Size(b.Bg, -1, ChoiceHeight).minWidth = 132f;
                 return b;
             }
 
@@ -1127,10 +1127,10 @@ namespace DeepMine
             float messageHeight = Mathf.Ceil(d.Message.preferredHeight);
             d.Message.rectTransform.sizeDelta = new Vector2(inner, messageHeight);
             d.Buttons = Rect("Buttons", d.Box);
-            BottomStrip(d.Buttons, Dialog.Pad, Dialog.Pad, Dialog.Pad, Theme.ControlH);
-            HorizontalLayoutGroup h = HList(d.Buttons, 8, 0);
+            BottomStrip(d.Buttons, Dialog.Pad, Dialog.Pad, Dialog.Pad, Dialog.ChoiceHeight);
+            HorizontalLayoutGroup h = HList(d.Buttons, 16, 0);
             h.childAlignment = TextAnchor.MiddleRight;
-            Center(d.Box, 0f, 0f, Dialog.Width, Dialog.Pad + 24f + 8f + messageHeight + Dialog.Pad + Theme.ControlH + Dialog.Pad);
+            Center(d.Box, 0f, 0f, Dialog.Width, Dialog.Pad + 24f + 8f + messageHeight + Dialog.Pad + Dialog.ChoiceHeight + Dialog.Pad);
             return d;
         }
     }

@@ -1,0 +1,409 @@
+<!doctype html>
+<html lang="ko">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>표정 작업실 · Deep Mine</title>
+<style>
+  * { box-sizing:border-box }
+  :root { color-scheme:dark; --ink:#fcf5e5; --soft:#c0bbd0; --gold:#ffca69; --line:#514660; --dark:#1f1b2c }
+  body { background:#171421; color:var(--ink); font:15px/1.5 "Malgun Gothic",sans-serif; margin:0; word-break:keep-all }
+  main { width:min(1210px,96%); margin:auto; padding:34px 0 22px }
+  header, .row, label { display:flex; align-items:center; flex-wrap:wrap; gap:10px }
+  .split, header { justify-content:space-between }
+  h1,h2,p { margin:0 }
+  h1 { font-size:25px; letter-spacing:-1px; line-height:1.25 }
+  h2 { font-size:19px }
+  small, p { font-size:13px; color:var(--soft) }
+  .brand { color:var(--gold); font:800 12px monospace; letter-spacing:3px }
+  button, .button { border:1px solid #625971; border-radius:6px; background:#393346; color:var(--ink); padding:9px 14px; cursor:pointer; font:inherit; font-size:14px; font-weight:600 }
+  button:hover:enabled, .button:hover { border-color:var(--gold); filter:brightness(1.12) }
+  button:focus-visible,.button:focus-within,canvas:focus-visible { outline:3px solid #99ebcd; outline-offset:3px }
+  button:disabled { opacity:.44; cursor:default }
+  button[aria-pressed=true] { border-color:var(--gold); color:#ffdc9f; background:#5a3b32 }
+  button.primary { background:var(--gold); color:#352012; border-color:#ffdc91; box-shadow:0 3px #a85d31 }
+  button.primary:enabled:active { box-shadow:none; transform:translateY(2px) }
+  .layout { display:grid; grid-template-columns:252px minmax(0,1fr); margin-top:24px; gap:16px; align-items:start }
+  aside,article { background:#292437; border:1px solid var(--line); border-radius:12px; padding:22px }
+  aside { padding:20px 14px }
+  .label { font-size:14px; font-weight:bold; color:var(--soft) }
+  #list { display:grid; grid-template-columns:repeat(3,1fr); gap:7px; margin:14px 0 20px }
+  #list button { display:grid; justify-items:center; gap:6px; padding:11px 2px 8px; font-size:13px }
+  canvas { display:block; image-rendering:pixelated; background:#443856 }
+  #list canvas { width:48px; height:18px }
+  #preview { width:128px; height:48px; margin:12px auto; box-shadow:0 0 0 8px #443856,0 0 0 10px #231e30 }
+  #play { display:block; margin:18px auto 0; padding:6px 16px; font-size:13px }
+  .mini { text-align:center; padding-top:14px; border-top:1px solid var(--line) }
+  .mini p { margin-bottom:20px }
+  .file { margin-top:4px; font:13px/1.45 Consolas,monospace; overflow-wrap:anywhere }
+  .tabs { display:flex; background:var(--dark); padding:4px; border-radius:8px }
+  .tabs button { padding:7px 16px; border-color:transparent; background:none }
+  .tabs button[aria-pressed=true] { background:#504760; color:var(--ink) }
+  #tools { margin:22px 0 12px; gap:6px }
+  #tools button { padding:7px 12px }
+  #tools label { font-size:13px; gap:6px; color:var(--soft) }
+  input[type=color] { padding:0; width:35px; height:30px; border:0; background:none; cursor:pointer }
+  input[type=range] { width:75px; accent-color:var(--gold) }
+  input[type=checkbox] { accent-color:var(--gold); width:16px; height:16px }
+  .spacer { flex:1 }
+  .board { border:1px solid #86799b; position:relative; isolation:isolate; box-shadow:0 0 0 5px var(--dark); margin:16px 3px }
+  #paint { width:100%; height:auto; touch-action:none; cursor:crosshair }
+  .board.grid:after { content:''; position:absolute; inset:0; pointer-events:none;
+    background:linear-gradient(90deg,transparent calc(50% - 1px),#ffca69a0 calc(50% - 1px),#ffca69a0 calc(50% + 1px),transparent calc(50% + 1px)),
+      repeating-linear-gradient(to right,#201a2f60 0 1px,transparent 1px 6.25%),
+      repeating-linear-gradient(to bottom,#201a2f60 0 1px,transparent 1px calc(100% / 6)) }
+  #empty { position:absolute; inset:0; display:grid; align-content:center; justify-items:center; gap:7px; text-align:center; padding:12px; background:#302941; z-index:1 }
+  #empty[hidden] { display:none }
+  #empty strong { font-size:19px }
+  #empty p { color:#ded8ec }
+  .help { gap:6px 16px; font-size:13px; color:var(--soft) }
+  .help b { color:var(--ink); font-weight:600 }
+  .save { border-top:1px solid var(--line); padding-top:17px; margin-top:22px }
+  #status { flex:1 1 190px; color:#a1e6c3; overflow-wrap:anywhere }
+  #status.error { color:#ffc0aa }
+  #mode,#dirty { color:var(--gold) }
+  #save { min-width:142px }
+  footer { margin:16px 4px }
+  code { color:#eddbba; overflow-wrap:anywhere }
+  .sr { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%) }
+  @media(max-width:980px) {
+    main { padding-top:18px }
+    .layout { grid-template-columns:1fr }
+    aside { display:flex; align-items:center; gap:18px; padding:14px }
+    aside section:first-child { flex:1 }
+    .mini { border:0; padding:0; min-width:154px }
+    #list { grid-template-columns:repeat(auto-fit,minmax(62px,1fr)); margin:8px 0 0 }
+    #list button { padding:6px }
+    article { padding:15px }
+  }
+  @media(max-width:620px) {
+    aside { display:block }
+    .mini { margin-top:16px }
+    #empty strong { font-size:14px }
+    #empty p { font-size:12px }
+  }
+</style>
+<main>
+  <header>
+    <div class="row">
+      <svg width="48" height="48" viewBox="0 0 16 16" shape-rendering="crispEdges" aria-hidden="true">
+        <path fill="#9a4b2c" d="M4 1h8v2h2v2h1v5h-2v2h-2v2H9v2H7v-2H5v-2H3v-2H1V5h1V3h2z"/>
+        <path fill="#ffc353" d="M4 2h8v2h2v4h-2v2h-2v2H9v2H7v-2H6v-2H4V8H2V4h2z"/>
+        <path fill="#e38136" d="M2 6h12v2h-2v2h-2v2H9v2H7v-2H6v-2H4V8H2z"/>
+        <path fill="#fff7c0" d="M5 2h4v2h2v2H5zM3 4h2v2H3z"/>
+        <path fill="#ffda70" d="M6 6h4v4H9v2H7v-2H6z"/>
+      </svg>
+      <div><div class="brand">DEEP MINE</div><h1>표정 작업실</h1></div>
+    </div>
+    <div class="row">
+      <label class="button">개별 PNG 열기<input id="files" type="file" accept="image/png" multiple class="sr"></label>
+      <button class="primary" id="folder">Frames 폴더 열기</button>
+    </div>
+  </header>
+  <div class="layout">
+    <aside>
+      <section>
+        <div class="row split"><span class="label">표정 선택</span><small id="count">0 / 18</small></div>
+        <div id="list"></div>
+      </section>
+      <section class="mini">
+        <p>두 프레임 미리보기</p>
+        <canvas id="preview" width="16" height="6" aria-label="선택한 표정 미리보기"></canvas>
+        <button id="play" disabled>재생</button>
+      </section>
+    </aside>
+    <article>
+      <div class="row split">
+        <div><h2><span id="title">그림판</span> <small id="dirty"></small></h2><p id="name" class="file">16 × 6</p></div>
+        <div class="tabs"><button id="rest">기본</button><button id="accent">변화</button></div>
+      </div>
+      <div class="row" id="tools">
+        <button id="pen">연필</button>
+        <button id="erase">지우개</button>
+        <label><input id="color" type="color" value="#ffffff" aria-label="연필 색상"></label>
+        <label>불투명도 <input id="alpha" type="range" min="1" max="255" value="255"><output id="opacity">100%</output></label>
+        <button id="mirror" aria-pressed="false">좌우 대칭</button>
+        <span class="spacer"></span>
+        <button id="undo" title="Ctrl+Z">되돌리기</button>
+        <button id="redo" title="Ctrl+Y">다시 실행</button>
+      </div>
+      <div class="board grid" id="board">
+        <canvas id="paint" width="16" height="6" aria-label="16칸 6줄 표정 편집 영역"></canvas>
+        <div id="empty">
+          <strong>편집할 표정 폴더를 열어 주세요</strong>
+          <p>ArtSource / OfficeEyes / Frames</p>
+          <p>PNG 파일을 개별로 열어 편집할 수도 있습니다.</p>
+        </div>
+      </div>
+      <div class="row help">
+        <span><b>왼쪽</b> 그리기</span><span><b>오른쪽</b> 지우기</span><span><b>Alt + 클릭</b> 색 추출</span>
+        <span>보라색 배경은 투명 영역입니다.</span>
+        <span class="spacer"></span>
+        <label><input id="grid" type="checkbox" checked>격자</label>
+      </div>
+      <div class="row save">
+        <p role="status" id="status"></p>
+        <button id="download">사본 받기</button>
+        <button id="save" class="primary">현재 PNG 저장</button>
+      </div>
+    </article>
+  </div>
+  <footer>
+    <p><strong id="mode">폴더 편집</strong> <span id="hint">Edge에서 <code>ArtSource/OfficeEyes/Frames</code>를 열면 현재 파일만 그 자리에 저장합니다.</span></p>
+    <p>한 칸은 게임에서 눈 한 픽셀입니다. 저장한 PNG는 256 × 96이며 한 칸을 16 × 16픽셀로 담습니다.</p>
+  </footer>
+</main>
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+const labels = ["일반","눈웃음","눈물","언짢음","화남","당황","졸림","놀람","뿌듯함"];
+const names = ["Normal","Smile","Tears","Annoyed","Angry","Flustered","Sleepy","Surprised","Proud"]
+  .flatMap((m,i) => ["Rest",i ? "Accent" : "Blink"].map(f => "0"+(i+1)+"_"+m+"_"+f+".png"));
+const W = 16, H = 6, scale = 16, board = $("paint"), ctx = board.getContext("2d");
+const tiles = [], buttons = [];
+let files = new Map(), current = -1, pixels = null, busy = false, pen = true, mirror = false;
+let undo = [], redo = [], stroke = null, play = false, timer = null;
+const same = (a,b) => a.every((v,i) => b[i] === v);
+const changed = () => current >= 0 && !same(pixels,files.get(current).pixels);
+const confirmLeave = () => !changed() || confirm("현재 표정의 저장하지 않은 변경을 버릴까요?");
+const pressed = (el,value) => el.setAttribute("aria-pressed",String(value));
+function report(text, error = false) {
+  $("status").textContent = text;
+  $("status").classList.toggle("error",error);
+}
+function display(canvas,data) {
+  const c = canvas.getContext("2d");
+  if (data) c.putImageData(new ImageData(data,W,H),0,0);
+  else c.clearRect(0,0,W,H);
+}
+function preview() {
+  clearInterval(timer);
+  display($("preview"),pixels);
+  if (!play || !files.has(current^1)) return;
+  let alt = false;
+  timer = setInterval(() => {
+    alt = !alt;
+    display($("preview"),alt ? files.get(current^1).pixels : pixels);
+  },620);
+}
+function controls() {
+  const off = busy || current < 0;
+  $("files").disabled = busy;
+  $("folder").disabled = busy;
+  $("download").disabled = off;
+  $("save").disabled = off || !files.get(current).handle || !changed();
+  $("rest").disabled = off || !files.has(current & ~1);
+  $("accent").disabled = off || !files.has(current | 1);
+  $("undo").disabled = off || !undo.length;
+  $("redo").disabled = off || !redo.length;
+  $("play").disabled = off || !files.has(current ^ 1);
+  $("play").textContent = play ? "일시 정지" : "재생";
+  $("dirty").textContent = changed() ? "수정 중" : "";
+  pressed($("rest"),current >= 0 && !(current & 1));
+  pressed($("accent"),current >= 0 && !!(current & 1));
+  pressed($("pen"),pen);
+  pressed($("erase"),!pen);
+  pressed($("mirror"),mirror);
+  buttons.forEach((b,i) => {
+    b.disabled = busy || !(files.has(i*2) || files.has(i*2+1));
+    pressed(b,i === (current >> 1));
+  });
+}
+function render() {
+  display(board,pixels);
+  for (let i=0;i<tiles.length;i++) {
+    const data = i === (current>>1) ? pixels : (files.get(i*2) || files.get(i*2+1))?.pixels;
+    display(tiles[i],data);
+  }
+  preview();
+  controls();
+}
+function select(index) {
+  if (busy || !files.has(index) || index === current || !confirmLeave()) return;
+  current = index;
+  const frame = files.get(index);
+  pixels = frame.pixels.slice();
+  undo = []; redo = []; stroke = null; play = false;
+  $("title").textContent = labels[index>>1];
+  $("accent").textContent = index<2 ? "깜박임" : "변화";
+  $("name").textContent = names[index];
+  $("empty").hidden = true;
+  report(frame.handle ? "Ctrl + S로 현재 파일을 저장할 수 있습니다." : "사본을 받아 같은 이름의 PNG를 교체해 주세요.");
+  render();
+}
+labels.forEach((label,i) => {
+  const button = document.createElement("button"), canvas = document.createElement("canvas");
+  canvas.width = W; canvas.height = H;
+  button.append(canvas,label);
+  button.onclick = () => { if ((current>>1) !== i) select(files.has(i*2) ? i*2 : i*2+1); };
+  $("list").append(button);
+  tiles.push(canvas); buttons.push(button);
+});
+$("rest").onclick = () => select(current & ~1);
+$("accent").onclick = () => select(current | 1);
+$("play").onclick = () => { play = !play; preview(); controls(); };
+$("grid").onchange = () => $("board").classList.toggle("grid",$("grid").checked);
+
+async function decode(file,handle) {
+  const image = await createImageBitmap(file);
+  const w=image.width, h=image.height;
+  const temp=document.createElement("canvas");
+  try {
+    if (!((w===256 && h===96) || (w===16 && h===6) || (w===8 && h===3))) throw Error("size");
+    temp.width=w; temp.height=h;
+    temp.getContext("2d").drawImage(image,0,0);
+  } finally { image.close(); }
+  const src=temp.getContext("2d").getImageData(0,0,w,h).data;
+  const data=new Uint8ClampedArray(W*H*4);
+  for(let y=0;y<H;y++) for(let x=0;x<W;x++) {
+    const off=(Math.floor((y+.5)*h/H)*w+Math.floor((x+.5)*w/W))*4;
+    data.set(src.subarray(off,off+4),(y*W+x)*4);
+  }
+  return {pixels:data,handle,file};
+}
+async function openFrames(fromFolder,manual=[]) {
+  if (busy || !confirmLeave()) return;
+  busy=true; controls();
+  try {
+    const dir=fromFolder ? await window.showDirectoryPicker({mode:"readwrite"}) : null;
+    const opened=new Map();
+    for(const [id,name] of names.entries()) {
+      try {
+        const handle=dir ? await dir.getFileHandle(name) : null;
+        const file=handle ? await handle.getFile() : manual.find(f=>f.name===name);
+        if (file) opened.set(id,await decode(file,handle));
+      } catch (_) { /* Missing or malformed frames stay disabled. */ }
+    }
+    if (!opened.size) return report("표정을 찾지 못했습니다. Frames 폴더와 PNG 이름, 크기를 확인해 주세요.",true);
+    files=opened; current=-1; busy=false;
+    $("count").textContent=files.size+" / 18";
+    $("mode").textContent=dir ? "폴더 편집" : "개별 파일 편집";
+    $("hint").textContent=dir ? dir.name+" 폴더에서 열었습니다. 다른 앱으로 수정했다면 폴더를 다시 열어 주세요."
+      : "사본을 받아 Frames 폴더의 같은 이름 파일을 교체해 주세요. 브라우저가 덧붙인 번호는 지워 주세요.";
+    select(files.keys().next().value);
+    if(dir && files.size!==18) report("열 수 있는 "+files.size+"개만 불러왔습니다. 누락된 PNG의 크기와 이름을 확인해 주세요.",true);
+  } catch(e) {
+    if(e.name!=="AbortError") report("폴더를 열 수 없습니다. 개별 PNG 열기를 이용해 주세요.",true);
+  } finally { busy=false; controls(); }
+}
+$("files").onchange = e => {
+  const selected=Array.from(e.target.files);
+  e.target.value="";
+  if (selected.length) openFrames(false,selected);
+};
+$("folder").onclick=()=>openFrames(true);
+if (!window.showDirectoryPicker) {
+  $("folder").hidden=true;
+  $("mode").textContent="개별 파일 편집";
+  $("hint").textContent="개별 PNG 열기로 Frames 폴더의 파일을 선택하세요. 직접 저장하려면 Edge에서 이 페이지를 열어 주세요.";
+}
+
+function remember(before) {
+  if(same(before,pixels)) return;
+  undo.push(before);
+  if(undo.length>100) undo.shift();
+  redo=[];
+  report("");
+}
+function historyStep(from,to) {
+  if(busy || stroke || !from.length) return;
+  to.push(pixels);
+  pixels=from.pop();
+  report(""); render();
+}
+$("undo").onclick=()=>historyStep(undo,redo);
+$("redo").onclick=()=>historyStep(redo,undo);
+$("pen").onclick=()=>{ pen=true; controls(); };
+$("erase").onclick=()=>{ pen=false; controls(); };
+$("mirror").onclick=()=>{ mirror=!mirror; controls(); };
+$("color").oninput=$("alpha").oninput=()=>{
+  pen=true; $("opacity").textContent=Math.round(100*$("alpha").value/255)+"%"; controls();
+};
+function point(event) {
+  const r=board.getBoundingClientRect();
+  return [Math.floor((event.clientX-r.left)*W/r.width),Math.floor((event.clientY-r.top)*H/r.height)];
+}
+function draw(event) {
+  if(!stroke || stroke.id!==event.pointerId) return;
+  const [x,y]=point(event);
+  if(x<0 || x>=W || y<0 || y>=H) { stroke.last=null; return; }
+  const [x0,y0]=stroke.last || [x,y];
+  const steps=Math.max(1,Math.abs(x-x0),Math.abs(y-y0));
+  for(let i=1;i<=steps;i++) {
+    const u=Math.round(x0+(x-x0)*i/steps), v=Math.round(y0+(y-y0)*i/steps);
+    pixels.set(stroke.color,(v*W+u)*4);
+    if(mirror) pixels.set(stroke.color,(v*W+W-1-u)*4);
+  }
+  stroke.last=[x,y];
+  display(board,pixels); display($("preview"),pixels);
+}
+board.oncontextmenu=e=>e.preventDefault();
+board.onpointerdown = e=>{
+  if(busy || !pixels || stroke || (e.button!==0 && e.button!==2)) return;
+  if(e.altKey) {
+    const [x,y]=point(e), i=(y*W+x)*4;
+    if(!pixels[i+3]) { $("erase").click(); return; }
+    $("color").value="#"+Array.from(pixels.slice(i,i+3),v=>v.toString(16).padStart(2,"0")).join("");
+    $("alpha").value=pixels[i+3]; $("alpha").oninput(); return;
+  }
+  board.setPointerCapture(e.pointerId);
+  const rgb=$("color").value.slice(1).match(/../g).map(c=>parseInt(c,16));
+  stroke={id:e.pointerId,before:pixels.slice(),color:e.button===2 || !pen ? [0,0,0,0] : [...rgb,+$("alpha").value]};
+  draw(e);
+};
+board.onpointermove=draw;
+board.onlostpointercapture = e=>{
+  if(!stroke || stroke.id!==e.pointerId) return;
+  remember(stroke.before); stroke=null; render();
+};
+function encode() {
+  const out=document.createElement("canvas");
+  out.width=W*scale; out.height=H*scale;
+  const g=out.getContext("2d");
+  g.imageSmoothingEnabled=false;
+  g.drawImage(board,0,0,out.width,out.height);
+  return new Promise((resolve,reject)=>out.toBlob(b=>b ? resolve(b) : reject(Error("PNG")),"image/png"));
+}
+async function save(copy) {
+  if(busy || stroke || current<0) return;
+  const frame=files.get(current);
+  if(!copy && (!frame.handle || !changed())) return;
+  busy=true; controls();
+  try {
+    const png=await encode();
+    if(copy) {
+      const link=document.createElement("a");
+      link.download=names[current]; link.href=URL.createObjectURL(png);
+      link.click(); setTimeout(()=>URL.revokeObjectURL(link.href),30000);
+      if(!frame.handle) frame.pixels=pixels.slice();
+      report("사본을 다운로드했습니다. 게임에 적용하려면 같은 이름으로 교체해 주세요.");
+      return;
+    }
+    const disk=await frame.handle.getFile();
+    if((disk.lastModified!==frame.file.lastModified || disk.size!==frame.file.size) &&
+       !confirm("다른 앱에서 파일이 변경되었습니다. 현재 그림으로 덮어쓸까요?")) return;
+    const writer=await frame.handle.createWritable();
+    try { await writer.write(png); await writer.close(); }
+    catch(e) { await writer.abort().catch(()=>{}); throw e; }
+    frame.file=await frame.handle.getFile();
+    frame.pixels=pixels.slice();
+    report(names[current]+" 저장 완료");
+  } catch(e) { report("저장에 실패했습니다. 폴더 권한을 확인하거나 사본을 받아 주세요.",true); }
+  finally { busy=false; controls(); }
+}
+$("save").onclick=()=>save(false);
+$("download").onclick=()=>save(true);
+window.addEventListener("keydown",e=>{
+  if(!(e.ctrlKey || e.metaKey)) return;
+  const key=e.key.toLowerCase();
+  if(!["s","z","y"].includes(key)) return;
+  e.preventDefault();
+  if(key==="s") save(!files.get(current)?.handle);
+  else if(key==="y" || e.shiftKey) $("redo").click();
+  else $("undo").click();
+});
+window.addEventListener("beforeunload",e=>{
+  if(changed()) { e.preventDefault(); e.returnValue=""; }
+});
+render();
+</script>
+</html>

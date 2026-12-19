@@ -4,6 +4,123 @@ namespace DeepMine.Tests
 {
     public class NavigationTests
     {
+        [Test, StageRules]
+        public void CrewCanClimbDownToASidePassageAboveABlockedDrop()
+        {
+            var w = TestWorlds.NewWithoutCaves(611);
+            w.Excavate(1000, -31000, 1079, -30000);
+            w.Excavate(1000, -30600, 1459, -30401);
+            var worker = DebugWorldTools.SpawnWorker(w, 5.4, 0);
+            PathQuery Route(Agent miner, double x, double y)
+            {
+                var q = w.NewQuery(miner, 0);
+                q.Mode = GoalMode.Node;
+                w.Nav.NodeOfFoot(10.4, -302, out q.StartNx, out q.StartNy);
+                w.Nav.NodeOfFoot(x, y, out q.GoalNx, out q.GoalNy);
+                w.Paths.RunImmediate(q);
+                return q;
+            }
+
+            PathQuery clear = Route(worker, 10.4, -310);
+            Assert.AreEqual(QueryStatus.Succeeded, clear.Status);
+            Assert.AreEqual(StepKind.Fall, clear.Steps[0].Kind);
+            for (int x = 1000; x < 1080; ++x)
+                w.Terrain.ReplaceCell(x, -31001, w.Generator.MagmaMaterial);
+            Assert.Greater(w.Magma.ActiveCount, 0);
+            Assert.AreEqual(QueryStatus.Failed, Route(worker, 10.4, -310).Status);
+            PathQuery detour = Route(worker, 14, -306);
+            Assert.AreEqual(QueryStatus.Succeeded, detour.Status, detour.FailReason);
+            WorldPoint last = w.Nav.FootOf(detour.StartNx, detour.StartNy);
+            bool descended = false;
+            foreach (var step in detour.Steps)
+            {
+                var next = w.Nav.FootOf(step.Nx, step.Ny);
+                Assert.IsFalse(detour.Barrier.BlocksStep(last.x, last.y, next.x, next.y, step.Kind));
+                Assert.Greater(next.y, -309);
+                if (next.y < last.y && step.Kind == StepKind.Climb) descended = true;
+                last = next;
+            }
+            Assert.IsTrue(descended);
+            PathQuery direct = Route(w.Player, 10.4, -310);
+            Assert.AreEqual(QueryStatus.Succeeded, direct.Status);
+            Assert.AreEqual(StepKind.Fall, direct.Steps[0].Kind);
+        }
+
+        [Test]
+        public void CrewBarrierChecksLongCrossingsAndTheActualPathOfAFall()
+        {
+            CrewBarrier sign = new CrewBarrier(0, 0, 1.25);
+            Assert.IsFalse(default(CrewBarrier).Contains(0, 0));
+            Assert.IsTrue(sign.Contains(1.25, 0));
+            Assert.IsTrue(sign.Blocks(-2, 0, 2, 0));
+            Assert.IsFalse(sign.Blocks(-2, 1.3, 2, 1.3));
+            Assert.IsFalse(sign.Blocks(0, 0, 2, 0));
+            Assert.IsTrue(sign.Blocks(2, 0, 0, 0));
+            Assert.IsTrue(sign.BlocksStep(-4, 3, 0, -3, StepKind.Fall));
+            Assert.IsFalse(sign.BlocksStep(-3, 3, 3, -3, StepKind.Fall));
+        }
+
+        [Test]
+        public void CrewDetoursAroundSignWithoutChangingTheCachedPlayerRoute()
+        {
+            GameWorld w = TestWorlds.NewWithoutCaves(644);
+            DebugWorldTools.Carve(w, 6, -8, 18, -1);
+            CrewBarrier sign = new CrewBarrier(12, -8, 1.25);
+            PathQuery Route(CrewBarrier barrier)
+            {
+                PathQuery q = w.NewQuery(w.Player, 0);
+                q.Mode = GoalMode.Node;
+                q.Barrier = barrier;
+                w.Nav.NodeOfFoot(8, -8, out q.StartNx, out q.StartNy);
+                w.Nav.NodeOfFoot(16, -8, out q.GoalNx, out q.GoalNy);
+                w.Paths.RunImmediate(q);
+                Assert.AreEqual(QueryStatus.Succeeded, q.Status, q.FailReason);
+                return q;
+            }
+
+            PathQuery direct = Route(default);
+            PathQuery detour = Route(sign);
+            Assert.IsFalse(detour.FromCache);
+            Assert.Greater(detour.CostSeconds, direct.CostSeconds);
+            WorldPoint previous = w.Nav.FootOf(detour.StartNx, detour.StartNy);
+            foreach (PathStep step in detour.Steps)
+            {
+                WorldPoint next = w.Nav.FootOf(step.Nx, step.Ny);
+                Assert.IsFalse(sign.BlocksStep(previous.x, previous.y, next.x, next.y, step.Kind), step.ToString());
+                previous = next;
+            }
+            PathQuery player = Route(default);
+            Assert.IsTrue(player.FromCache);
+            Assert.AreEqual(direct.CostSeconds, player.CostSeconds);
+        }
+
+        [Test]
+        public void CrewCanLeaveANewSignButCannotChooseAStationInsideIt()
+        {
+            GameWorld w = TestWorlds.NewWithoutCaves(645);
+            DebugWorldTools.Carve(w, 6, -8, 18, -1);
+            CrewBarrier sign = new CrewBarrier(12, -8, 1.25);
+            PathQuery escape = w.NewQuery(w.Player, 0);
+            escape.Barrier = sign;
+            w.Nav.NodeOfFoot(12, -8, out escape.StartNx, out escape.StartNy);
+            escape.Mode = GoalMode.Predicate;
+            escape.GoalTest = (nx, ny) => true;
+            w.Paths.RunImmediate(escape);
+            Assert.AreEqual(QueryStatus.Succeeded, escape.Status);
+            WorldPoint end = w.Nav.FootOf(escape.EndNx, escape.EndNy);
+            Assert.IsFalse(sign.Contains(end.x, end.y));
+            PathQuery back = w.NewQuery(w.Player, 0);
+            back.Barrier = sign;
+            back.Mode = GoalMode.Node;
+            back.StartNx = escape.EndNx;
+            back.StartNy = escape.EndNy;
+            back.GoalNx = escape.StartNx;
+            back.GoalNy = escape.StartNy;
+            w.Paths.RunImmediate(back);
+            Assert.AreEqual(QueryStatus.Failed, back.Status);
+            Assert.IsEmpty(back.Steps);
+        }
+
         private struct WallEdges : INavEdgeSink
         {
             public System.Collections.Generic.List<NavEdge> Moves;

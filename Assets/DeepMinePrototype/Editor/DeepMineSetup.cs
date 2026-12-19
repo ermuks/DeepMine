@@ -14,6 +14,19 @@ using UnityEngine.U2D;
 
 namespace DeepMine.EditorTools
 {
+    // Keep the PNG frames editable in exported Windows players. The source
+    // directory lives outside Assets so painting does not trigger a reimport.
+    internal sealed class OfficeEyeBuild : UnityEditor.Build.BuildPlayerProcessor
+    {
+        public override void PrepareForBuild(UnityEditor.Build.BuildPlayerContext context)
+        {
+            const string frames = "ArtSource/OfficeEyes/Frames";
+            if (!Directory.Exists(frames))
+                throw new UnityEditor.Build.BuildFailedException($"Missing PNG directory {frames}");
+            context.AddAdditionalPathToStreamingAssets(frames, "OfficeEyes/Frames");
+        }
+    }
+
     [Serializable]
     public class RigFile
     {

@@ -149,12 +149,13 @@ namespace DeepMine
             this.wallet = wallet;
         }
 
-        public static BigInteger PriceOf(MaterialDef def, long count, int multiplierPermille)
+        public static BigInteger PriceOf(MaterialDef def, long count, decimal multiplierPermille)
         {
-            return (new BigInteger(count) * def.SellCents * multiplierPermille) / 1000;
+            // Basis points keep the 20% relic boost exact even at the lowest contract tiers.
+            return (new BigInteger(count) * def.SellCents * (long)(multiplierPermille * 10m)) / 10000;
         }
 
-        public BigInteger Quote(Backpack bag, int multiplierPermille)
+        public BigInteger Quote(Backpack bag, decimal multiplierPermille)
         {
             BigInteger total = BigInteger.Zero;
             for (int m = 1; m < bag.Counts.Length; m++)
@@ -167,20 +168,9 @@ namespace DeepMine
         }
 
         /// <summary>Sells everything. The backpack is emptied in the same step the money is paid.</summary>
-        public SaleReceipt SellAll(Backpack bag, int multiplierPermille)
+        public SaleReceipt SellAll(Backpack bag, decimal multiplierPermille)
         {
-            SaleReceipt r = new SaleReceipt();
-            for (int m = 1; m < bag.Counts.Length; m++)
-            {
-                long count = bag.Counts[m];
-                if (count <= 0)
-                { continue; }
-                MaterialDef def = materials.Get((byte)m);
-                r.TotalCents += PriceOf(def, count, multiplierPermille);
-                r.CellsSold += count;
-                r.GramsSold += count * def.MassGrams;
-                r.Lines.Add(new KeyValuePair<byte, long>((byte)m, count));
-            }
+            SaleReceipt r = ReceiptFor(bag.Counts, multiplierPermille);
             bag.Clear();
             if (r.CellsSold > 0)
             {
@@ -190,8 +180,33 @@ namespace DeepMine
             return r;
         }
 
+        // No camp visit, delivery or sale tutorial credit for automatic excavation.
+        internal SaleReceipt PayImpact(StrikeResult mined, decimal multiplierPermille)
+        {
+            SaleReceipt r = ReceiptFor(mined.ByMaterial, multiplierPermille);
+            if (r.CellsSold > 0) wallet.Earn(r.TotalCents);
+            return r;
+        }
+
+        private SaleReceipt ReceiptFor(long[] counts, decimal multiplierPermille)
+        {
+            SaleReceipt r = new SaleReceipt();
+            for (int m = 1; m < counts.Length; m++)
+            {
+                long count = counts[m];
+                if (count <= 0)
+                { continue; }
+                MaterialDef def = materials.Get((byte)m);
+                r.TotalCents += PriceOf(def, count, multiplierPermille);
+                r.CellsSold += count;
+                r.GramsSold += count * def.MassGrams;
+                r.Lines.Add(new KeyValuePair<byte, long>((byte)m, count));
+            }
+            return r;
+        }
+
         /// <summary>Sells a specific amount of one material (partial sale).</summary>
-        public SaleReceipt SellMaterial(Backpack bag, byte material, long count, int multiplierPermille)
+        public SaleReceipt SellMaterial(Backpack bag, byte material, long count, decimal multiplierPermille)
         {
             SaleReceipt r = new SaleReceipt();
             MaterialDef def = materials.Get(material);
@@ -431,8 +446,23 @@ namespace DeepMine
             return c >= 4e18 ? 4000000000000000000L : unit * Math.Max(1, Earners);
         }
 
-        /// <summary>Levels on one tile of the skill web: a longer skill is a chain of tiles, and UpgradeDef.needs counts in them.</summary>
-        public const int TierLevels = 5;
+        // Tiles and needs use zero-based indices. Owned levels start at zero.
+        // The first three tiles contain three purchases, the next three two, then one each.
+        public static int TierForNext(int owned)
+        {
+            if (owned < 9) return owned / 3;
+            if (owned < 15) return 3 + (owned - 9) / 2;
+            return 6 + (owned - 15);
+        }
+
+        public static int FirstLevelOfTier(int tier)
+        {
+            if (tier < 3) return 1 + tier * 3;
+            if (tier < 6) return 10 + (tier - 3) * 2;
+            return 16 + (tier - 6);
+        }
+
+        public static int TierCount(int levels) => levels > 0 ? TierForNext(levels - 1) + 1 : 0;
 
         /// <summary>The web lets the next level be bought: "requires", one "from" parent owned, the needs of its tile.</summary>
         public bool RequirementMet(UpgradeDef d)
@@ -472,7 +502,7 @@ namespace DeepMine
             }
             if (d.needs == null)
             { return false; }
-            int tier = Level(d.id) / TierLevels;
+            int tier = TierForNext(Level(d.id));
             for (int i = 0; i < d.needs.Length; i++)
             {
                 SkillNeed n = d.needs[i];

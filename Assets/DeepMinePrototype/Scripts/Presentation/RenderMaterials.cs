@@ -34,7 +34,6 @@ namespace DeepMine
 
         private static Material solidMask;
         private static bool solidMaskAsked;
-        private static Material coverRing;
 
         /// <summary>Second material of a terrain chunk: marks solid ground in the stencil (null: no such shader, or -dmNoCover).</summary>
         public static Material SolidMask
@@ -52,24 +51,6 @@ namespace DeepMine
                     }
                 }
                 return solidMask;
-            }
-        }
-
-        /// <summary>The bright line around my miner where ground hides it (flat colour from each SpriteRenderer).</summary>
-        public static Material CoverRing
-        {
-            get
-            {
-                if (coverRing == null)
-                {
-                    Shader shader = Resources.Load<Shader>("DeepMineCoverRing");
-                    if (shader == null)
-                    { return null; }
-                    coverRing = new Material(shader);
-                    coverRing.color = Color.white;
-                    coverRing.name = "CoverRing";
-                }
-                return coverRing;
             }
         }
 

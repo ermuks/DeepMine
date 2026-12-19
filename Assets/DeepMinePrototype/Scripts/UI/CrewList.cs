@@ -194,6 +194,8 @@ namespace DeepMine
             public UiTip Tip;
             public RectTransform Bars;
             public UiKit.Bar Stamina;
+            public Text Power;
+            public float DisplayedPower = -1;
             public UiKit.Bar Bag;
             public WorkerAgent Agent;
             public int Index = -1;
@@ -713,7 +715,7 @@ namespace DeepMine
             for (int i = 0; i < OrderModes.Length; i++)
             {
                 WorkOrderMode mode = OrderModes[i];
-                m.Add(null, loc.T("order." + mode), () => SetOrderForSelected(mode), true, false, false);
+                m.Add(null, loc.T("order." + mode), () => SetOrderForSelected(mode), true, null, false);
             }
             m.Show(bulkOrder.Rt, 200f, true);
         }
@@ -948,10 +950,18 @@ namespace DeepMine
             r.Bars.pivot = new Vector2(0f, 1f);
             r.Bars.sizeDelta = new Vector2(Theme.IconSmall + 4f + BarWidth, RowHeight);
             // Bar icons are the 16 px tier, each centred on its bar.
-            Image heart = UiKit.Icon(r.Bars, UiKit.Ic("heart"), Theme.IconSmall, Theme.Positive);
-            UiKit.TopLeft(heart.rectTransform, 0f, 9f, Theme.IconSmall, Theme.IconSmall);
-            r.Stamina = UiKit.MakeBar(r.Bars, Theme.Positive);
-            UiKit.TopLeft(UiKit.BarRect(r.Stamina), Theme.IconSmall + 4f, 14f, BarWidth, 6f);
+            Image primary = UiKit.Icon(r.Bars, UiKit.Ic(w.ContinuousMining ? "dig_power" : "heart"), Theme.IconSmall, Theme.Positive);
+            UiKit.TopLeft(primary.rectTransform, 0f, 9f, Theme.IconSmall, Theme.IconSmall);
+            if (w.ContinuousMining)
+            {
+                r.Power = UiKit.Line(r.Bars, "", Theme.F15, Theme.Bone, TextAnchor.MiddleLeft);
+                UiKit.TopLeft(r.Power.rectTransform, Theme.IconSmall + 4f, 5f, BarWidth, 20f);
+            }
+            else
+            {
+                r.Stamina = UiKit.MakeBar(r.Bars, Theme.Positive);
+                UiKit.TopLeft(UiKit.BarRect(r.Stamina), Theme.IconSmall + 4f, 14f, BarWidth, 6f);
+            }
             Image pack = UiKit.Icon(r.Bars, UiKit.Ic("backpack"), Theme.IconSmall, Theme.Mid);
             UiKit.TopLeft(pack.rectTransform, 0f, 25f, Theme.IconSmall, Theme.IconSmall);
             r.Bag = UiKit.MakeBar(r.Bars, Theme.Amber);
@@ -1109,7 +1119,7 @@ namespace DeepMine
                     w.Crew.StopWork(a);
                 }
                 Rebind();
-            }, true, false, false);
+            }, true, null, false);
             m.AddNote(loc.T("crew.order_title"));
             for (int i = 0; i < OrderModes.Length; i++)
             {
@@ -1119,16 +1129,16 @@ namespace DeepMine
                     w.NoteIntervention(InterventionKind.Order);
                     w.Crew.SetOrder(a, mode);
                     Rebind();
-                }, true, false, false);
+                }, true, a.Order == mode, false);
             }
             m.Add(UiKit.Ic("team"), loc.F("crew.team_next", teamNames[a.Team & 3], teamNames[(a.Team + 1) & 3]), () =>
             {
                 a.Team = (a.Team + 1) % 4;
                 Rebind();
-            }, true, false, false);
+            }, true, null, false);
             // Apart from the rest, and asked about first: a dismissal is not taken back.
             m.AddRule();
-            m.Add(UiKit.Ic("dismiss"), loc.T("crew.fire"), () => AskDismiss(a), !a.Dismissing, false, true);
+            m.Add(UiKit.Ic("dismiss"), loc.T("crew.fire"), () => AskDismiss(a), !a.Dismissing, null, true);
             m.Show(row.More.Rt, 240f, false);
             ReleaseMenuRow();
             menuRow = row;
@@ -1634,7 +1644,12 @@ namespace DeepMine
             WorkerAgent a = r.Agent;
             if (a == null || a.Dismissed)
             { return; }
-            r.Stamina.Set(a.StaminaFraction);
+            if (r.Power == null) r.Stamina.Set(a.StaminaFraction);
+            else if (r.DisplayedPower != a.MaxStamina)
+            {
+                r.DisplayedPower = a.MaxStamina;
+                r.Power.text = a.MaxStamina.ToString("#,0.##", CultureInfo.InvariantCulture);
+            }
             r.Bag.Set(a.Backpack.Fill01);
             int sel = selection.Contains(a.Id) ? 1 : 0;
             if (sel != r.ShownSelected)

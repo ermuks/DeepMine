@@ -3,7 +3,7 @@
 param([switch]$Verify, [string]$Unity)
 $ErrorActionPreference = 'Stop'
 $root = (Resolve-Path (Join-Path $PSScriptRoot '../..')).Path
-$inputs = @('Assets','Packages','ProjectSettings','Tools/Audio','Tools/Build')
+$inputs = @('Assets','Packages','ProjectSettings','Tools/Audio','Tools/Build','ArtSource/OfficeEyes/Frames')
 function Get-SourceRevision {
     $rev = git -C $root rev-parse --verify HEAD
     if ($LASTEXITCODE -ne 0 -or $rev -notmatch '^[0-9a-f]{40}$') { throw 'No Git commit found.' }
@@ -46,6 +46,14 @@ try {
 
     # Check the actual serialized player assets as well as the source tree.
     $data = "$stage/DeepMine_Data"
+    $eyes = Get-ChildItem -LiteralPath "$project/ArtSource/OfficeEyes/Frames" -File -Filter '*.png'
+    if ($eyes.Count -ne 18) { throw 'Missing office eye frames' }
+    foreach ($frame in $eyes) {
+        $packed = Join-Path "$data/StreamingAssets/OfficeEyes/Frames" $frame.Name
+        if ((Get-FileHash -LiteralPath $packed).Hash -ne (Get-FileHash -LiteralPath $frame.FullName).Hash) {
+            throw "Wrong office PNG: $($frame.Name)"
+        }
+    }
     $source = "$project/Assets/DeepMinePrototype"
     $text = [Text.Encoding]::UTF8.GetString([IO.File]::ReadAllBytes("$data/sharedassets0.assets")).Replace([string][char]13, '')
     $tables = Get-ChildItem -LiteralPath "$source/Data" -File -Filter '*.json'

@@ -1,0 +1,509 @@
+using UnityEngine;
+using UnityEngine.EventSystems;
+using UnityEngine.InputSystem;
+using UnityEngine.UI;
+
+namespace DeepMine
+{
+    public sealed partial class FrontEnd
+    {
+        // Preserve the original interaction coordinates. Art extends above and below them.
+        private static readonly Rect RoomArt = new Rect(0, -MineArt.OfficeBleed, 1920, MineArt.OfficeRows * MineArt.OfficeDot);
+        private static readonly Vector2 RoomSize = new Vector2(1920, 819);
+        private const float BayWidth = 1088f;
+        private const float OriginalWidth = 1920f + BayWidth;
+        private float AnnexWidth { get; set; }
+        private float OfficeWidth => RoomSize.x + AnnexWidth;
+        private readonly RawImage[] breakRooms = new RawImage[5];
+        private readonly Texture2D[] breakArt = new Texture2D[3];
+        private int firstRoom;
+        private int roomStaff;
+        private static readonly Rect DoorLeaf = new Rect(1704, 216, 160, 360);
+        private RectTransform officeRoom, officeControls, officeTargets, officePrompt, officeLeaf, officeOpening;
+        private readonly OfficeProp[] officeProps = new OfficeProp[5];
+        private RectTransform officeLesson, guideArea;
+        private OfficeDetails officeDetails;
+        private bool officeLocked;
+        private float panNotice;
+        private OfficeActors officeActors;
+        private OfficePan officePan;
+        private Vector2 staffView;
+        private int displayedCrew;
+        private UiKit.UiButton skipCheck;
+        private UiKit.UiButton observeCrew;
+        private Text panCaption;
+        private Image guideKey;
+        private float officeSensitivity = 1f;
+        private OfficeDiamondWipe commuteWipe;
+        private const float RunSeconds = 6f;
+        private const float CoverSeconds = 1f, HoldSeconds = 1f, RevealSeconds = 1f;
+        private double commuteTime;
+        private bool skippedRun;
+
+        internal bool Commuting => commuteWipe != null;
+        internal float CommuteSeconds => (float)commuteTime;
+
+        private static RectTransform OfficeLayer(string name, RectTransform parent)
+        {
+            var rt = UiKit.Rect(name, parent);
+            UiKit.Stretch(rt, 0, 0, 0, 0);
+            return rt;
+        }
+
+        // Re-use the exact same texels on either side of the actor layer.
+        private RectTransform OfficeArt(Texture2D art, string name, Rect area)
+        {
+            RectTransform rt = UiKit.Rect(name, officeRoom);
+            UiKit.Place(rt, Vector2.zero, Vector2.zero, Vector2.zero, area.position, area.size);
+            RawImage part = rt.gameObject.AddComponent<RawImage>();
+            part.texture = art;
+            part.uvRect = new Rect((area.position - RoomArt.position) / RoomArt.size, area.size / RoomArt.size);
+            part.raycastTarget = false;
+            return rt;
+        }
+
+        // Each new hire adds floor space to the left. The art is tiled at a
+        // fixed scale, so neither a locker nor a worker changes size.
+        private void FitCrew(int count)
+        {
+            roomStaff = count;
+            AnnexWidth = OfficeActors.WingFor(count);
+        }
+
+        private void BuildLockerRoom()
+        {
+            for (int i=0;i<breakArt.Length;i++) breakArt[i] = MineArt.OfficeBay(i);
+            firstRoom = -1;
+            // Recycle a viewport-sized set of intact bays on large saves.
+            for (int i=0;i<breakRooms.Length;i++)
+            {
+                var rt = UiKit.Rect("Crew lounge",officeRoom);
+                UiKit.Place(rt,Vector2.zero,Vector2.zero,Vector2.zero,RoomArt.position,new Vector2(BayWidth,RoomArt.height));
+                breakRooms[i] = rt.gameObject.AddComponent<RawImage>();
+                breakRooms[i].raycastTarget = true;
+            }
+            DressWing();
+        }
+
+        private void DressWing()
+        {
+            float right=(officeRoom.anchoredPosition.x-hud.LogicalSize.x)/officeRoom.localScale.x;
+            int start=Mathf.Max(0,Mathf.FloorToInt(right/BayWidth)-1);
+            if(firstRoom==start) return;
+            firstRoom=start;
+            for(int i=0;i<breakRooms.Length;i++)
+            {
+                int index=firstRoom+i;
+                int variant=index%breakArt.Length;
+                var wall=breakRooms[i];
+                wall.rectTransform.anchoredPosition = new Vector2(-(index+1)*BayWidth,RoomArt.y);
+                wall.texture = breakArt[variant];
+            }
+        }
+
+        private void BuildOffice()
+        {
+            Image backdrop = UiKit.Flat("Office backdrop", hubRoot, new Color32(23, 15, 24, 255));
+            UiKit.Stretch(backdrop.rectTransform, 0, 0, 0, 0);
+            backdrop.raycastTarget = true;
+            officeRoom = UiKit.Rect("Office room", hubRoot);
+            UiKit.Place(officeRoom, Vector2.zero, Vector2.zero, Vector2.zero, Vector2.zero, RoomSize);
+            officePan = officeRoom.gameObject.AddComponent<OfficePan>();
+            officePan.Sensitivity = officeSensitivity;
+            var art = MineArt.Office();
+            FitCrew(w.Crew.ActiveCount);
+            BuildLockerRoom();
+            FrameOfficeAtRest();
+            OfficeArt(art,"Interior",RoomArt).GetComponent<RawImage>().raycastTarget = true;
+
+            // The door swings inward about its right jamb. The orange line is the
+            // light from the office falling across the threshold of the corridor.
+            var opening = UiKit.Flat("Mine entrance", officeRoom, new Color32(21, 18, 34, 255));
+            opening.raycastTarget = false;
+            officeOpening = opening.rectTransform;
+            UiKit.Place(officeOpening, Vector2.zero, Vector2.zero, Vector2.zero, DoorLeaf.position, DoorLeaf.size);
+            // The same sunset and hoist seen through the office window lie beyond the door.
+            var outside = UiKit.Rect("Distant hoist",officeOpening).gameObject.AddComponent<RawImage>();
+            outside.texture = MineArt.OfficeView();
+            outside.raycastTarget = false;
+            outside.color = new Color32(184,168,178,255);
+            UiKit.TopStrip(outside.rectTransform,0,0,0,176);
+            var sill = UiKit.Flat("Threshold", officeOpening, new Color32(219, 131, 78, 255));
+            sill.raycastTarget = false;
+            UiKit.BottomStrip(sill.rectTransform, 2, 2, 0, 5);
+            officeLeaf = OfficeArt(art, "Swing door", DoorLeaf);
+            officeLeaf.pivot = Vector2.right;
+            officeLeaf.anchoredPosition = new Vector2(DoorLeaf.xMax, DoorLeaf.y);
+            officeOpening.gameObject.SetActive(false);
+
+            var behind = OfficeLayer("At the desk", officeRoom);
+            OfficeArt(art, "Desk front", new Rect(664, 208, 560, 200));
+            FurnishOffice(OfficeLayer("Office furnishings", officeRoom));
+            officeLocked = false;
+            // Paint contours on the furniture. Workers crossing the floor
+            // occlude them, but the captions and hit targets stay in front.
+            var accents = UiKit.Rect("Office details", officeRoom);
+            UiKit.Place(accents, Vector2.zero, Vector2.zero, Vector2.zero, Vector2.zero, RoomSize);
+            officeDetails = accents.gameObject.AddComponent<OfficeDetails>();
+            officeDetails.raycastTarget = false;
+            var floor = OfficeLayer("Office floor", officeRoom);
+            officeActors = OfficeActors.Create(host, behind, floor, MineArt.OfficeDot, new Vector2(975, 362),
+                new Vector2(1785, 215), AnnexWidth);
+            PlaceOffice(officePan.Fraction);
+
+            officeTargets = OfficeLayer("Office actions", officeRoom);
+            var hints = OfficeLayer("Prop captions", officeTargets);
+
+            OfficeProp Bind(OfficeItem item, string name, Rect area, string icon,
+                string caption, Vector2 point, float width, UnityEngine.Events.UnityAction action)
+            {
+                return officeProps[(int)item] = OfficeProp.Create(officeTargets, hints, name, area, icon, caption, point, width, () =>
+                {
+                    if (stageBusy || host.MenuOpen || SystemOpen || ConfirmOpen || StagePageOpen ||
+                        ColonyMapOpen || hud.Panels.Open != PanelId.None || officePan.Dragging) return;
+                    action();
+                });
+            }
+
+            var desk = Bind(OfficeItem.Desk, "Manager desk", new Rect(663, 210, 563, 199),
+                "upgrade", loc.T("stage.skills"), new Vector2(938, 316), 226, OpenNotebook);
+            // The lamp and the small notebook are part of the same work surface.
+            var lamp = UiKit.Flat("Reading lamp", desk.Bounds, Color.clear);
+            UiKit.Place(lamp.rectTransform, Vector2.zero, Vector2.zero, Vector2.zero,
+                new Vector2(31, 199), new Vector2(115, 94));
+            lamp.raycastTarget = true;
+            bool next = !w.ContinuousMining && !w.FinalStage && w.StageCleared && w.NextStageUnlocked;
+            Bind(OfficeItem.Door, "Office exit", new Rect(1683, 215, 206, 389), "pickaxe",
+                w.ContinuousMining ? JoinFieldText() : loc.T(next ? "stage.dig_next" : "stage.dig"),
+                new Vector2(1786, 174), 222, StartDig);
+            Bind(OfficeItem.Board, "Resume board", new Rect(1263, 311, 382, 291),
+                "recruit", loc.T("stage.resumes"), new Vector2(1454, 432), 198, () =>
+                {
+                    if (StageResumesOpen) OpenResumes();
+                    else MineAudio.Cue("reject");
+                });
+            Bind(OfficeItem.Window, "Mine window", new Rect(65, 430, 383, 217),
+                "exit", loc.T("stage.main"), new Vector2(254, 689), 202, ReturnToTitle);
+            var ledger = Bind(OfficeItem.Ledger, "Relic ledger", new Rect(1076, 391, 119, 143),
+                "relic_book", loc.T("relic.title"), new Vector2(1136, 576), 287, OpenRelicBook);
+            ledger.AddTotal();
+            hubRelicCount = ledger.Detail;
+            RefreshRelicCounts();
+            officeControls = OfficeLayer("Office controls", hubRoot);
+            BuildStaff();
+        }
+
+        // These stay in the room through the walkout, behind the passing miners.
+        private void FurnishOffice(RectTransform behind)
+        {
+            // Keep the title and localised count legible over the painted plaques.
+            var title = MineArt.Title(behind);
+            title.raycastTarget = false;
+            title.preserveAspect = true;
+            UiKit.Place(title.rectTransform,Vector2.zero,Vector2.zero,Vector2.zero,
+                new Vector2(164,568),new Vector2(176,40));
+            displayedCrew = w.Crew.ActiveCount;
+            hubCrewCount = UiKit.Line(behind,CrewCountText(),Theme.F18,Theme.Bone,TextAnchor.MiddleCenter);
+            hubCrewCount.name = "Crew total";
+            hubCrewCount.raycastTarget = false;
+            UiKit.Place(hubCrewCount.rectTransform,Vector2.zero,Vector2.zero,Vector2.zero,
+                new Vector2(1384,336),new Vector2(144,40));
+
+            var cover = UiKit.Rect("Ledger on stand",behind).gameObject.AddComponent<RawImage>();
+            UiKit.Place(cover.rectTransform,Vector2.zero,Vector2.zero,Vector2.zero,
+                new Vector2(1080,392),new Vector2(112,136));
+            cover.texture = MineArt.OfficeBook();
+            cover.raycastTarget = false;
+        }
+
+        private void BuildOfficeControls(RectTransform header)
+        {
+            BuildWorkshopLauncher();
+            // Keep the floor clear. Only the current wheel value temporarily replaces the hint.
+            var guide = UiKit.Rect("Office guide", officeControls);
+            UiKit.Place(guide, Vector2.right, Vector2.right, Vector2.right, new Vector2(-24,24), new Vector2(236,54));
+            MineArt.ShiftPlate(guide);
+            guideKey = MineArt.ShiftKey(guide,"Alt",56);
+            UiKit.Center(guideKey.rectTransform,-77,1,56,34);
+            guideArea = guide;
+            panCaption = UiKit.Line(guide, GuideText(), Theme.F18, Theme.Bone, TextAnchor.MiddleCenter);
+            UiKit.Stretch(panCaption.rectTransform, 70, 2, 8, 0);
+            panCaption.raycastTarget = false;
+            panNotice = 0f;
+            if (w.ContinuousMining)
+            {
+                observeCrew = UiKit.Button(header, UiKit.Ic("map"), WatchFieldText(), Theme.F18,
+                    ButtonKind.Secondary, () => WatchHaul());
+                observeCrew.Rt.name = "Observe mine";
+                MineArt.ShiftButton(observeCrew);
+                observeCrew.Tip(ColonyText("인부들의 작업을 지켜보고 원하는 때에 직접 합류하세요.",
+                    "Watch your crew and join when you want.", "作業の様子を見て、好きな時に合流できます。"));
+                PlaceObserveButton();
+            }
+            else if (w.CanSkipCommute)
+            {
+                skipCheck = UiKit.Blank(header, ButtonKind.Secondary, ToggleCommute);
+                skipCheck.Label = UiKit.Line(skipCheck.Rt,
+                    ColonyText("출근 연출 스킵하기", "Skip departure", "出勤演出をスキップ"),
+                    Theme.F18, Color.white, TextAnchor.MiddleCenter);
+                skipCheck.Rt.name = "Skip departure";
+                UiKit.Place(skipCheck.Rt, Vector2.one, Vector2.one, Vector2.one, new Vector2(-24,-11), new Vector2(254,48));
+                MineArt.ShiftButton(skipCheck);
+                var box = UiKit.Flat("Checkbox", skipCheck.Rt, UiKit.ActionInk).rectTransform;
+                UiKit.Center(box, -99, 0, 28, 28);
+                var well = UiKit.Flat("Check well",box,new Color32(255,246,205,255));
+                UiKit.Center(well.rectTransform, 0, 0, 24, 24);
+                skipCheck.Icon = UiKit.Icon(box, UiKit.Ic("check"), 22, Color.white);
+                UiKit.Center(skipCheck.Icon.rectTransform, 0, 0, 22, 22);
+                skipCheck.Icon.gameObject.SetActive(w.SkipCommute);
+                skipCheck.SetSelected(w.SkipCommute,true);
+                UiKit.Stretch(skipCheck.Label.rectTransform, 48, 0, 8, 0);
+                skipCheck.Apply();
+            }
+            officePrompt = UiKit.Rect("Skip this departure", hubRoot);
+            UiKit.Place(officePrompt, Vector2.right, Vector2.right, Vector2.right,
+                new Vector2(-32, 32), new Vector2(310, 62));
+            MineArt.ShiftPlate(officePrompt);
+            var key = MineArt.ShiftKey(officePrompt,"Space",82);
+            UiKit.TopLeft(key.rectTransform,12,13,82,34);
+            var skip = UiKit.Line(officePrompt, ColonyText("바로 일하러 가기!", "Get to work!", "すぐに出発！"),
+                Theme.F18, Theme.Bone, TextAnchor.MiddleCenter);
+            UiKit.Stretch(skip.rectTransform,94,2,8,0);
+            officePrompt.gameObject.SetActive(false);
+        }
+
+        private string JoinFieldText() => ColonyText("현장 합류", "Join crew", "現場合流");
+        private string WatchFieldText() => ColonyText("현장 보기", "Watch crew", "現場を見る");
+        private string GuideText() => ColonyText("소품 안내", "Show actions", "操作ガイド");
+
+        private void PlaceObserveButton()
+        {
+            if (observeCrew == null) return;
+            bool compact = hud.LogicalSize.x < StripWidth + 2 * (224 + 40 + 12);
+            UiKit.Place(observeCrew.Rt, Vector2.one, Vector2.one, Vector2.one,
+                new Vector2(-24, compact ? -104 : -11), new Vector2(200, 48));
+        }
+
+        private void ToggleCommute()
+        {
+            if (stageBusy || !w.CanSkipCommute) return;
+            w.SkipCommute = !w.SkipCommute;
+            skipCheck.Icon.gameObject.SetActive(w.SkipCommute);
+            skipCheck.SetSelected(w.SkipCommute,true);
+            if (host is GameBootstrap boot) boot.SaveGame(true);
+            else host.SaveGame();
+        }
+
+        private void FrameOfficeAtRest()
+        {
+            staffView = hud.LogicalSize;
+            float frame = staffView.x / RoomScale(staffView);
+            officePan.Frame((AnnexWidth + (RoomSize.x - frame) * (frame > RoomSize.x ? .87f : .68f)) /
+                Mathf.Max(1, OfficeWidth - frame));
+        }
+
+        private static float RoomScale(Vector2 view)
+        {
+            // Leave the window and the brass door handle in view at rest on 4:3.
+            // The extra ceiling and floor strips give us 205 units of vertical leeway.
+            float height = view.y - 80;
+            float standard = Mathf.Max(height / 952f, view.x * 1.04f / RoomSize.x);
+            float narrow = Mathf.Max(height / 1024f, view.x * 1.30f / RoomSize.x);
+            float wide = Mathf.Max(height / 884f, view.x * 1.03f / OriginalWidth);
+            return Mathf.Max(view.x / OriginalWidth, Mathf.Min(wide, Mathf.Min(standard, narrow)));
+        }
+
+        private void PlaceOffice(float fraction, float cameraMove = 0)
+        {
+            Vector2 view = hud.LogicalSize;
+            float scale = RoomScale(view);
+            scale = Mathf.Lerp(scale, Mathf.Max(scale, view.y / RoomSize.y), cameraMove);
+            view.y -= 80 * (1f - cameraMove);
+            Vector2 overflow = new Vector2(OfficeWidth, RoomSize.y) * scale - view;
+            // On very wide monitors crop the ceiling and floor equally. Never cut
+            // off the desk or the door just to fill a panoramic display.
+            officeRoom.localScale = new Vector3(scale, scale, 1);
+            float floor = -overflow.y * .5f;
+            if (overflow.y < 0) floor = Mathf.Max(-overflow.y * .28f, -overflow.y - 105f * scale);
+            officeRoom.anchoredPosition = new Vector2(AnnexWidth * scale - overflow.x * Mathf.Clamp01(fraction), floor);
+            DressWing();
+        }
+
+        private void SetOfficeTargetsActive(bool visible)
+        {
+            officeTargets.gameObject.SetActive(visible);
+            officeDetails.gameObject.SetActive(visible);
+        }
+
+        private void TickOffice(float dt)
+        {
+            if (TickStaff(dt)) return;
+            int count=w.Crew.ActiveCount;
+            bool showWorkshop = ShowWorkshopLauncher;
+            if (workshopLauncher.gameObject.activeSelf != showWorkshop)
+                workshopLauncher.gameObject.SetActive(showWorkshop);
+            if (staffView != hud.LogicalSize || count != roomStaff)
+            {
+                PlaceObserveButton();
+                FitCrew(count);
+                if (staffView != hud.LogicalSize) FrameOfficeAtRest();
+                else
+                {
+                    // Preserve the stretch of floor the player was watching.
+                    float roomZoom=RoomScale(staffView);
+                    officePan.Frame((AnnexWidth*roomZoom-officeRoom.anchoredPosition.x) /
+                        Mathf.Max(1,OfficeWidth*roomZoom-staffView.x));
+                }
+                PlaceOffice(officePan.Fraction);
+                officeActors.FrameFloor(AnnexWidth);
+            }
+            var board = officeProps[(int)OfficeItem.Board];
+            bool locked = !StageResumesOpen;
+            if (officeLocked != locked)
+            {
+                officeLocked = locked;
+                board.SetHiring(locked, locked ?
+                    ColonyText("복귀 후 이용 가능", "Available after return", "帰還後に利用可能") : loc.T("stage.resumes"));
+            }
+
+            bool ready = !stageBusy && !ColonyMapOpen && !ConfirmOpen && !RelicRewardOpen;
+            Vector2 view = hud.LogicalSize;
+            if (ready)
+            {
+                officePan.Read(host.PointerScreen, OfficeWidth * RoomScale(view), view.x, dt);
+                if (officeSensitivity != officePan.Sensitivity)
+                {
+                    officeSensitivity = officePan.Sensitivity;
+                    guideKey.gameObject.SetActive(false);
+                    UiKit.Stretch(panCaption.rectTransform,8,2,8,0);
+                    panNotice = 1.25f;
+                    panCaption.text = ColonyText("휠 감도", "Pan sensitivity", "移動感度") + "   " +
+                        Mathf.RoundToInt(100 * officeSensitivity) + "%";
+                }
+            }
+            if (panNotice > 0 && (panNotice -= dt) <= 0)
+            {
+                panCaption.text = GuideText();
+                guideKey.gameObject.SetActive(true);
+                UiKit.Stretch(panCaption.rectTransform,70,2,8,0);
+            }
+            PlaceOffice(officePan.Fraction);
+            officeActors.Tick(-1);
+            if (displayedCrew != officeActors.WaitingCount)
+            {
+                displayedCrew = officeActors.WaitingCount;
+                hubCrewCount.text = CrewCountText();
+            }
+            float scale = officeRoom.localScale.x;
+            Vector2 origin = -officeRoom.anchoredPosition / scale;
+            Rect visible = new Rect(origin, (view - new Vector2(0, 92)) / scale);
+            var keyboard = Keyboard.current;
+            bool inspect = ready && !officePan.Dragging && !officeActors.Hovering;
+            bool all = inspect && ((keyboard != null && keyboard.leftAltKey.isPressed) ||
+                RectTransformUtility.RectangleContainsScreenPoint(guideArea, host.PointerScreen,
+                    ViewSize.Offscreen ? host.CameraCtl.Cam : null));
+            int hover = -1, lesson = -1, available = 0;
+            for (int i = 0; i < officeProps.Length; i++)
+            {
+                var prop = officeProps[i];
+                if (ready && prop.isActiveAndEnabled && !prop.Locked) available |= 1 << i;
+                if (inspect && prop.Hovered) hover = i;
+                if (inspect && officeLesson == prop.Bounds) lesson = i;
+                prop.ShowLabel(all || (inspect && prop.Hovered), visible);
+            }
+            officeActors.RespectCaptions(officeProps);
+            bool teaching = hover < 0 && !all && lesson >= 0;
+            int focus = teaching ? lesson : hover;
+            if (focus >= 0 && (available & (1 << focus)) == 0) focus = -1;
+            officeDetails.Tick(available, focus,
+                inspect && !all && hover < 0 && !teaching && !DeviceSettings.ReduceMotion, dt);
+        }
+
+        private void ReturnToOffice()
+        {
+            if (stageBusy || Commuting || w.StagePhase != StagePhase.Running) return;
+            if (!w.ContinuousMining && w.ReturningToPost) w.CancelReturn();
+            else
+            {
+                if (w.ContinuousMining && host.IsPaused) host.TogglePause();
+                w.RequestStageEnd();
+            }
+            stripPoll = 0f;
+        }
+
+        private void StartDig()
+        {
+            if (stageBusy || hubRoot == null || StagePageOpen || ConfirmOpen || ColonyMapOpen ||
+                host.MenuOpen || w.StagePhase != StagePhase.Hub) return;
+
+            stageBusy = true;
+            // The first trip introduces the door. Later visits only use a
+            // short wipe; the crew are already at their work faces.
+            skippedRun = w.ContinuousMining ? w.HasLeftOffice || DeviceSettings.ReduceMotion : w.SkipCommute;
+            if (!skippedRun) officeControls.gameObject.SetActive(false);
+            SetOfficeTargetsActive(false);
+            UiTooltip.Press();
+            if (EventSystem.current != null) EventSystem.current.SetSelectedGameObject(null);
+            RectTransform cover = OfficeLayer("Departure diamonds", (RectTransform)layer.parent);
+            UiKit.OwnCanvas(cover, true);
+            commuteWipe = cover.gameObject.AddComponent<OfficeDiamondWipe>();
+            commuteWipe.raycastTarget = true;
+            commuteTime = skippedRun ? RunSeconds : 0;
+            TickCommute(0);
+        }
+
+        internal void SkipOfficeRun()
+        {
+            if (!Commuting || commuteTime >= RunSeconds) return;
+            skippedRun = true;
+            commuteTime = RunSeconds;
+        }
+
+        // One presentation clock, independent of pause and the mine's speed.
+        // The wipe lives above the whole HUD so that it survives removing the office.
+        private void TickCommute(float dt)
+        {
+            commuteTime += dt * (w.ContinuousMining ? (skippedRun ? 6f : 3.5f) : 1f);
+            float t = CommuteSeconds;
+            const float swap = RunSeconds + CoverSeconds;
+            const float uncover = swap + HoldSeconds;
+            const float end = uncover + RevealSeconds;
+            if (hubRoot != null)
+            {
+                officePrompt.gameObject.SetActive(t < RunSeconds);
+                if (!skippedRun) AnimateDeparture(t);
+                if (t >= swap)
+                {
+                    hud.Panels.Close();
+                    HideHub();
+                    if (w.ContinuousMining && host.IsPaused) host.TogglePause();
+                    w.StartStage();
+                    stageSeen = w.StagePhase;
+                    if (w.ContinuousMining)
+                        host.CameraCtl.LookAt(w.Player.Motor.X, w.Player.Motor.Y + .6);
+                    else host.CameraCtl.ReturnToPlayer();
+                }
+            }
+            float amount = t < uncover ? (t - RunSeconds) / CoverSeconds : (end - t) / RevealSeconds;
+            commuteWipe.SetCover(Mathf.Clamp01(amount));
+            if (t < end) return;
+            commuteWipe.gameObject.SetActive(false);
+            Object.Destroy(commuteWipe.gameObject);
+            commuteWipe = null;
+            stageBusy = false;
+        }
+
+        private void AnimateDeparture(float t)
+        {
+            officeActors.Tick(Mathf.Min(t, RunSeconds));
+            float open = officeActors.DoorOpen01;
+            officeOpening.gameObject.SetActive(open > 0);
+            officeLeaf.sizeDelta = new Vector2(DoorLeaf.width * Mathf.Cos(1.46f * open), DoorLeaf.height);
+            // Reframe before the leader starts running even if the camera was left at the lockers.
+            float travel=Mathf.Max(1,OfficeWidth-hud.LogicalSize.x/RoomScale(hud.LogicalSize));
+            float start = Mathf.SmoothStep(officePan.Fraction, Mathf.Max(0,1-120f/travel), t / .28f);
+            float pan = Mathf.SmoothStep(start, 1, Mathf.InverseLerp(975, 1560, officeActors.LeaderX));
+            PlaceOffice(pan, Mathf.SmoothStep(0f, 1f, t / .42f));
+        }
+    }
+}

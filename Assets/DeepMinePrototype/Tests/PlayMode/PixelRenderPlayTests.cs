@@ -31,6 +31,42 @@ namespace DeepMine.Tests
         }
 
         [UnityTest]
+        public IEnumerator SolidTerrainMasksTheMinerWithoutAnOverlay()
+        {
+            bool testMode = GameBootstrap.TestMode;
+            try
+            {
+                yield return Boot();
+                var host = GameBootstrap.Instance;
+                host.CloseMainMenu();
+                if (host.World.StagePhase == StagePhase.Hub) host.World.StartStage();
+                for (int i = 0; i < 10; i++) yield return null;
+
+                Assert.IsTrue(host.Characters.TryGetRig(host.World.Player.Id, out _, out _, out _));
+                Assert.IsNotNull(RenderMaterials.SolidMask);
+                var terrain = host.TerrainView.GetComponentsInChildren<SpriteRenderer>();
+                Assert.IsTrue(System.Array.Exists(terrain, r => r.enabled &&
+                    System.Array.IndexOf(r.sharedMaterials, RenderMaterials.SolidMask) >= 0));
+                Assert.AreEqual("DeepMine/Sprite-Lit-PixelAA", RenderMaterials.CharacterLit.shader.name);
+                var rigs = host.Characters.GetComponentsInChildren<CharacterVisualRig>();
+                Assert.IsNotEmpty(rigs);
+                foreach (var rig in rigs)
+                {
+                    foreach (var part in rig.GetComponentsInChildren<SpriteRenderer>())
+                    {
+                        if (!part.enabled || part.sprite == null) continue;
+                        Assert.IsTrue(part.sharedMaterial == RenderMaterials.CharacterLit ||
+                            part.sharedMaterial == RenderMaterials.Silhouette, part.name + " bypasses terrain masking");
+                    }
+                }
+            }
+            finally
+            {
+                GameBootstrap.TestMode = testMode;
+            }
+        }
+
+        [UnityTest]
         public IEnumerator CameraStaysOnTheGridWhileTheWalkingMinerMovesThroughFractionalPixels()
         {
             bool testMode = GameBootstrap.TestMode;
@@ -136,7 +172,7 @@ namespace DeepMine.Tests
                 var host = GameBootstrap.Instance;
                 host.CloseMainMenu();
                 yield return null;
-                var rig = Object.FindAnyObjectByType<CharacterVisualRig>();
+                var rig = host.Characters.GetComponentInChildren<CharacterVisualRig>();
                 Assert.IsNotNull(rig);
                 rig.ResetPose();
                 rig.SetTool(null);
@@ -146,12 +182,17 @@ namespace DeepMine.Tests
                 var art = visible.sprite;
                 var texture = art.texture;
                 uint version = texture.updateCount;
-                Assert.IsFalse(texture.isReadable, "CPU pose drawing must be disabled");
+                // The editable atlas accepts PNG changes. Poses must use this one
+                // atlas without writing to it (updateCount is checked below).
+                var head = rig.Joint(RigJoint.Head).GetComponent<SpriteRenderer>().sprite;
+                Assert.AreSame(texture, head.texture);
+                StringAssert.EndsWith(".png", head.name);
                 float rigScale = Mathf.Abs(rig.transform.lossyScale.x);
                 for (int j = 0; j < (int)RigJoint.Count; j++)
                 {
                     var part = rig.Joint((RigJoint)j).GetComponent<SpriteRenderer>().sprite;
-                    Assert.AreEqual(WorldArtGrid.PixelsPerMeter, part.pixelsPerUnit / rigScale, .0001f,
+                    float density = (RigJoint)j == RigJoint.Head ? 2f : 1f;
+                    Assert.AreEqual(WorldArtGrid.PixelsPerMeter * density, part.pixelsPerUnit / rigScale, .0001f,
                         "world dots per metre for " + (RigJoint)j);
                 }
                 // The blade tip is three dots above the tail. One outline dot and

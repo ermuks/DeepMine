@@ -5,7 +5,7 @@ using UnityEngine;
 namespace DeepMine.Tests
 {
     /// <summary>
-    /// The skill web as shipped (Logs/SkillWeb/web_v2.py -> web_spec.json): skills open only through the web (a parent, a level of
+    /// The skill web as shipped: skills open only through the web (a parent, a level of
     /// another skill, the tile before), never through a stage. Places, prices, needs, no dead end, and the moment a deep
     /// node opens.
     /// </summary>
@@ -19,7 +19,7 @@ namespace DeepMine.Tests
 
         private static int Tiles(UpgradeDef d)
         {
-            return (d.costs.Length + UpgradeService.TierLevels - 1) / UpgradeService.TierLevels;
+            return UpgradeService.TierCount(d.costs.Length);
         }
 
         private static Vector2 Spot(UpgradeDef d, int tier)
@@ -39,7 +39,7 @@ namespace DeepMine.Tests
                 { continue; }
                 int more = d.webMore != null ? d.webMore.Length / 2 : 0;
                 Assert.AreEqual(w.Upgrades.SaleCap(d), d.costs.Length, d.id + ": one price per level sold");
-                Assert.AreEqual(Tiles(d), 1 + more, d.id + ": one place per tile of 5 levels, none left over");
+                Assert.AreEqual(Tiles(d), 1 + more, d.id + ": one place per visible tile");
                 for (int k = 1; k < d.costs.Length; k++)
                 {
                     Assert.GreaterOrEqual(d.costs[k], d.costs[k - 1], d.id + " level " + (k + 1) + " is not cheaper than the one before");
@@ -86,7 +86,7 @@ namespace DeepMine.Tests
                     count++;
                 }
             }
-            Assert.AreEqual(16, count, "the v2 web's 16 needs");
+            Assert.AreEqual(22, count, "all needs in the paced skill web");
         }
 
         [Test]
@@ -162,6 +162,12 @@ namespace DeepMine.Tests
             Assert.AreEqual("crew.backpack", id, "the card names the skill it waits for");
             Assert.AreEqual(12, level, "and the level");
             Assert.IsFalse(w.Upgrades.TryBuy("crew.moveSpeed"));
+            // Level 12 now begins another tile, so it also needs crew range 12.
+            Assert.IsTrue(w.Upgrades.FirstUnmet(w.Defs.GetUpgrade("crew.backpack"), out id, out level));
+            Assert.AreEqual("crew.range", id);
+            Assert.AreEqual(12, level);
+            while (w.Upgrades.Level("crew.range") < level)
+                Assert.IsTrue(w.Upgrades.TryBuy("crew.range"));
             Assert.IsTrue(w.Upgrades.TryBuy("crew.backpack"), "the 12th level of the crew's backpack");
             Assert.IsTrue(w.Upgrades.ForSale(walk), "opens it at once");
             Assert.IsTrue(w.Upgrades.TryBuy("crew.moveSpeed"));
@@ -171,17 +177,17 @@ namespace DeepMine.Tests
         [Test]
         public void ALaterTileOfAChainWaitsForItsNeedAndOnlyForIt()
         {
-            // economy.sell: levels 1-5 open with the player's backpack; level 6 (the second tile) waits for haggling at 3,
+            // Levels 1-6 open with the backpack. Level 7 (third tile) waits for haggling level 3,
             // whatever money and stages say.
             GameWorld w = TestWorlds.New();
             w.Wallet.Earn(4000000000000000000L);
             UpgradeDef sell = w.Defs.GetUpgrade("economy.sell");
             Assert.IsTrue(DebugWorldTools.BuyWithChain(w, "player.backpack"));
-            for (int k = 0; k < 5; k++)
+            for (int k = 0; k < 6; k++)
             {
-                Assert.IsTrue(w.Upgrades.TryBuy("economy.sell"), "level " + (k + 1) + " of the first tile");
+                Assert.IsTrue(w.Upgrades.TryBuy("economy.sell"), "level " + (k + 1));
             }
-            Assert.IsFalse(w.Upgrades.ForSale(sell), "the second tile waits");
+            Assert.IsFalse(w.Upgrades.ForSale(sell), "the third tile waits");
             string id;
             int level;
             Assert.IsTrue(w.Upgrades.FirstUnmet(sell, out id, out level));
@@ -198,26 +204,38 @@ namespace DeepMine.Tests
             Assert.IsTrue(w.Upgrades.TryBuy("player.haggle"));
             Assert.IsTrue(w.Upgrades.ForSale(sell), "at 3 it opens");
             Assert.IsTrue(w.Upgrades.TryBuy("economy.sell"));
-            Assert.AreEqual(6, w.Upgrades.Level("economy.sell"));
+            Assert.AreEqual(7, w.Upgrades.Level("economy.sell"));
         }
 
         [Test]
-        public void ASaveFromTheOldWebKeepsEveryLevelAndNeverLocksForGood()
+        public void ASaveFromTheOldWebConvertsExcessPurchasesOnceAndNeverLocksForGood()
         {
             // Before: crew.talent hung from crew.slots, dynamite went to 10 levels and crew.power to 10.
             GameWorld a = TestWorlds.New();
             a.Upgrades.SetLevel("crew.recruit", 1);
-            a.Upgrades.SetLevel("crew.slots", 8);
+            a.Upgrades.SetLevel("crew.slots", 7);
             a.Upgrades.SetLevel("crew.talent", 3);
-            a.Upgrades.SetLevel("player.dynamite", 8);
+            a.Upgrades.SetLevel("player.dynamite", 1);
+            a.Upgrades.SetLevel("crew.dynamite", 1);
             a.Upgrades.SetLevel("crew.power", 10);
-            string json = JsonUtility.ToJson(SaveSystem.Capture(a, null));
+            SaveData old = SaveSystem.Capture(a, null);
+            old.upgrades.Find(e => e.id == "player.dynamite").level = 8;
+            old.upgrades.Find(e => e.id == "crew.slots").level = 8;
+            string json = JsonUtility.ToJson(old);
             GameWorld b = TestWorlds.New();
             SaveSystem.Apply(b, JsonUtility.FromJson<SaveData>(json));
             Assert.AreEqual(3, b.Upgrades.Level("crew.talent"), "owned levels stay");
-            Assert.AreEqual(8, b.Upgrades.Level("player.dynamite"), "above the new last level too");
+            Assert.AreEqual(1, b.Upgrades.Level("player.dynamite"));
+            Assert.AreEqual(4, b.Upgrades.Level("player.dynamiteInterval"));
+            Assert.AreEqual(3, b.Upgrades.Level("player.dynamiteRadius"));
+            Assert.AreEqual(0, b.Upgrades.Level("crew.dynamite"));
+            Assert.AreEqual(7, b.Upgrades.Level("crew.slots"));
+            Assert.AreEqual(a.Wallet.BalanceCents + 1850000, b.Wallet.BalanceCents);
+            var c = TestWorlds.New();
+            SaveSystem.Apply(c, SaveSystem.Capture(b, null));
+            Assert.AreEqual(b.Wallet.BalanceCents, c.Wallet.BalanceCents);
+            Assert.AreEqual(4, c.Upgrades.Level("player.dynamiteInterval"));
             Assert.AreEqual(10, b.Upgrades.Level("crew.power"));
-            Assert.AreEqual(b.Defs.GetUpgrade("player.dynamite").values[8], b.Upgrades.Value("player.dynamite"), 0f, "with their effect");
             Assert.IsTrue(b.Upgrades.IsMaxed(b.Defs.GetUpgrade("player.dynamite")), "nothing more is sold");
             Assert.IsTrue(b.Upgrades.IsMaxed(b.Defs.GetUpgrade("crew.power")));
             UpgradeDef talent = b.Defs.GetUpgrade("crew.talent");
@@ -236,22 +254,20 @@ namespace DeepMine.Tests
             Assert.IsNotNull(haggle);
             Assert.IsTrue(InWeb(haggle));
             w.Upgrades.SetLevel("economy.sell", 5);
-            double before = w.SellMultiplierPermille;
+            double before = (double)w.SellMultiplierPermille;
             w.Upgrades.SetLevel("player.haggle", 5);
-            double after = w.SellMultiplierPermille;
+            double after = (double)w.SellMultiplierPermille;
             Assert.AreEqual(before * haggle.values[5] / 1000.0, after, before * 0.002 + 2.0, "x" + haggle.values[5] / 1000.0);
         }
 
         [Test]
-        public void TheStagePricesAreOnePerStageAndRise()
+        public void AllPostsOpenForDepthAndLeaveMoneyForSkills()
         {
             GameWorld w = TestWorlds.New();
             long[] p = w.Stage.unlockCents;
-            Assert.AreEqual(21, p.Length, "stages 2 to 22");
-            for (int i = 1; i < p.Length; i++)
-            {
-                Assert.Greater(p[i], p[i - 1], "stage " + (i + 2) + " costs more than stage " + (i + 1));
-            }
+            Assert.AreEqual(w.FinalStageNumber - 1, p.Length, "one entry fee up to the oil field");
+            for (int i = 0; i < p.Length; i++)
+                Assert.Zero(p[i], "Depth alone opens stage " + (i + 2));
         }
 
         /// <summary>The crew's backpack to a level, each level bought with what the web asks for first.</summary>

@@ -116,12 +116,15 @@ namespace DeepMine
         /// Passes every step that is done, in one call (so a player ahead of the tutorial is never shown a step for a frame).
         /// Returns true when the step changed; Step is -1 once the last one is done.
         /// </summary>
-        public bool Advance(TutorialFacts f)
+        public bool Advance(TutorialFacts f, bool stageRules = false)
         {
             if (Step < 0)
             { return false; }
             int next = Step;
-            while (next < Steps && Done(next, f))
+            // A stage player may dig before walking. New hires go to work at
+            // departure, so the classic crew placement lesson does not apply.
+            while (next < Steps && (Done(next, f) ||
+                (stageRules && ((next == Move && f.Dug) || next == Deploy))))
             {
                 next++;
             }

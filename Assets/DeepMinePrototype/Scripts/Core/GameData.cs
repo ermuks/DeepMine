@@ -6,7 +6,7 @@ namespace DeepMine
 {
     // ------------------------------------------------------------------------------------------------
     // JSON data contracts (JsonUtility). Every number here is a tuning value, not a confirmed design value,
-    // unless the design document fixed it (1 cm cells, 4 km/h base speed, 1 strike per click, 100,000 m goal).
+    // unless the design document fixed it (1 cm cells, 4 km/h base speed, 1 strike per click, 1 km oil field).
     // ------------------------------------------------------------------------------------------------
 
     [Serializable]
@@ -46,7 +46,7 @@ namespace DeepMine
         /// <summary>Stage walking and climbing only. Resume rolls and upgrade tables keep their original units.</summary>
         public float movementSpeedFactor = 1f;
         /// <summary>Depth (m) each stage must reach, counted from the surface; past the table every stage adds depthStepAfter.</summary>
-        public float[] depths = new float[] { 5f, 16f, 40f, 80f, 150f, 240f, 320f, 400f, 500f, 600f, 700f };
+        public float[] depths = new float[] { 3f, 10f, 25f, 50f, 100f, 200f, 300f, 400f, 500f, 600f, 700f, 800f, 900f, 1000f };
         public float depthStepAfter = 100f;
         /// <summary>Stamina lost per second of moving with anything in the backpack (before upgrades).</summary>
         public float carryDrainPerSecond = 1f;
@@ -58,7 +58,8 @@ namespace DeepMine
         public float fitWidthMeters = 0.3f;
         public float fitHeightMeters = 0.8f;
         /// <summary>Diameter (cm) of one strike per range level: a circle with a ragged rim.</summary>
-        public int[] digSizes = new int[] { 10, 12, 15, 19, 24, 30, 37, 45, 54, 64, 75, 87, 100, 114, 129, 145, 162, 180, 199, 219, 240 };
+        // Indices 21 and 22 are only for relic bonuses above fully upgraded equipment.
+        public int[] digSizes = new int[] { 14, 16, 19, 21, 24, 30, 37, 45, 54, 64, 75, 87, 100, 114, 129, 145, 162, 180, 199, 219, 240, 262, 285 };
         public int valueDivisor = 100;
         public int dynamiteRadiusCells = 45;
         public float dynamiteThrowSpeed = 7f;
@@ -72,16 +73,10 @@ namespace DeepMine
         /// </summary>
         public float noWorkEndSeconds = 60f;
         /// <summary>
-        /// Stage entry costs in cents, starting with stage 2. Prices level off when
-        /// successive 100 m bands have the same ore pool and similar sale values.
+        /// All thirteen posts open on reaching their depth. Keep the legacy
+        /// table for old data packs which explicitly set a cost.
         /// </summary>
-        public long[] unlockCents = new long[] {
-            15_000, 80_000, 1_200_000, 15_000_000, 150_000_000,
-            3_500_000_000, 45_000_000_000, 100_000_000_000, 140_000_000_000, 160_000_000_000,
-            180_000_000_000, 190_000_000_000, 200_000_000_000, 210_000_000_000, 220_000_000_000,
-            225_000_000_000, 230_000_000_000, 235_000_000_000, 240_000_000_000, 245_000_000_000,
-            250_000_000_000
-        };
+        public long[] unlockCents = new long[13];
         public float unlockGrowthAfter = 1f;
         /// <summary>
         /// Pickaxe strength per stage (index 0 = stage 1; past the table the last value): 2 loose ground, 3 stone, 4 the
@@ -472,7 +467,7 @@ namespace DeepMine
         public string[] from;
         /// <summary>The upgrade web: column and row of its node (row grows downward); empty = not in the web.</summary>
         public float[] web;
-        /// <summary>The skill web's later tiles of this skill (5 levels each after the first), as x,y pairs.</summary>
+        /// <summary>The skill web's later tiles of this skill, as x,y pairs.</summary>
         public float[] webMore;
         /// <summary>Sales stop at this level; levels already bought stay (-1 = no cap).</summary>
         public int maxBuyLevel = -1;
@@ -481,8 +476,8 @@ namespace DeepMine
     }
 
     /// <summary>
-    /// A later tile of a skill's chain (5 levels each) is sold only once another skill has reached a level: the first level
-    /// of tile `tier` (0 = levels 1-5, 1 = levels 6-10, ...) waits for skill `id` at `level`.
+    /// A later tile of a skill's chain waits for skill `id` at `level`. Tile indices start at zero
+    /// and follow UpgradeService.TierForNext, also used by the skill web.
     /// </summary>
     [Serializable]
     public class SkillNeed
@@ -663,7 +658,8 @@ namespace DeepMine
         public float baseIntervalSeconds = 300f;
         public int maxPendingResumes = 12;
         public long hireBaseCostCents = 25000;
-        public int hireCostGrowthPermille = 1120;
+        public int hireCostGrowthPermille = 1040;
+        public int stageHireCostGrowthPermille = 2250;
         /// <summary>A hire also pays this permille of the crew gear's per-earner price (0 = fee only).</summary>
         public int hireGearPermille;
         public float mineRateMin = 0.5f;

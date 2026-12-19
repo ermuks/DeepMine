@@ -1,4 +1,4 @@
-// node Tools/Audio/check-mining.cjs <before> [after] [after-live] [--check]
+// node Tools/Audio/check-mining.cjs <before> [after] [after-live] [--check] [--legacy]
 // Inputs: PCM16 bank folders, single WAV files, or game.wav + events.csv folders.
 // A third path pairs the new WAV bank with a separately recorded listener mix.
 // This reads the exported samples as-is, including both channels of stereo captures.
@@ -78,7 +78,7 @@ function measure({data,rate,channels},start=0,end=data.length/channels/rate) {
 
 const groups=['earth','sand','softrock','stone','ore','blocked','collect','full','swing','step','rung','land',
     'blast','clear','sale','cave','reject','throw','tired','surface','rain',
-    'click','toggle','open','back','paper','hire','upgrade','depart','return'];
+    'click','hover','toggle','open','back','paper','hire','upgrade','depart','return'];
 function inspect(dir,live=dir) {
     if (fs.statSync(dir).isFile()) return {sample:[measure(wav(dir))]};
     const result={},bank={};
@@ -121,8 +121,11 @@ function line(clips) {
     const bass=clips.reduce((s,c)=>s+c.bass,0)/clips.length;
     return [(100*bass).toFixed(1).padStart(5)+'%',mean('high'),mean('treble'),peak.padStart(6),String(worst.frequency||'-').padStart(5)].join(' ');
 }
+module.exports = { measure };
+if (require.main === module) {
 const check=process.argv.includes('--check');
-const [before,after,live]=process.argv.slice(2).filter(arg=>arg!=='--check');
+const legacy=process.argv.includes('--legacy');
+const [before,after,live]=process.argv.slice(2).filter(arg=>arg!=='--check' && arg!=='--legacy');
 if (!before) throw Error('Usage: node Tools/Audio/check-mining.cjs <before> [after] [after-live]');
 const old=inspect(before),next=after?inspect(after,live):{};
 console.log('Energy below 250 Hz (%) and above each cutoff (dB), equal weight per take. Ring = worst sustained narrow peak above 1 kHz relative to the loudest frame (dB).');
@@ -137,16 +140,29 @@ if (check) {
     const current=after?next:old;
     if(live && !current['live-dig']) throw Error('Missing listener capture: '+live);
     for (const group of [...groups,'ore+pickup','blocked+full']) {
+        if(legacy && group==='hover')continue;
         if(!current[group]?.length) throw Error('Missing group: '+group);
         for(const [index,clip] of current[group].entries()) {
             // Keep a presence band for repeated impacts. Limit the very bright
             // edge separately so a muffled or silent attack cannot "win".
             const strike=['earth','sand','softrock','stone','ore','ore+pickup','blocked','step','swing'].includes(group);
-            if ((strike && (db(clip.high)<-22 || clip.bass>.45)) ||
-                db(clip.high)>-10 || db(clip.treble)>-22 || db(clip.ring)>-21) {
+            const high=db(clip.high), air=db(clip.treble), ring=db(clip.ring);
+            // The earlier quiet bank used an upper limit of -22 dB at 5 kHz.
+            // The clear bank needs a *floor* for pick and UI detail. Keep an
+            // upper bound too, and reject a lingering whistle separately.
+            const metal=group==='ore'||group==='ore+pickup';
+            const contact=['earth','sand','softrock','stone','click','hover','toggle'].includes(group)||metal;
+            const texture=['swing','throw','surface','rain','cave'].includes(group);
+            const previous=(strike && (high < -22 || clip.bass>.45)) || high > -10 || air > -22 || ring > -21;
+            const clear=(contact && (clip.bass>.45 || high < -16 || air < -20)) ||
+                (strike && (high < -19 || air < -22 || clip.bass>.45)) ||
+                high > (texture ? -1 : -4) || air > (texture ? -4 : -9) ||
+                ring > (metal ? -16 : -21);
+            if (legacy ? previous : clear) {
                 console.error('Check '+group+' #'+(index+1)+': '+line([clip]));
                 process.exitCode=1;
             }
         }
     }
+}
 }

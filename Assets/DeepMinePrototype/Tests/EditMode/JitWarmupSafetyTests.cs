@@ -58,6 +58,10 @@ namespace DeepMine.Tests
             int missing;
             List<MethodBase> methods = JitWarmup.Resolve(JitWarmupList.Methods, out missing);
             Assert.Greater(methods.Count, 1000);
+            var strikeMethods = JitWarmup.ResolveFirstStrike(out int missingStrike);
+            Assert.Zero(missingStrike, "Stale method in first-strike warm-up");
+            Assert.IsTrue(strikeMethods.Exists(m => m.DeclaringType == typeof(MiningService) && m.Name == "Strike"));
+            methods.AddRange(strikeMethods);
             JitSafety safety = new JitSafety();
             int safe = 0;
             for (int i = 0; i < methods.Count; i++)

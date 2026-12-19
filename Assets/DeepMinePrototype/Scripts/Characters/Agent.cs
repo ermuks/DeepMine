@@ -203,11 +203,16 @@ namespace DeepMine
         public int DriveY;
         /// <summary>Stage rules, my miner: with no ground under the boots and no key held, it lets itself down the frame.</summary>
         public bool Sinks;
+        internal bool HoldingFrame;
 
         /// <summary>It is about to let itself down (or is on its way): no swing starts until it stands.</summary>
         public bool SinkPending(NavGrid nav)
         {
-            return Sinks && (segActive || HoldsOn(nav.Flags(Nx, Ny - 1)));
+            if (HoldingFrame) return false;
+            // StopOnSegment retains a diagonal step to allow a manual reversal.
+            // A stationary foot on that step has no downward movement scheduled.
+            if (segActive) return Sinks && (segKind == StepKind.Climb || driving || Mode != MotorMode.Idle);
+            return Sinks && HoldsOn(nav.Flags(Nx, Ny - 1));
         }
 
         /// <summary>Escape or a new order: the crouch ends without a jump and the buffered press is spent.</summary>
@@ -221,6 +226,7 @@ namespace DeepMine
         {
             WorldPoint p = nav.FootOf(nx, ny);
             PlacementSerial++;
+            HoldingFrame = false;
             if (Mode == MotorMode.Jumping)
             {
                 // Moved in mid-air: the part of the jump already flown is settled now, so "jump, get moved" never clears hop debt.
@@ -447,7 +453,7 @@ namespace DeepMine
                     FollowPath(w, self, dt);
                     break;
                 case MotorMode.Falling:
-                    UpdateFall(w, dt);
+                    UpdateFall(w, self, dt);
                     break;
                 case MotorMode.Jumping:
                     {
@@ -469,12 +475,20 @@ namespace DeepMine
         /// push completing goes on into the next move, so landing places and times do not depend on the frame split.
         /// The clock has already advanced: the sub-step is [SimTime - dt, SimTime].
         /// </summary>
-        public void UpdateDirect(GameWorld w, Agent self, float dt)
+        public void UpdateDirect(GameWorld w, Agent self, float dt, bool braceOnFrame = false)
         {
             MovedThisFrame = false;
             CurrentSpeed = 0f;
             double end = w.Clock.SimTime;
             float remaining = dt;
+            if (braceOnFrame && segActive && segKind == StepKind.Climb && segToNy < segFromNy &&
+                w.Nav.IsValidNode(segFromNx, segFromNy))
+            {
+                // Retrace the partial down-step without cutting a corner or
+                // changing the miner's position outside the movement budget.
+                segToNx = segFromNx;
+                segToNy = segFromNy;
+            }
             int guard = 12;
             while (remaining > 1e-7f && guard-- > 0)
             {
@@ -490,13 +504,27 @@ namespace DeepMine
                 }
                 if (Mode == MotorMode.Falling)
                 {
+                    if (braceOnFrame && Path.Count == 0)
+                    {
+                        // The old route was cancelled in flight. Grip a wall
+                        // only where the body fits. Otherwise keep falling up
+                        // to the first support crossed by the normal sweep.
+                        plannedFall = floorOnlyFall = false;
+                        if (OnSupportedNode(w))
+                        {
+                            FallVy = 0f;
+                            walkedOff = false;
+                            remaining = BeginSegment(w, self, StepKind.Climb, Nx, Ny, remaining);
+                            continue;
+                        }
+                    }
                     if (JumpWishPending)
                     {
                         TryJump(w, self, DriveDir, t);
                         if (Mode != MotorMode.Falling)
                         { continue; }
                     }
-                    UpdateFall(w, remaining);
+                    UpdateFall(w, self, remaining);
                     break;
                 }
                 if (Mode == MotorMode.Moving && !driving && !segActive)
@@ -504,7 +532,7 @@ namespace DeepMine
                     FollowPath(w, self, remaining);
                     break;
                 }
-                remaining = UpdateGround(w, self, remaining, t);
+                remaining = UpdateGround(w, self, remaining, t, braceOnFrame);
             }
             if (Mode == MotorMode.Idle || Mode == MotorMode.Moving)
             {
@@ -520,7 +548,7 @@ namespace DeepMine
         }
 
         /// <summary>Standing or walking on the ground under A/D. Returns the part of the sub-step still unused.</summary>
-        private float UpdateGround(GameWorld w, Agent self, float remaining, double t)
+        private float UpdateGround(GameWorld w, Agent self, float remaining, double t, bool braceOnFrame)
         {
             NavGrid nav = w.Nav;
             if (segActive && segKind == StepKind.Climb)
@@ -579,8 +607,17 @@ namespace DeepMine
                 if (r == JumpTry.Started || r == JumpTry.Crouch)
                 { return remaining; }
             }
-            if (Sinks && DriveY == 0 && !segActive && CrouchUntil < 0.0 && HoldsOn(nav.Flags(Nx, Ny - 1)))
-            { return BeginSegment(w, self, StepKind.Climb, Nx, Ny - 1, remaining); }
+            if (!braceOnFrame && Sinks && DriveY == 0 && !segActive && CrouchUntil < 0.0 && HoldsOn(nav.Flags(Nx, Ny - 1)))
+            {
+                // Do not let an unattended descent carry the player into
+                // exposed melt. A down input and a real fall remain dangerous.
+                if (w.StageRules && self.IsPlayer && DriveDir == 0 && w.Magma.HotPassage(X, Y, .45, belowFeet: true))
+                {
+                    HoldingFrame = true;
+                    return 0;
+                }
+                return BeginSegment(w, self, StepKind.Climb, Nx, Ny - 1, remaining);
+            }
             if (DriveY != 0 && !segActive && CrouchUntil < 0.0)
             {
                 // Up or down the frame: straight if it holds here, else one step toward the nearest upright that does.
@@ -637,7 +674,7 @@ namespace DeepMine
         private float MoveSegment(GameWorld w, Agent self, float remaining)
         {
             WorldPoint target = w.Nav.FootOf(segToNx, segToNy);
-            float speed = NavEdges.Speed(w.Nav, segKind, Nx, Ny, segToNx, segToNy, self.EffectiveWalk, self.EffectiveClimb);
+            float speed = NavEdges.Speed(w.Nav, segKind, Nx, Ny, segToNx, segToNy, self.EffectiveWalk * w.ColonyTravelFactor(self), self.EffectiveClimb * w.ColonyTravelFactor(self));
             CurrentKind = segKind;
             Mode = MotorMode.Moving;
             driving = true;
@@ -700,7 +737,7 @@ namespace DeepMine
                     Mode = MotorMode.Moving;
                     driving = true;
                     CurrentKind = StepKind.Walk;
-                    bool done = MoveToward(c.x + side * HalfCell, Y, self.EffectiveWalk, ref rem);
+                    bool done = MoveToward(c.x + side * HalfCell, Y, self.EffectiveWalk * w.ColonyTravelFactor(self), ref rem);
                     Facing = facing;
                     if (!done)
                     { return 0f; }
@@ -734,7 +771,7 @@ namespace DeepMine
                 driving = true;
                 CurrentKind = StepKind.Walk;
                 float rem = remaining;
-                if (!MoveToward(c.x, Y, self.EffectiveWalk, ref rem))
+                if (!MoveToward(c.x, Y, self.EffectiveWalk * w.ColonyTravelFactor(self), ref rem))
                 { return 0f; }
                 return rem;
             }
@@ -832,7 +869,7 @@ namespace DeepMine
             Mode = MotorMode.Moving;
             driving = true;
             CurrentKind = StepKind.Walk;
-            float speed = self.EffectiveWalk;
+            float speed = self.EffectiveWalk * w.ColonyTravelFactor(self);
             if (!floorAhead && floorHere && speed > 0f)
             {
                 double toEdge = (cx + d * HalfCell - X) * d;
@@ -1251,6 +1288,22 @@ namespace DeepMine
                     return;
                 }
                 PathStep st = Path[Index];
+                if ((!self.IsPlayer && (w.SignPlaced || w.CrewAlert || (w.StageRules && w.Magma.ActiveCount > 0))) ||
+                    (self is PlayerAgent player && player.Current != null &&
+                     (player.Current.Traverse || (w.ContinuousMining && player.FollowingClick))))
+                {
+                    // A sign can be put down while a route is in flight, or
+                    // while a worker stands between the planned foot nodes.
+                    WorldPoint end = w.Nav.FootOf(st.Nx, st.Ny);
+                    if (self.IsPlayer ? w.StageRules && w.Magma.BlocksTravel(X, Y, end.x, end.y, st.Kind)
+                        : w.UnsafeCrewStep(X,Y,end.x,end.y,st.Kind))
+                    {
+                        Stop(w,self);
+                        NoteBreak();
+                        Broken = true;
+                        return;
+                    }
+                }
                 if (st.Kind == StepKind.Jump && !jumpWalkIn)
                 {
                     RouteTakeoff(w, self, st, ref remaining);
@@ -1262,7 +1315,7 @@ namespace DeepMine
                     {
                         WorldPoint edge = w.Nav.FootOf(st.Nx, Ny);
                         CurrentKind = StepKind.Walk;
-                        if (!MoveToward(edge.x, edge.y, self.EffectiveWalk, ref remaining))
+                        if (!MoveToward(edge.x, edge.y, self.EffectiveWalk * w.ColonyTravelFactor(self), ref remaining))
                         { return; }
                         Nx = st.Nx;
                     }
@@ -1271,10 +1324,14 @@ namespace DeepMine
                     return;
                 }
                 WorldPoint target = w.Nav.FootOf(st.Nx, st.Ny);
-                float speed = NavEdges.Speed(w.Nav, st.Kind, Nx, Ny, st.Nx, st.Ny, self.EffectiveWalk, self.EffectiveClimb);
+                float road = w.ColonyTravelFactor(self);
+                float speed = NavEdges.Speed(w.Nav, st.Kind, Nx, Ny, st.Nx, st.Ny, self.EffectiveWalk * road, self.EffectiveClimb * road);
                 CurrentKind = st.Kind == StepKind.Jump ? StepKind.Walk : st.Kind;
-                if (!MoveToward(target.x, target.y, speed, ref remaining))
-                { return; }
+                float assistance = st.Kind == StepKind.Walk || st.Kind == StepKind.Climb ? w.HaulPace(self) : 1f;
+                double beforeLeg = DistanceTravelled;
+                bool arrived = MoveToward(target.x, target.y, speed * assistance, ref remaining);
+                if (assistance > 1f) w.RecordExpressMotion(self, DistanceTravelled - beforeLeg, speed, assistance);
+                if (!arrived) return;
                 Nx = st.Nx;
                 Ny = st.Ny;
                 Index++;
@@ -1311,7 +1368,7 @@ namespace DeepMine
             if (Math.Abs(X - from.x) > 1e-9 || Math.Abs(Y - from.y) > 1e-9)
             {
                 CurrentKind = StepKind.Walk;
-                if (!MoveToward(from.x, from.y, self.EffectiveWalk, ref remaining))
+                if (!MoveToward(from.x, from.y, self.EffectiveWalk * w.ColonyTravelFactor(self), ref remaining))
                 { return; }
             }
             double now = w.Clock.SimTime - remaining;
@@ -1409,7 +1466,7 @@ namespace DeepMine
             Mode = MotorMode.Idle;
         }
 
-        private void UpdateFall(GameWorld w, float dt)
+        private void UpdateFall(GameWorld w, Agent self, float dt)
         {
             float g = w.Defs.Balance.gravity;
             FallVy = Math.Min(FallVy + g * dt, w.Defs.Balance.maxFallSpeed);
@@ -1418,6 +1475,9 @@ namespace DeepMine
             CurrentSpeed = FallVy;
             // My miner's own walk-off never catches on the wall it left: it comes down on a floor (ledger N4, D-15).
             NavFlags landMask = floorOnlyFall ? NavFlags.Floor : NavFlags.Support;
+            bool watchLanding = w.StageRules && !self.StageOut &&
+                (self is WorkerAgent || (plannedFall && w.ContinuousMining && self is PlayerAgent p && p.FollowingClick)) &&
+                w.Nav.OpenIsFrame && w.Magma.ActiveCount > 0;
             int guard = 100000;
             while (guard-- > 0)
             {
@@ -1443,6 +1503,16 @@ namespace DeepMine
                 Ny--;
                 Y = Ny * WorldConstants.NavCellMeters;
                 DistanceTravelled += WorldConstants.NavCellMeters;
+                // The floor may have disappeared or flooded since takeoff.
+                // Test every crossed row, not just the frame's endpoint. Only
+                // an actual grip can interrupt a drop and invalidate the route.
+                if (watchLanding && w.Magma.HotPassage(X, Y, w.Defs.Balance.reachOriginHeight, belowFeet: true) &&
+                    NavEdges.OnFrame(w.Nav, Nx, Ny))
+                {
+                    Stop(w, self);
+                    Land(w);
+                    return;
+                }
                 if ((below & landMask) != 0)
                 {
                     Land(w);
@@ -1503,6 +1573,9 @@ namespace DeepMine
         public int Variant;
         public float Hue;
         public Backpack Backpack;
+        /// <summary>In a stage both miners and workers check stamina and room once, at the start of an action.</summary>
+        public bool StageGate;
+        internal bool ContinuousWork;
         public readonly AgentMotor Motor = new AgentMotor();
 
         // Presentation only. Keep the unwrapped gait and swing clocks from the same step as the feet.
@@ -1578,9 +1651,16 @@ namespace DeepMine
         public float ThrowDirY;
         /// <summary>Stage rules: down for the rest of the dig (the melt), nothing more is done.</summary>
         public bool StageOut;
-        public int Dynamite;
         public double StageLastX;
         public double StageLastY;
+        internal int StageLastPlacement;
+
+        internal void RememberStagePosition()
+        {
+            StageLastX = Motor.X;
+            StageLastY = Motor.Y;
+            StageLastPlacement = Motor.PlacementSerial;
+        }
         public string ToolId = "pickaxe";
         public int RangeLevel;
 
@@ -1680,23 +1760,43 @@ namespace DeepMine
 
         public bool HasStaminaForStrike
         {
-            get { return Stamina + 1e-4f >= StaminaPerStrike; }
+            get { return ContinuousWork || (StageGate ? Stamina > 0f : Stamina + 1e-4f >= StaminaPerStrike); }
+        }
+
+        public bool CanStartMining
+        {
+            get { return !StageOut && HasStaminaForStrike && !Backpack.IsFull; }
         }
 
         /// <summary>Starts exactly one swing. Terrain is only touched at the impact moment.</summary>
         public void BeginSwing(GameWorld w, long targetX, long targetY)
         {
+            if (w.StageRules && !CanStartMining)
+            { return; }
             IsSwinging = true;
             SwingTime = 0f;
             // A new swing can begin on the step that ended the previous one.
             DrawFromSwingTime = 0f;
             ImpactDone = false;
-            SwingTargetX = targetX;
-            SwingTargetY = targetY;
+            AimSwing(w, targetX, targetY);
             ToolDef tool = w.Defs.GetTool(ToolId);
             float rate = Math.Max(0.05f, MineRate * (tool != null ? tool.rateMultiplier : 1f));
             // Hard rock stretches a worker's swing (WP6u); the length is fixed here, so the view's phase never jumps.
             SwingDuration = w.HardRock.PlanSwing(this, 1f / rate, targetX, targetY);
+            Anim = AnimState.Mine;
+            LastStrikeIssue = null;
+        }
+
+        protected void AimSwing(GameWorld w, long targetX, long targetY)
+        {
+            if (w.ContinuousMining && IsPlayer && SwingTime > 0f && !ImpactDone &&
+                (targetX != SwingTargetX || targetY != SwingTargetY))
+            {
+                float rate = Math.Max(.05f, MineRate * (w.Defs.GetTool(ToolId)?.rateMultiplier ?? 1f));
+                SwingDuration = Math.Max(SwingDuration, w.HardRock.PlanSwing(this, 1f / rate, targetX, targetY));
+            }
+            SwingTargetX = targetX;
+            SwingTargetY = targetY;
             WorldPoint o = ReachOrigin(w);
             double dx = (targetX + 0.5) * WorldConstants.CellSize - o.x;
             double dy = (targetY + 0.5) * WorldConstants.CellSize - o.y;
@@ -1705,8 +1805,6 @@ namespace DeepMine
                 Motor.Facing = dx > 0 ? 1 : -1;
             }
             AimAngleDeg = (float)(Math.Atan2(dy, Math.Abs(dx)) * 180.0 / Math.PI);
-            Anim = AnimState.Mine;
-            LastStrikeIssue = null;
         }
 
         public void CancelSwingBeforeImpact()
@@ -1715,6 +1813,18 @@ namespace DeepMine
             {
                 IsSwinging = false;
             }
+        }
+
+        // Agents persist across digs. A job awaiting its next tick still points at the
+        // old dig site and the same backpack that will be emptied for the next dig.
+        internal void EndStageActions()
+        {
+            Job = null;
+            IsSwinging = false;
+            ImpactDone = false;
+            ImpactThisFrame = false;
+            SwingFinishedThisFrame = false;
+            UnloadTimer = 0f;
         }
 
         /// <summary>Advances the swing; sets ImpactThisFrame / SwingFinishedThisFrame.</summary>
@@ -1758,11 +1868,13 @@ namespace DeepMine
         {
             long hx;
             long hy;
-            // Another miner can remove the target while the pick is in the air, exposing
-            // melt behind it. Apply the same guard to the replacement hit as to the aim.
+            // Another miner can remove the target during wind-up, exposing
+            // protected rock or the next stage. Validate before spending stamina.
             if (!MiningTargeting.ResolveImpactCell(w, this, SwingTargetX, SwingTargetY, out hx, out hy) ||
-                (this is WorkerAgent worker && ColonyDigPlan.Applies(worker) &&
-                 w.Crew.Colony.BreaksIntoMelt(hx, hy, w.Terrain.GetMaterial(hx, hy))))
+                (this is WorkerAgent miner && w.Crew.SignBlocksStrike(miner,hx,hy)) ||
+                (w.StageRules && IsPlayer && !StageDigAim.Diggable(w, this, hx, hy)) ||
+                (w.StageRules && this is WorkerAgent worker &&
+                 w.Crew.Colony.BreaksIntoMelt(worker, hx, hy, w.Terrain.GetMaterial(hx, hy))))
             {
                 LastStrikeIssue = "no_target";
                 LastStrike = null;
@@ -1771,19 +1883,21 @@ namespace DeepMine
             }
             ToolDef tool = w.Defs.GetTool(ToolId);
             MiningShape shape = MiningTargeting.BuildShape(w, this, tool, hx, hy);
-            Stamina = Math.Max(0f, Stamina - StaminaPerStrike);
+            w.PlanExploreStrike(this, shape);
+            if (!ContinuousWork) Stamina = Math.Max(0f, Stamina - w.PickCost(this));
             LifetimeStrikes++;
             if (LastStrike == null)
             {
                 LastStrike = new StrikeResult(w.Defs.Materials.Count);
             }
             shape = w.Mining.FitToRoom(shape, Backpack);
+            bool directPickaxe = IsPlayer && ToolId == "pickaxe";
             if (w.Mining.NeedsJob(shape))
             {
-                Job = w.Mining.BeginJob(shape, Gate, Backpack, LastStrike);
+                Job = w.Mining.BeginJob(shape, Gate, Backpack, LastStrike, committed: w.StageRules, directPickaxe: directPickaxe);
                 return;
             }
-            StrikeResult r = w.Mining.Strike(shape, Gate, Backpack, LastStrike);
+            StrikeResult r = w.Mining.Strike(shape, Gate, Backpack, LastStrike, committed: w.StageRules, directPickaxe: directPickaxe);
             w.OnStrikeCompleted(this, shape, r);
         }
     }
@@ -1824,8 +1938,7 @@ namespace DeepMine
             if (w.StageRules)
             {
                 // One strike is a ragged circle; which of the 16 outlines depends on where it lands.
-                int[] sizes = w.Stage.digSizes;
-                int size = sizes[Math.Max(0, Math.Min(a.RangeLevel, sizes.Length - 1))];
+                int size = w.DigDiameterCm(a.RangeLevel, a.IsPlayer);
                 int outline = (int)(((ulong)cx * 0x9E3779B97F4A7C15UL ^ (ulong)cy * 0xC2B2AE3D27D4EB4FUL) >> 60) + 1;
                 return MiningShape.Make(MiningShapeType.Blob, size, outline, cx, cy, dx, dy);
             }

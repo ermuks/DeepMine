@@ -23,7 +23,8 @@ namespace DeepMine
         /// <summary>The money chip changes its width in steps of this, so its neighbours move only for a real change (H13).</summary>
         private const float ChipWidthStep = 8f;
         private const int IncomeWindow = 60;
-        private const float MoneyTextX = ChipPad + Theme.IconInline + ChipGap;
+        // Same coin and amount anchors as the office header (screen x=40 and 82).
+        private const float MoneyTextX = 58f;
         /// <summary>Depths under 1 km to the tenth of a metre, each written once and kept (P9).</summary>
         private const int DepthTextCount = 10000;
 
@@ -71,6 +72,9 @@ namespace DeepMine
         private int tipMarket = -1;
         private BigInteger tipArrears = -1;
         private long lastDepthTenths = long.MinValue;
+        private long depthLineCell = long.MinValue;
+        private int tipOilStatus = -1;
+        private int tipRoutes = -1, tipChains = -1, tipSamples = -1;
         private long tipDepthMined = long.MinValue;
         private int depthStage = -1;
         private int tipDepthStage = -2;
@@ -157,7 +161,9 @@ namespace DeepMine
             // Its own canvas: it is the one HUD piece shown over the system panel (SystemPanelShown).
             moneyCanvas = UiKit.OwnCanvas(moneyChip, true);
             moneyRaycaster = moneyChip.GetComponent<GraphicRaycaster>();
-            Image face = UiKit.Chip("Face", moneyChip);
+            Image face = MineArt.ShiftPlate(moneyChip);
+            face.name = "Face";
+            face.raycastTarget = true;
             moneyFace = face.rectTransform;
             moneyFace.anchorMin = Vector2.zero;
             moneyFace.anchorMax = Vector2.one;
@@ -165,9 +171,9 @@ namespace DeepMine
             moneyFace.offsetMin = Vector2.zero;
             moneyFace.offsetMax = Vector2.zero;
             face.gameObject.AddComponent<RectMask2D>();
-            Image coin = UiKit.Icon(moneyChip, UiKit.Ic("coin"), Theme.IconInline, Theme.Amber);
-            UiKit.TopLeft(coin.rectTransform, ChipPad, (ChipHeight - Theme.IconInline) * 0.5f, Theme.IconInline, Theme.IconInline);
-            moneyText = UiKit.Lift(UiKit.Bold(face.transform, "", Theme.F18, Theme.Amber, TextAnchor.MiddleLeft));
+            Image coin = UiKit.Icon(moneyChip, UiKit.Ic("coin"), 32, Color.white);
+            UiKit.TopLeft(coin.rectTransform, 16, (ChipHeight - 32) * .5f, 32, 32);
+            moneyText = UiKit.Lift(UiKit.Line(face.transform, "", Theme.F24, Theme.Amber, TextAnchor.MiddleLeft));
             moneyText.horizontalOverflow = HorizontalWrapMode.Overflow;
             UiKit.TopLeft(moneyText.rectTransform, MoneyTextX, 0f, 200f, ChipHeight);
             rateText = UiKit.Lift(UiKit.Line(face.transform, "", Theme.F13, Theme.Positive, TextAnchor.MiddleLeft));
@@ -175,22 +181,23 @@ namespace DeepMine
             rateText.gameObject.SetActive(false);
             moneyTip = UiTip.Set(moneyChip.gameObject, loc.T("hud.money"));
             moneyTip.Provider = this;
-            // My miner's depth: the number the goal counts. The whole chip opens the goal sheet (the small arrow says so).
+            // The number always follows my miner. The goal sheet explains the shared dig in stage mode.
             depthChip = UiKit.Blank(chipRow, ButtonKind.Chip, () => Panels.Toggle(PanelId.Goal));
+            MineArt.ShiftButton(depthChip);
             UiKit.TopLeft(depthChip.Rt, 0f, 0f, 100f, ChipHeight);
             // The chip is "my depth": its glyph is the one "me" diamond of the world and the map (critique round 3, B1).
             Image me = UiKit.Icon(depthChip.Rt, MeMark.Ui, MeMark.Size, Color.white);
             UiKit.TopLeft(me.rectTransform, ChipPad + (Theme.IconInline - MeMark.Size) * 0.5f, (ChipHeight - MeMark.Size) * 0.5f, MeMark.Size, MeMark.Size);
-            depthText = UiKit.Lift(UiKit.Bold(depthChip.Rt, "", Theme.F18, Theme.Bone, TextAnchor.MiddleLeft));
+            depthText = UiKit.Lift(UiKit.Bold(depthChip.Rt, "", Theme.F18, UiKit.ActionInk, TextAnchor.MiddleLeft));
             depthText.horizontalOverflow = HorizontalWrapMode.Overflow;
             UiKit.TopLeft(depthText.rectTransform, ChipPad + Theme.IconInline + ChipGap, 0f, 160f, ChipHeight);
-            depthMore = UiKit.Icon(depthChip.Rt, UiKit.Ic("chevron_right"), Theme.IconSmall, Theme.Seen(Theme.Bone, 0.45f));
-            // How far to the next round depth: a 2 px line just above the lower edge, there only once it has something to show.
-            Image track = UiKit.Flat("Stage", depthChip.Rt, Theme.Ink600);
+            depthMore = UiKit.Icon(depthChip.Rt, UiKit.Ic("chevron_right"), Theme.IconSmall, UiKit.ActionInk);
+            // The current stage's progress, or distance to the next classic depth milestone.
+            Image track = UiKit.Flat("Stage", depthChip.Rt, MineArt.Paint(0x633c3b));
             track.raycastTarget = false;
             depthTrack = track.rectTransform;
             UiKit.BottomStrip(depthTrack, ChipPad, ChipPad, 7f, 2f);
-            Image fill = UiKit.Flat("Fill", track.transform, Theme.Bone);
+            Image fill = UiKit.Flat("Fill", track.transform, Theme.Amber);
             fill.raycastTarget = false;
             depthFill = fill.rectTransform;
             depthFill.anchorMin = Vector2.zero;
@@ -202,11 +209,12 @@ namespace DeepMine
             depthTip.Provider = this;
             // The clock: icon and time only, 13 px (H9). It drives the light the player sees but asks for nothing;
             // the day and the weather are in its tooltip.
-            Image time = UiKit.Chip("Time", chipRow);
+            Image time = UiKit.Flat("Time", chipRow, Theme.Clear);
+            MineArt.ShiftPlate(time.transform);
             timeChip = time.rectTransform;
             weatherIcon = UiKit.Icon(time.transform, UiKit.Ic("sun"), Theme.IconInline, Theme.Mid);
             UiKit.TopLeft(weatherIcon.rectTransform, ChipPad, (ChipHeight - Theme.IconInline) * 0.5f, Theme.IconInline, Theme.IconInline);
-            timeText = UiKit.Lift(UiKit.Line(time.transform, "00:00", Theme.F18, Theme.Mid, TextAnchor.MiddleLeft));
+            timeText = UiKit.Lift(UiKit.Line(time.transform, "00:00", Theme.F18, Theme.Bone, TextAnchor.MiddleLeft));
             // Digits share one width in the interface font: the chip is sized once and never twitches with the clock.
             float timeWidth = Mathf.Max(56, TextWidth(timeText));
             UiKit.TopLeft(timeText.rectTransform, ChipPad + Theme.IconInline + ChipGap, 0f, timeWidth, ChipHeight);
@@ -435,13 +443,20 @@ namespace DeepMine
             {
                 lastDepthTenths = tenths;
                 depthText.text = DepthText(tenths);
-                ShowDepthLine(p.DepthMeters);
+                if (!w.StageRules) ShowDepthLine(p.DepthMeters);
                 float width = TextWidth(depthText);
                 if (width != depthWidth)
                 {
                     depthWidth = width;
                     LayoutChips();
                 }
+            }
+            // Crew and automatic mining advance the stage even while the player stands still.
+            if (w.StageRules && (depthLineCell != w.StageDeepCellY || depthStage != w.StageNumber))
+            {
+                depthLineCell = w.StageDeepCellY;
+                depthStage = w.StageNumber;
+                SetDepthFill(w.StageProgress);
             }
             int minute = Mathf.Clamp((int)w.Clock.MinuteOfDay, 0, 1439);
             if (minute != lastMinute)
@@ -490,7 +505,11 @@ namespace DeepMine
                 stage++;
             }
             depthStage = stage;
-            float t = Mathf.Clamp01((float)(depth / depthStages[stage]));
+            SetDepthFill(Mathf.Clamp01((float)(depth / depthStages[stage])));
+        }
+
+        private void SetDepthFill(float t)
+        {
             int shown = t >= 0.005f ? 1 : 0;
             if (shown != depthLineShown)
             {
@@ -621,9 +640,38 @@ namespace DeepMine
             }
         }
 
-        /// <summary>"내 깊이 · 클릭해 목표 보기" over "다음 10 m · 최종 100 km · 가장 깊이 판 곳 0.2 m" (H10).</summary>
+        /// <summary>The tooltip tracks the objective even when only the crew or the oil pipe changed.</summary>
         private void FillDepthTip()
         {
+            if (w.StageRules)
+            {
+                int status = w.OilPipeInstalled ? 2 : w.OilFieldReached ? 1 : 0;
+                if (tipDepthStage == w.StageNumber && tipOilStatus == status &&
+                    tipRoutes == w.OilRoutes && tipChains == w.OilChains && tipSamples == w.OilSamplesUsed) return;
+                tipDepthStage = w.StageNumber;
+                tipOilStatus = status;
+                tipRoutes = w.OilRoutes;
+                tipChains = w.OilChains;
+                tipSamples = w.OilSamplesUsed;
+                string heading = status == 0 ? loc.F("goal.oil_title", GoalText(w)) : loc.T(status == 1 ? "stage.oil_found" : "goal.pipe_done");
+                string detail = status == 0 ? loc.F("stage.title", w.StageNumber) + " · " + loc.F("goal.of", UiFmt.Length(w.StageGoalDepth))
+                    : loc.T(status == 1 ? "goal.pipe_install" : "stage.oil_thanks");
+                depthTip.Desc = heading + "\n" + detail;
+                if (status != 2)
+                {
+                    string paths = loc.IsKorean ? "점등 · 인부가 쓴 길" : loc.Current == Language.Japanese
+                        ? "点灯 · 運搬に使った道" : "Lights · Haul routes";
+                    string chains = loc.IsKorean ? "분출 · 직접 연쇄" : loc.Current == Language.Japanese
+                        ? "噴出 · 手掘りの連鎖" : "Geyser · Pick chains";
+                    if (tipSamples > 0)
+                        depthTip.Desc += (loc.IsKorean ? " · 시료 " : loc.Current == Language.Japanese
+                            ? " · 試料 " : " · Samples ") + tipSamples + "/" + GameWorld.SurveyLimit;
+                    depthTip.Desc += "\n" + paths + " " + tipRoutes + "/" + GameWorld.OilRouteLimit +
+                        "  +" + tipRoutes * GameWorld.LitresPerRoute + " L\n" + chains + " " + tipChains +
+                        "/" + GameWorld.OilChainLimit + "  +" + tipChains + " L";
+                }
+                return;
+            }
             long mined = w.MaxMinedDepthCells;
             if (mined == tipDepthMined && depthStage == tipDepthStage)
             { return; }

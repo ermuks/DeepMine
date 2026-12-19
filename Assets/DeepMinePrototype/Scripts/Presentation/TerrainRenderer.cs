@@ -1980,7 +1980,7 @@ namespace DeepMine
                     sr.sharedMaterial = RenderMaterials.Unlit;
                 }
                 sr.sprite = coverSprite;
-                sr.sortingOrder = SortingOrder + 1;
+                sr.sortingOrder = SortingOrder + 2;
                 sr.color = FogColor;
                 coverRenderers.Add(sr);
             }
@@ -2384,13 +2384,19 @@ namespace DeepMine
         /// False while the ground at a cell is hidden by the darkness overlay (far from any open space). Cells whose chunk is
         /// not drawn count as revealed: there is nothing on screen to hide.
         /// </summary>
-        public bool IsRevealed(long cellX, long cellY)
+        public bool IsRevealed(long cellX, long cellY) => ReadReveal(cellX,cellY,true);
+
+        // Wait for the actual ground and fog mask before advertising a find.
+        // Other clients still treat unrendered chunks as revealed.
+        internal bool CanShowClue(long cellX, long cellY) => ReadReveal(cellX,cellY,false);
+
+        private bool ReadReveal(long cellX,long cellY,bool pendingVisible)
         {
             if (!FogEnabled || cellY >= 0)
             { return true; }
             ChunkView v;
             if (!views.TryGetValue(ChunkCoord.FromCell(cellX, cellY).Key, out v) || v.Fog == null || !v.FogReady)
-            { return true; }
+            { return pendingVisible; }
             if (v.FogUniform)
             { return false; }
             int tx = (int)(cellX & WorldConstants.ChunkMask) / v.Fog.Step;
@@ -3148,7 +3154,9 @@ namespace DeepMine
             {
                 b.FogRenderer.sharedMaterial = RenderMaterials.Unlit;
             }
-            b.FogRenderer.sortingOrder = SortingOrder + 1;
+            // Reserve +1 for the fracture details, between the ground's
+            // stencil and its fog. The full-dark cover strips match this fog.
+            b.FogRenderer.sortingOrder = SortingOrder + 2;
             b.FogRenderer.color = FogColor;
             goMade++;
             return b;

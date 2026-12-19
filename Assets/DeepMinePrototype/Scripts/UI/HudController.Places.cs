@@ -48,6 +48,7 @@ namespace DeepMine
             public CanvasGroup BubbleGroup;
             public Facility F;
             public float Height;
+            public float PlateWidth;
             public bool Shown;
             public int Look = -1;
             public bool Seen;
@@ -120,6 +121,20 @@ namespace DeepMine
             return ring;
         }
 
+        private Image MakeMarkerPlate(Transform parent)
+        {
+            if (w.StageRules)
+            {
+                Image sign = MineArt.ShiftPlate(parent);
+                sign.name = "Plate";
+                return sign;
+            }
+            Image plate = UiKit.Control("Plate", parent, Theme.Ink800);
+            plate.raycastTarget = false;
+            UiKit.Outline(plate.transform, 8).color = MarkerEdge;
+            return plate;
+        }
+
         /// <summary>A marker: bubble with the glyph, name plate under it; pivot at the plate's foot.</summary>
         private Marker MakeMarker(Facility f)
         {
@@ -132,33 +147,37 @@ namespace DeepMine
             m.Group.interactable = false;
             m.Group.alpha = 0f;
             // Not named "Bubble": that name belongs to the speech bubbles (the PlayMode test looks them up by it).
-            Image bubble = UiKit.Pill("MarkerDisc", m.Rt, Theme.Ink800);
-            bubble.sprite = UiKit.CircleSprite;
-            bubble.type = Image.Type.Simple;
+            string glyph = f.kind == FacilityKind.UpgradeTerminal ? "upgrade" : "sell";
+            Image bubble = w.StageRules ? MineArt.ShiftEmblem(m.Rt, UiKit.Ic(glyph, Theme.IconRail))
+                : UiKit.Pill("MarkerDisc", m.Rt, Theme.Ink800);
+            bubble.name = "MarkerDisc";
             bubble.raycastTarget = false;
             UiKit.Place(bubble.rectTransform, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), Vector2.zero, new Vector2(MarkerBubble, MarkerBubble));
             m.BubbleGroup = bubble.gameObject.AddComponent<CanvasGroup>();
             m.BubbleGroup.blocksRaycasts = false;
             m.BubbleGroup.interactable = false;
-            string glyph = f.kind == FacilityKind.UpgradeTerminal ? "upgrade" : "sell";
-            Sprite ring = cat.Sprite("UIComponents/Ring44.png");
-            if (ring != null)
+            if (!w.StageRules)
             {
-                Image edge = UiKit.Flat("Edge", bubble.transform, MarkerEdge);
-                edge.sprite = ring;
-                edge.type = Image.Type.Simple;
-                edge.raycastTarget = false;
-                UiKit.Stretch(edge.rectTransform, 0, 0, 0, 0);
+                bubble.sprite = UiKit.CircleSprite;
+                bubble.type = Image.Type.Simple;
+                Sprite ring = cat.Sprite("UIComponents/Ring44.png");
+                if (ring != null)
+                {
+                    Image edge = UiKit.Flat("Edge", bubble.transform, MarkerEdge);
+                    edge.sprite = ring;
+                    edge.type = Image.Type.Simple;
+                    edge.raycastTarget = false;
+                    UiKit.Stretch(edge.rectTransform, 0, 0, 0, 0);
+                }
+                Image icon = UiKit.Icon(bubble.transform, UiKit.Ic(glyph, Theme.IconRail), Theme.IconRail, Theme.Bone);
+                UiKit.Center(icon.rectTransform, 0f, 0f, Theme.IconRail, Theme.IconRail);
             }
-            Image icon = UiKit.Icon(bubble.transform, UiKit.Ic(glyph, Theme.IconRail), Theme.IconRail, Theme.Bone);
-            UiKit.Center(icon.rectTransform, 0f, 0f, Theme.IconRail, Theme.IconRail);
-            Image plate = UiKit.Control("Plate", m.Rt, Theme.Ink800);
-            plate.raycastTarget = false;
-            UiKit.Outline(plate.transform, 8).color = MarkerEdge;
+            Image plate = MakeMarkerPlate(m.Rt);
             Text name = UiKit.Lift(UiKit.Line(plate.transform, loc.T("facility." + f.kind), Theme.F18, Theme.Bone, TextAnchor.MiddleCenter));
             name.horizontalOverflow = HorizontalWrapMode.Overflow;
             float width = Mathf.Ceil(TextWidth(name)) + 2f * Theme.S12;
             width += width % 2f;
+            m.PlateWidth = width;
             UiKit.Stretch(name.rectTransform, 0, 0, 0, 0);
             UiKit.Place(plate.rectTransform, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), Vector2.zero, new Vector2(width, MarkerPlateHeight));
             // The top of the building's picture (the camp's gable, the terminal's roof), whatever its art.

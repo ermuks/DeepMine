@@ -23,6 +23,7 @@
 .env
 .env.*
 *.csproj
+!Tools/Economy/Playthrough/Playthrough.csproj
 *.sln
 *.slnx
 *.user

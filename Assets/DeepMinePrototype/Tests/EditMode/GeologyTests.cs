@@ -12,19 +12,20 @@ namespace DeepMine.Tests
     {
         private static readonly string[][] NewFinds =
         {
-            new[] { "Coal" },
-            new[] { "IronOre", "CopperOre" },
-            new[] { "Tin", "Zinc", "Nickel" },
-            new[] { "Obsidian", "SilverOre", "Amethyst" },
-            new[] { "Topaz", "Aquamarine", "GoldOre" },
-            new[] { "Platinum", "EmeraldOre", "Sapphire", "RubyOre", "Peridot" },
-            new[] { "DiamondOre", "BlueDiamond", "RedDiamond" }
+            Array.Empty<string>(),
+            new[] { "Coal", "IronOre" },
+            new[] { "CopperOre", "Tin", "Zinc" },
+            new[] { "Nickel", "Obsidian" },
+            new[] { "SilverOre", "Amethyst", "Topaz" },
+            new[] { "Aquamarine", "GoldOre", "Platinum", "EmeraldOre", "Sapphire" },
+            new[] { "RubyOre", "Peridot", "DiamondOre", "BlueDiamond", "RedDiamond" }
         };
         private static readonly string[] Persistent = { "Peridot", "DiamondOre", "BlueDiamond", "RedDiamond" };
         private static readonly string[] HostRock =
         {
-            "Stone", "Limestone", "Limestone", "Basalt", "Granite", "Gneiss",
-            "Peridotite", "Peridotite", "Peridotite", "Peridotite", "Peridotite"
+            "Stone", "Sandstone", "Limestone", "Limestone", "Granite", "Granite",
+            "Peridotite", "Peridotite", "Peridotite", "Peridotite",
+            "Peridotite", "Peridotite", "Peridotite", "Peridotite"
         };
 
         private static DepositDef FirstVein(GameWorld w, string key)
@@ -69,8 +70,9 @@ namespace DeepMine.Tests
         public void StageBandsContainTheirHostRocksAndVeinsInDepthOrder()
         {
             GameWorld w = TestWorlds.New();
-            double[] goals = { 5, 16, 40, 80, 150, 240, 320, 400, 500, 600, 700 };
+            double[] goals = { 3, 10, 25, 50, 100, 200, 300, 400, 500, 600, 700, 800, 900, 1000 };
             Assert.AreEqual(goals.Length, HostRock.Length);
+            Assert.AreEqual(goals.Length, w.FinalStageNumber);
             double lastStart = 0;
             for (int s = 1; s <= goals.Length; s++)
             {
@@ -81,12 +83,22 @@ namespace DeepMine.Tests
                 int most = 0;
                 for (int i = 1; i < 256; i++)
                 {
+                    if (s == 1 && share[i] > 0)
+                    {
+                        MaterialDef ground = w.Defs.Materials.Get((byte)i);
+                        Assert.IsTrue(ground.IsRock, "stage 1 must not contain " + ground.Key);
+                    }
                     if (share[i] > share[most])
                     {
                         most = i;
                     }
                 }
                 Assert.AreEqual(rock, most, "stage " + s + " is mostly " + HostRock[s - 1]);
+                // The wider bands now cross the basalt and gneiss strata without either being dominant.
+                if (s == 4 || s == 5)
+                    Assert.Greater(share[w.Defs.Materials.IdOf("Basalt")], 0.1, "stage " + s + " lacks basalt");
+                if (s == 6 || s == 7)
+                    Assert.Greater(share[w.Defs.Materials.IdOf("Gneiss")], 0.1, "stage " + s + " lacks gneiss");
                 foreach (string key in s <= NewFinds.Length ? NewFinds[s - 1] : Persistent)
                 {
                     var vein = FirstVein(w, key);
@@ -104,7 +116,7 @@ namespace DeepMine.Tests
                     Assert.Greater(found, 0.02 * fraction, "stage " + s + " lacks " + key);
                     Assert.Less(found, 0.25, "stage " + s + " is overfilled with " + key);
                 }
-                // A vein may fade into the previous stage (tin reaches up to 15 m).
+                // Check the upper fringe too, including veins starting just below a stage boundary.
                 for (int future = s; future < NewFinds.Length; ++future)
                 {
                     foreach (string key in NewFinds[future])

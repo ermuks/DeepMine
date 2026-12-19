@@ -79,6 +79,7 @@ namespace DeepMine
                     continue;
                 }
                 MemberInfo[] members = type.GetMember(parts[2], MemberTypes.Method | MemberTypes.Constructor, Flags);
+                if (members.Length == 0) missing++;
                 for (int m = 0; m < members.Length; m++)
                 {
                     MethodBase mb = members[m] as MethodBase;
@@ -95,6 +96,50 @@ namespace DeepMine
             return result;
         }
 
+        // The generated startup profile ends before any rock is removed. A first
+        // impact also invalidates paths, settles the strike and emits feedback.
+        // Resolve these on the same worker and apply the same safety check. No
+        // game objects, fake strikes or world data are used for the warm-up.
+        public static List<MethodBase> ResolveFirstStrike(out int missing)
+        {
+            var names = new List<string>();
+            void Add(Type type, params string[] methods)
+            {
+                string prefix = type.Assembly.GetName().Name + "|" + type.FullName + "|";
+                foreach (string method in methods) names.Add(prefix + method);
+            }
+
+            Add(typeof(PlayerAgent), "ClickMine", "TryWallApproach", "WallLine", "AddWallStep", "AfterImpact");
+            Add(typeof(Agent), "DoImpact");
+            Add(typeof(MiningTargeting), "ResolveImpactCell");
+            Add(typeof(StrikeResult), ".ctor", "Reset");
+            Add(typeof(MiningService), "NeedsJob", "Strike", "GetOffsets", "TryTakeCell", "Sweep", "Destination", "FullReward");
+            Add(typeof(MiningShape), "CollectSortedOffsets", "SortByKeys", "SortKey", "Contains", "BlobRim", "BlobNoise");
+            Add(typeof(Backpack), "Add");
+            Add(typeof(TerrainStore), "BeginBatch", "RemoveCell", "CheckCaveOpening", "EndBatch", "Flush");
+            Add(typeof(TerrainChunk), "MarkDirty");
+            Add(typeof(GameWorld.PassageProbe), "Begin", "Removed", "Finish", "Fits", "Scan", "Connect");
+            Add(typeof(RelicProbe), ".ctor", "Removed");
+            Add(typeof(NavGrid), "OnCellsChanged", "InvalidateDerived", "ForgetFallRuns");
+            Add(typeof(HierarchicalPlanner), "OnDerivedChanged", "InvalidateGround");
+            Add(typeof(JumpEdgeRules), "OnDerivedChanged");
+            Add(typeof(JobRayCache), "OnCellsChanged");
+            Add(typeof(MagmaSim), "OnCellsChanged");
+            Add(typeof(GameWorld), "PlanExploreStrike", "ExploreAimFind", "IsDirectFind", "OnStrikeCompleted",
+                "OnExploreStrike", "RevealSideBank", "SurveyTrace", "NoteStageStrike", "RecordMiningDepth",
+                "OnColonyStrike", "OnCrewStrike", "StrikeWithCrew");
+            Add(typeof(CrewManager), "NoteWorkFront");
+            Add(typeof(ColonyDigPlan), "NotePlayerLead");
+            Add(typeof(HardRockService), "OnStruck", "Settle");
+            Add(typeof(FxSystem), "OnStruck", "Spawn", "ChipKind");
+            Add(typeof(MineAudio), "Strike", "PlayImpact", "Play");
+            Add(typeof(RockTraceGraphic), "OnCut");
+            Add(typeof(RungRenderer), "OnCellsChanged");
+            Add(typeof(ColonyStageArt), "NoteStrike");
+            Add(typeof(HudController), "OnStruck", "FloatRoom", "SpawnFloat");
+            return Resolve(names.ToArray(), out missing);
+        }
+
         private static void Run()
         {
             long t0 = Stopwatch.GetTimestamp();
@@ -107,7 +152,8 @@ namespace DeepMine
                 }
                 int missing;
                 List<MethodBase> methods = Resolve(JitWarmupList.Methods, out missing);
-                Missing = missing;
+                methods.AddRange(ResolveFirstStrike(out int missingStrike));
+                Missing = missing + missingStrike;
                 JitSafety safety = new JitSafety();
                 for (int i = 0; i < methods.Count; i++)
                 {

@@ -430,7 +430,22 @@ namespace DeepMine
 
         public float PixelsPerCell
         {
-            get { return ZoomPixelsPerCell[ZoomIndex]; }
+            get { return HubFramed ? (ViewSize.Height >= 900 ? 2f : 1f) : ZoomPixelsPerCell[ZoomIndex]; }
+        }
+
+        // The lobby has its own framing. It never overwrites the player's chosen dig zoom.
+        public bool HubFramed { get; private set; }
+
+        // Leave the bottom third for the ground and the action row at every resolution.
+        public double HubRise => .15 * ViewSize.Height / (PixelsPerCell * WorldConstants.PixelsPerUnit);
+
+        public void FrameHub(bool active)
+        {
+            HubFramed = active;
+            if (!active) return;
+            zoomEasing = false;
+            dragging = false;
+            LookAt(world.Player.Motor.X, world.Player.Motor.Y + HubRise);
         }
 
         public float OrthoFor(int index)
@@ -531,6 +546,13 @@ namespace DeepMine
 
         public void Tick(float dt, GameInput input, bool pointerOverUi, bool keyboardCaptured)
         {
+            if (HubFramed)
+            {
+                FocusX = world.Player.Motor.X;
+                FocusY = world.Player.Motor.Y + HubRise;
+                Apply();
+                return;
+            }
             Vector2 scroll = input.Scroll.ReadValue<Vector2>();
             if (!pointerOverUi && Math.Abs(scroll.y) > 0.01f)
             {

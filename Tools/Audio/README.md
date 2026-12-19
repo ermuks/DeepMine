@@ -1,5 +1,30 @@
 # Deep Mine 오디오
 
+현재 게임은 `Assets/DeepMinePrototype/Resources/MineSound`의 48 kHz PCM 파일 99개를 읽는다. 120초 스테레오 연주곡 한 곡, 지상·동굴·비 환경음 세 개, 모노 효과음 95개다. 배경음악은 Unity에서 스트리밍하고, 화면과 배속이 바뀌어도 재생을 이어 간다. 플레이 중에는 네트워크와 API 키가 필요 없다.
+
+## 음량과 재생
+
+- `Eleven/bank.json`은 게임 파일 이름마다 실제로 사용한 ElevenLabs 생성 ID와 레이어, 길이, 속도를 기록한다. 파일명 끝의 `_1` 등은 같은 계열의 다른 테이크다.
+- 짧은 UI·발소리는 가장 큰 100 ms, 채굴과 발견은 200 ms 구간의 K 가중 에너지로 맞춘다. 음악과 환경음은 400 ms 창, 100 ms 간격의 게이트 적용 통합 음량을 쓴다. 각 목표는 −20이며 서로 다른 측정 창의 값이 청감의 완전한 일치를 보장하지 않는다. 소스 피크 상한은 −4 dBFS다.
+- 게임은 동시에 울리는 효과음의 게인 합을 제한하고, 반복되는 인부 소리와 발소리보다 플레이어의 입력과 발견을 우선한다. 스킬 창, 이력서, 인부 명단, 지도, 도감은 각각 별도의 전환음을 쓴다.
+- 재질별 타격과 버튼의 5 kHz 이상 에너지 비율을 −20 ~ −9 dB로 검사한다. 광석은 짧은 금속 공명을 허용하고, 말소리처럼 길게 이어지는 좁은 대역의 울림이 있는지 따로 확인한다. 구형 96개 뱅크의 기존 고역 상한은 `--check --legacy`로 검사할 수 있다.
+- 버튼과 목록에 포인터를 42 ms 이상 두면 호버 소리 3종 중 하나를 재생한다. 활성화 직후의 정지 포인터와 드래그는 제외한다. `-dmSoundReview -dmHoverReview` 조합으로 타이틀에서 호버가 한 번만 울리는지 확인한다.
+- `Eleven/render.cjs`는 내려받은 원본을 로컬에서만 다룬다. FFmpeg 경로와 작업 디렉터리를 인자로 준다. 해당 디렉터리의 `source/<생성 ID>.mp3`와 `Eleven/bank.json`을 사용해 master 하위 폴더를 만든다. 실제 게임 폴더에는 검수한 결과만 반영한다.
+
+```powershell
+node Tools/Audio/Eleven/render.cjs $ffmpeg $work master
+node Tools/Audio/Eleven/render.cjs $ffmpeg $work verify
+node Tools/Audio/check.cjs
+node Tools/Audio/check-ui.cjs
+node Tools/Audio/check-mining.cjs Assets/DeepMinePrototype/Resources/MineSound --check
+```
+
+Unity에서 `AudioBankTests`는 리소스와 발견 분기를 확인한다. `AudioMixPlayTests`는 별도 저장 경로로 실행하고 `-dmSoundReview -dmMixFrames <출력폴더>`를 넘기면 실제 게임 내부에서 녹음한 game.wav, events.csv, levels.csv를 남긴다. Windows 자동화의 `-dmSoundCycle`은 자연스러운 곡 반복까지 기다린다.
+
+## 이전 제작 방식 보관 기록
+
+아래의 기존 제작 명령은 이전 음원을 다시 쓴다. 현재 뱅크를 유지하려면 위의 검증 명령을 사용한다.
+
 ## 전달받은 WAV 7개
 
 원본은 [Recordings/Selected](Recordings/Selected)에 48kHz 스테레오 그대로 보관한다. [selected.cjs](selected.cjs)에서 녹음의 유효 구간을 잘라 32kHz 모노로 변환하고 재생 속도, 필터, 끝부분 감쇠를 적용한다.

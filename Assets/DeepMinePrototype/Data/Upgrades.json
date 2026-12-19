@@ -42,26 +42,26 @@
     20
    ],
    "costs": [
-    4300,
-    5900,
-    7900,
-    11000,
-    14000,
-    17000,
-    22000,
+    6500,
     30000,
-    40000,
-    54000,
-    1400000,
-    1900000,
-    2500000,
-    3400000,
-    4600000,
-    24000000,
-    31000000,
-    42000000,
-    57000000,
-    78000000
+    55000,
+    160000,
+    420000,
+    1600000,
+    9000000,
+    45000000,
+    350000000,
+    3000000000,
+    20000000000,
+    85000000000,
+    420000000000,
+    1200000000000,
+    3500000000000,
+    9000000000000,
+    20500000000000,
+    50000000000000,
+    110000000000000,
+    270000000000000
    ],
    "webMore": [
     0,
@@ -69,21 +69,50 @@
     0,
     -2,
     0,
-    -3
+    -3,
+    0,
+    -4,
+    0,
+    -5,
+    1,
+    -5,
+    2,
+    -5,
+    3,
+    -5,
+    4,
+    -5,
+    5,
+    -5
    ],
    "needs": [
     {
      "tier": 1,
      "id": "player.backpack",
-     "level": 3
+     "level": 1
     },
     {
      "tier": 2,
      "id": "player.backpack",
-     "level": 8
+     "level": 3
     },
     {
      "tier": 3,
+     "id": "player.backpack",
+     "level": 5
+    },
+    {
+     "tier": 4,
+     "id": "player.backpack",
+     "level": 8
+    },
+    {
+     "tier": 5,
+     "id": "player.backpack",
+     "level": 10
+    },
+    {
+     "tier": 6,
      "id": "player.backpack",
      "level": 13
     }
@@ -119,32 +148,38 @@
     450000
    ],
    "costs": [
-    110000,
-    140000,
-    190000,
-    260000,
-    350000,
-    1700000,
-    2200000,
-    3000000,
-    4100000,
-    5500000,
-    59000000,
+    72000,
+    230000,
+    500000,
+    1100000,
+    2400000,
+    19000000,
+    39000000,
     87000000,
-    120000000,
-    160000000,
-    220000000
+    190000000,
+    420000000,
+    7200000000,
+    17000000000,
+    39000000000,
+    83000000000,
+    180000000000
    ],
    "from": [
     "player.range"
    ],
    "requires": "player.range",
-   "requiresLevel": 5,
+   "requiresLevel": 3,
    "webMore": [
     -1,
     -1,
     -1,
-    -2
+    -2,
+    -1,
+    -3,
+    -1,
+    -4,
+    -1,
+    -5
    ]
   },
   {
@@ -172,22 +207,33 @@
     255
    ],
    "costs": [
-    1900,
-    2500,
-    3400,
-    4600,
-    6200
+    7500,
+    45000,
+    750000,
+    9000000,
+    1400000000
    ],
    "from": [
     "player.range"
    ],
-   "maxBuyLevel": 5
+   "maxBuyLevel": 5,
+   "needs": [
+    {
+     "tier": 1,
+     "id": "player.backpack",
+     "level": 1
+    }
+   ],
+   "webMore": [
+    1,
+    1
+   ]
   },
   {
    "id": "player.moveSpeed",
    "web": [
-    -3,
-    -1
+    -2,
+    -2
    ],
    "category": "Player",
    "nameKey": "up.player.moveSpeed",
@@ -209,15 +255,19 @@
    ],
    "costs": [
     60000,
-    81000,
-    110000,
-    150000,
-    200000
+    1100000,
+    19000000,
+    340000000,
+    6000000000
    ],
    "from": [
     "player.carry"
    ],
-   "maxBuyLevel": 5
+   "maxBuyLevel": 5,
+   "webMore": [
+    -2,
+    -3
+   ]
   },
   {
    "id": "player.carry",
@@ -244,16 +294,20 @@
     0.12
    ],
    "costs": [
-    11000,
-    14000,
-    19000,
-    26000,
-    35000
+    115000,
+    500000,
+    2200000,
+    32000000,
+    460000000
    ],
    "from": [
     "player.backpack"
    ],
-   "maxBuyLevel": 5
+   "maxBuyLevel": 5,
+   "webMore": [
+    -3,
+    -2
+   ]
   },
   {
    "id": "player.mineRate",
@@ -280,16 +334,27 @@
     3.8
    ],
    "costs": [
-    1900,
-    2500,
-    3400,
-    4600,
-    6300
+    21000,
+    230000,
+    950000,
+    12000000,
+    2400000000
    ],
    "from": [
     "player.range"
    ],
-   "maxBuyLevel": 5
+   "maxBuyLevel": 5,
+   "needs": [
+    {
+     "tier": 1,
+     "id": "player.backpack",
+     "level": 1
+    }
+   ],
+   "webMore": [
+    1,
+    -1
+   ]
   },
   {
    "id": "player.power",
@@ -346,30 +411,99 @@
    "nameKey": "up.player.dynamite",
    "descKey": "up.player.dynamite.d",
    "icon": "UI/Upgrade.png",
-   "unit": "plain",
+   "unit": "unlock",
    "values": [
     0,
-    1,
-    2,
-    3,
-    4,
-    5,
-    6,
-    8,
-    10,
-    12,
-    15
+    1
    ],
    "costs": [
-    4400,
-    5900,
-    7900,
-    11000,
-    14000
+    1050000
    ],
-   "maxBuyLevel": 5,
+   "maxBuyLevel": 1,
    "from": [
     "player.maxStamina"
+   ],
+   "requires": "player.maxStamina",
+   "requiresLevel": 3
+  },
+  {
+   "id": "player.dynamiteRadius",
+   "category": "Player",
+   "nameKey": "up.player.dynamiteRadius",
+   "descKey": "up.player.dynamiteRadius.d",
+   "icon": "UI/Upgrade.png",
+   "unit": "radius",
+   "values": [
+    0.45,
+    0.5,
+    0.56,
+    0.64,
+    0.73,
+    0.84,
+    0.96,
+    1.1
+   ],
+   "costs": [
+    1200000,
+    23000000,
+    470000000,
+    8900000000,
+    170000000000,
+    3200000000000,
+    60000000000000
+   ],
+   "from": [
+    "player.dynamite"
+   ],
+   "web": [
+    -2,
+    1
+   ],
+   "webMore": [
+    -3,
+    1,
+    -4,
+    1
+   ]
+  },
+  {
+   "id": "player.dynamiteInterval",
+   "category": "Player",
+   "nameKey": "up.player.dynamiteInterval",
+   "descKey": "up.player.dynamiteInterval.d",
+   "icon": "UI/Upgrade.png",
+   "unit": "seconds",
+   "values": [
+    18,
+    15,
+    12.5,
+    10,
+    8,
+    6.5,
+    5,
+    4
+   ],
+   "costs": [
+    6700000,
+    120000000,
+    2200000000,
+    42000000000,
+    720000000000,
+    9700000000000,
+    68000000000000
+   ],
+   "from": [
+    "player.dynamite"
+   ],
+   "web": [
+    -1,
+    2
+   ],
+   "webMore": [
+    -2,
+    2,
+    -3,
+    2
    ]
   },
   {
@@ -433,17 +567,17 @@
    ],
    "needs": [
     {
-     "tier": 1,
+     "tier": 2,
      "id": "player.haggle",
      "level": 3
     },
     {
-     "tier": 2,
+     "tier": 4,
      "id": "player.haggle",
      "level": 8
     },
     {
-     "tier": 3,
+     "tier": 6,
      "id": "player.haggle",
      "level": 13
     }
@@ -454,7 +588,21 @@
     -4,
     0,
     -5,
-    0
+    0,
+    -6,
+    0,
+    -7,
+    0,
+    -7,
+    1,
+    -7,
+    2,
+    -7,
+    3,
+    -7,
+    4,
+    -7,
+    5
    ]
   },
   {
@@ -481,28 +629,30 @@
     10
    ],
    "costs": [
-    3400,
-    4600,
-    6200,
-    8400,
-    11000,
-    100000000,
-    140000000,
-    190000000,
-    260000000
+    320000,
+    28500000,
+    3400000000,
+    470000000000,
+    2640000000000,
+    5450000000000,
+    8000000000000,
+    11000000000000,
+    14900000000000
    ],
    "from": [
     "player.mineRate"
    ],
    "needs": [
     {
-     "tier": 1,
+     "tier": 2,
      "id": "crew.slots",
-     "level": 5
+     "level": 4
     }
    ],
    "webMore": [
     3,
+    0,
+    4,
     0
    ]
   },
@@ -538,14 +688,20 @@
     3000
    ],
    "web": [
-    -2,
-    1
+    -3,
+    -1
    ],
    "webMore": [
-    -3,
-    1,
     -4,
-    1
+    -1,
+    -5,
+    -1,
+    -6,
+    -1,
+    -7,
+    -1,
+    -8,
+    -1
    ],
    "costs": [
     5700000000,
@@ -581,20 +737,20 @@
     1
    ],
    "costs": [
-    23000
+    8500
    ],
    "from": [
     "player.maxStamina"
    ],
    "requires": "player.maxStamina",
-   "requiresLevel": 3,
+   "requiresLevel": 1,
    "group": "recruit"
   },
   {
    "id": "crew.slots",
    "web": [
-    -1,
-    2
+    0,
+    3
    ],
    "category": "Crew",
    "nameKey": "up.crew.slots",
@@ -609,22 +765,16 @@
     5,
     6,
     8,
-    10,
-    12,
-    15,
-    20
+    10
    ],
    "costs": [
-    10000,
-    14000,
-    19000,
-    26000,
-    34000,
-    470000,
-    630000,
-    850000,
-    1200000,
-    1600000
+    240000,
+    1700000,
+    50000000,
+    1500000000,
+    47000000000,
+    1900000000000,
+    58000000000000
    ],
    "from": [
     "crew.recruit"
@@ -633,20 +783,27 @@
     {
      "tier": 1,
      "id": "crew.range",
+     "level": 3
+    },
+    {
+     "tier": 2,
+     "id": "crew.range",
      "level": 5
     }
    ],
    "group": "recruit",
    "webMore": [
-    -2,
-    2
+    0,
+    4,
+    0,
+    5
    ]
   },
   {
    "id": "crew.range",
    "web": [
     1,
-    2
+    3
    ],
    "category": "Crew",
    "nameKey": "up.crew.range",
@@ -678,42 +835,42 @@
    ],
    "costs": [
     1200000,
-    1600000,
-    2200000,
-    2900000,
-    3900000,
-    120000000,
-    170000000,
-    230000000,
-    300000000,
-    410000000,
-    2400000000,
-    2800000000,
-    3800000000,
-    5200000000,
-    6900000000,
-    27000000000,
-    45000000000,
-    59000000000,
-    90000000000,
-    170000000000
+    6500000,
+    28000000,
+    110000000,
+    560000000,
+    3500000000,
+    25000000000,
+    78000000000,
+    230000000000,
+    800000000000,
+    1900000000000,
+    4000000000000,
+    8700000000000,
+    16000000000000,
+    30000000000000,
+    60000000000000,
+    120000000000000,
+    240000000000000,
+    450000000000000,
+    850000000000000
    ],
    "from": [
     "crew.recruit"
    ],
    "needs": [
     {
-     "tier": 1,
+     "tier": 2,
      "id": "crew.backpack",
      "level": 3
     },
     {
-     "tier": 2,
+     "tier": 4,
      "id": "crew.backpack",
      "level": 8
     },
     {
-     "tier": 3,
+     "tier": 6,
      "id": "crew.backpack",
      "level": 15
     }
@@ -721,18 +878,32 @@
    "group": "mining",
    "webMore": [
     2,
-    2,
     3,
-    2,
+    3,
+    3,
     4,
-    2
+    3,
+    5,
+    3,
+    6,
+    3,
+    6,
+    2,
+    6,
+    1,
+    6,
+    0,
+    6,
+    -1,
+    6,
+    -2
    ]
   },
   {
    "id": "crew.backpack",
    "web": [
     1,
-    3
+    4
    ],
    "category": "Crew",
    "nameKey": "up.crew.backpack",
@@ -791,17 +962,17 @@
    "requiresLevel": 3,
    "needs": [
     {
-     "tier": 1,
+     "tier": 2,
      "id": "crew.range",
      "level": 8
     },
     {
-     "tier": 2,
+     "tier": 4,
      "id": "crew.range",
      "level": 12
     },
     {
-     "tier": 3,
+     "tier": 6,
      "id": "crew.range",
      "level": 20
     }
@@ -809,18 +980,32 @@
    "group": "carry",
    "webMore": [
     2,
-    3,
-    3,
+    4,
     3,
     4,
-    3
+    4,
+    4,
+    5,
+    4,
+    6,
+    4,
+    7,
+    4,
+    7,
+    3,
+    7,
+    2,
+    7,
+    1,
+    7,
+    0
    ]
   },
   {
    "id": "crew.moveSpeed",
    "web": [
     1,
-    4
+    5
    ],
    "category": "Crew",
    "nameKey": "up.crew.moveSpeed",
@@ -869,12 +1054,12 @@
    "requiresLevel": 12,
    "needs": [
     {
-     "tier": 1,
+     "tier": 2,
      "id": "crew.backpack",
      "level": 16
     },
     {
-     "tier": 2,
+     "tier": 4,
      "id": "crew.backpack",
      "level": 19
     }
@@ -882,16 +1067,22 @@
    "group": "body",
    "webMore": [
     2,
-    4,
+    5,
     3,
-    4
+    5,
+    4,
+    5,
+    5,
+    5,
+    6,
+    5
    ]
   },
   {
    "id": "crew.carry",
    "web": [
-    4,
-    4
+    1,
+    6
    ],
    "category": "Crew",
    "nameKey": "up.crew.carry",
@@ -929,13 +1120,17 @@
    "requires": "crew.moveSpeed",
    "requiresLevel": 5,
    "group": "body",
-   "maxBuyLevel": 5
+   "maxBuyLevel": 5,
+   "webMore": [
+    2,
+    6
+   ]
   },
   {
    "id": "crew.power",
    "web": [
     2,
-    1
+    2
    ],
    "category": "Crew",
    "nameKey": "up.crew.power",
@@ -972,7 +1167,9 @@
    "group": "mining",
    "webMore": [
     3,
-    1
+    2,
+    4,
+    2
    ],
    "maxBuyLevel": 7
   },
@@ -980,7 +1177,7 @@
    "id": "crew.talent",
    "web": [
     1,
-    1
+    2
    ],
    "category": "Crew",
    "nameKey": "up.crew.talent",
@@ -1006,15 +1203,15 @@
     "crew.range"
    ],
    "requires": "crew.slots",
-   "requiresLevel": 8,
-   "group": "recruit"
+   "requiresLevel": 6,
+   "group": "recruit",
+   "webMore": [
+    2,
+    1
+   ]
   },
   {
    "id": "crew.dynamite",
-   "web": [
-    0,
-    3
-   ],
    "category": "Crew",
    "nameKey": "up.crew.dynamite",
    "descKey": "up.crew.dynamite.d",
@@ -1027,12 +1224,8 @@
    "costs": [
     1000000
    ],
-   "from": [
-    "crew.recruit"
-   ],
    "group": "mining",
-   "requires": "crew.slots",
-   "requiresLevel": 3
+   "retired": true
   },
   {
    "id": "player.staminaRegen",

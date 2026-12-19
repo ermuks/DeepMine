@@ -8,7 +8,7 @@ using UnityEngine.InputSystem;
 namespace DeepMine
 {
     /// <summary>
-    /// -dmStageRun &lt;outDir&gt;: stage rules from a new game. A dig with the left button held until the stamina is gone,
+    /// -dmStageRun &lt;outDir&gt;: stage rules from a new game. A dig with successive clicks until the miner is spent or full,
     /// the screen between digs, the web of skills and its card, resumes, and the next stage's sale point. Clicks and
     /// holds are state events queued for a mouse added to the Input System for the run; what is given by function call
     /// (money, levels) is said in the log. Pictures and stage_run.txt go to outDir.
@@ -46,14 +46,13 @@ namespace DeepMine
             return new Vector2((float)(ViewSize.Width * 0.5 + (x - cam.FocusX) * ppm), (float)(ViewSize.Height * 0.5 + (y - cam.FocusY) * ppm));
         }
 
-        /// <summary>The left button held under my miner's feet, re-aimed as the pit deepens, until the stamina is gone or time is up.</summary>
+        /// <summary>Click below the miner once per swing, tracking the advancing floor.</summary>
         private IEnumerator StageDig(GameWorld w, float seconds, float side)
         {
             float until = Time.realtimeSinceStartup + seconds;
             float stamina = w.Player.Stamina;
             float changedAt = Time.realtimeSinceStartup;
-            injLeft = true;
-            while (Time.realtimeSinceStartup < until && w.StagePhase == StagePhase.Running && w.Player.HasStaminaForStrike && !w.StageCleared)
+            while (Time.realtimeSinceStartup < until && w.StagePhase == StagePhase.Running && w.Player.CanStartMining && !w.StageCleared)
             {
                 if (w.Player.Stamina != stamina)
                 {
@@ -67,23 +66,26 @@ namespace DeepMine
                 }
                 if (Time.realtimeSinceStartup - changedAt > 1.2f)
                 {
-                    // Nothing in reach from here: down the frame (S), and a step aside when that does not help either.
+                    // Keys pan the view. Reacquire the player when the floor moves off-screen.
+                    host.CameraCtl.LookAt(w.Player.Motor.X, w.Player.Motor.Y);
                     stageNudges++;
-                    yield return HoldKeys(0.5f, Key.S);
-                    if (w.Player.Stamina == stamina && (stageNudges & 1) == 0)
-                    {
-                        yield return HoldKeys(0.15f, (stageNudges & 2) == 0 ? Key.D : Key.A);
-                    }
+                    yield return WaitReal(0.1f);
                 }
                 PlayerAgent p = w.Player;
-                // Under the boots, a little to one side and then the other: the pit grows as wide as the miner.
-                int beat = (int)(Time.realtimeSinceStartup * 2f) % 3;
-                injPos = StageScreenOf(p.Motor.X + (beat - 1) * side, p.Motor.Y - 0.12);
-                QueueMouse();
+                if (!p.IsSwinging && p.Job == null && p.PendingCount == 0)
+                {
+                    int beat = (int)(Time.realtimeSinceStartup * 2f) % 3;
+                    Vector2 target = StageScreenOf(p.Motor.X + (beat - 1) * side, p.Motor.Y - 0.12);
+                    if (target.y < 80f || target.y > ViewSize.Height - 100f)
+                    {
+                        host.CameraCtl.LookAt(p.Motor.X, p.Motor.Y);
+                        yield return null;
+                        continue;
+                    }
+                    yield return Click(target, false);
+                }
                 yield return Frames(4);
             }
-            injLeft = false;
-            QueueMouse();
             yield return Frames(3);
         }
 
@@ -97,20 +99,136 @@ namespace DeepMine
             yield return WaitReal(0.4f);
         }
 
+        // The office props move with the room. Pan with the same pointer the player uses
+        // until the prop's centre is clear of the edge, then click its current position.
+        private IEnumerator ClickOfficeProp(StringBuilder log, FrontEnd front, int index)
+        {
+            var target = front.StageHubRect(index);
+            float margin = Mathf.Clamp(.065f * ViewSize.Width, 30f, 145f);
+            float deadline = Time.realtimeSinceStartup + 10f;
+            bool panned = false;
+            while (target != null && Time.realtimeSinceStartup < deadline)
+            {
+                float x = DeployPoint(target, .5f, .5f).x;
+                if (x >= margin && x <= ViewSize.Width - margin)
+                {
+                    if (panned) log.AppendLine("     Edge-scrolled to " + target.name);
+                    yield return UiBClick(target);
+                    yield break;
+                }
+                yield return MoveTo(new Vector2(x < margin ? 1f : ViewSize.Width - 1f, ViewSize.Height * .5f));
+                panned = true;
+            }
+            Check(log, "office prop reachable by mouse", false, target != null ? target.name : "missing " + index);
+        }
+
         private IEnumerator StageWaitDig(GameWorld w, FrontEnd front, float seconds)
         {
-            float until = Time.realtimeSinceStartup + seconds;
-            while (Time.realtimeSinceStartup < until && (w.StagePhase != StagePhase.Running || front.StageFading))
+            // Allow for the six-second walkout and three-second wipe before
+            // the original timeout. Recorded frames advance on the UI clock.
+            float until = UiTime.Now + 9f + seconds;
+            float watchdog = Time.realtimeSinceStartup + 90f;
+            while (UiTime.Now < until && Time.realtimeSinceStartup < watchdog &&
+                (w.StagePhase != StagePhase.Running || front.StageFading))
             {
                 yield return null;
             }
             yield return WaitReal(0.6f);
         }
 
-        /// <summary>
-        /// 48 frames from the click that buys the first skill: a picture each frame and, per frame, the scale, angle and
-        /// line growth of a lock that turns into a skill (player.backpack) and of a hidden one that comes in (economy.sell).
-        /// </summary>
+        // Exercise the same category buttons, individual stamps, and management
+        // handoff in the windowed stage run and the offscreen screenshot checks.
+        private IEnumerator BuyNotebookNode(StringBuilder log, FrontEnd front, PlayerNode node)
+        {
+            var w = host.World;
+            long price = w.TrainingCost(node);
+            var before = w.Wallet.BalanceCents;
+            var tile = front.TrainingNodeRect(node);
+            Check(log, "the next notebook stamp can be selected", tile != null && w.TrainingOpen(node), node.Id);
+            yield return UiBClick(tile);
+            yield return WaitReal(.24f);
+            Check(log, "the notebook card offers the selected purchase",
+                front.TrainingBuyRect != null && front.TrainingBuyRect.GetComponent<UnityEngine.UI.Button>().IsInteractable(), node.Id);
+            yield return UiBClick(front.TrainingBuyRect);
+            yield return WaitReal(.55f);
+            Check(log, "one notebook price buys exactly one rank",
+                price > 0 && w.Wallet.BalanceCents == before - price && w.TrainingLevel(node.Skill) == node.Level,
+                node.Id + " " + node.Level + " for " + price);
+        }
+
+        private IEnumerator NotebookToManagement(StringBuilder log, FrontEnd front, string outDir, bool stageRun)
+        {
+            var w = host.World;
+            var pick = PlayerTraining.Nodes(PlayerPage.Pickaxe);
+            Check(log, "the desk opens the player notebook first", front.SkillWebOpen &&
+                front.TrainingPageRect(PlayerPage.Pickaxe) != null && front.TrainingPageRect(PlayerPage.Boots) != null &&
+                front.TrainingPageRect(PlayerPage.Backpack) != null && front.SkillNodeRect("crew.recruit") == null, "");
+            yield return UiBShot(outDir, stageRun ? "s05_web" : "c01_web_new_game");
+            yield return UiBClick(front.TrainingPageRect(PlayerPage.Pickaxe));
+            yield return WaitReal(.7f);
+            Check(log, "pickaxe category opens the first stamp and card",
+                front.TrainingNodeRect(pick[0]) != null && front.TrainingBuyRect != null, "");
+            yield return UiBShot(outDir, stageRun ? "s06_card" : "card");
+            int rangeBefore = w.Player.RangeLevel;
+            yield return BuyNotebookNode(log, front, pick[0]);
+            Check(log, "first rank enlarges the equipped pickaxe", w.Player.RangeLevel > rangeBefore, "");
+            Check(log, "both stamps in row two open but the next row waits",
+                w.TrainingOpen(pick[1]) && w.TrainingOpen(pick[2]) && !w.TrainingOpen(pick[3]), "");
+            yield return UiBShot(outDir, stageRun ? "s07_bought" : "c02_wait_hidden");
+            float strikeBefore = w.Player.StaminaPerStrike;
+            yield return BuyNotebookNode(log, front, pick[1]);
+            Check(log, "one of two is not sufficient to advance", w.Player.StaminaPerStrike < strikeBefore &&
+                !w.TrainingOpen(pick[3]) && w.TrainingMissing(pick[3]) == pick[2], "");
+            yield return UiBShot(outDir, stageRun ? "s07a_wait" : "c03_wait_coming");
+            float rateBefore = w.Player.MineRate;
+            yield return BuyNotebookNode(log, front, pick[2]);
+            Check(log, "buying the second parent opens the next row", w.Player.MineRate > rateBefore &&
+                w.TrainingOpen(pick[3]) && front.TrainingNodeRect(pick[3]) != null, "");
+            yield return UiBShot(outDir, stageRun ? "s07b_open" : "c04_wait_met");
+            yield return BuyNotebookNode(log, front, pick[3]);
+            yield return UiBClick(front.TrainingPageRect(PlayerPage.Boots));
+            yield return WaitReal(.68f);
+            var boots = PlayerTraining.Nodes(PlayerPage.Boots);
+            Check(log, "shoes have their own tree", front.TrainingNodeRect(boots[0]) != null && w.TrainingOpen(boots[0]), "");
+            yield return UiBShot(outDir, "notebook-boots");
+            yield return UiBClick(front.TrainingPageRect(PlayerPage.Backpack));
+            yield return WaitReal(.68f);
+            var pack = PlayerTraining.Nodes(PlayerPage.Backpack);
+            Check(log, "backpack has its own tree", front.TrainingNodeRect(pack[0]) != null && !w.AutoDynamiteUnlocked, "");
+            yield return UiBShot(outDir, "notebook-backpack");
+            float staminaBefore = w.Player.MaxStamina;
+            yield return BuyNotebookNode(log, front, pack[0]);
+            Check(log, "the first stamina stamp opens the hiring prerequisite",
+                w.Player.MaxStamina > staminaBefore && w.Upgrades.RequirementMet(w.Defs.GetUpgrade("crew.recruit")), "");
+            yield return BuyNotebookNode(log, front, pack[1]);
+            if (stageRun)
+            {
+                for (int i = 2; i <= 4; ++i) yield return BuyNotebookNode(log, front, pack[i]);
+                Check(log, "the notebook unlocks automatic mining", w.AutoDynamiteUnlocked, "");
+            }
+            yield return UiBClick(front.ManagementRect);
+            yield return WaitReal(.75f);
+            Check(log, "management has the shared upgrades only",
+                front.SkillNodeRect("crew.recruit") != null && front.SkillNodeRect("player.range") == null, "");
+            yield return UiBShot(outDir, "management");
+        }
+
+        private IEnumerator BuyOfficeRecruitment(StringBuilder log, FrontEnd front, string burstDir)
+        {
+            var w = host.World;
+            var cash = w.Wallet.BalanceCents;
+            long price = w.Upgrades.NextCost(w.Defs.GetUpgrade("crew.recruit"));
+            yield return UiBClick(front.SkillNodeRect("crew.recruit"));
+            yield return WaitReal(.35f);
+            Check(log, "management opens the hiring card", front.SkillBuyRect != null, "");
+            yield return UiBClick(front.SkillBuyRect);
+            if (burstDir != null) yield return StageAppearBurst(front, burstDir);
+            yield return WaitReal(.45f);
+            Check(log, "hiring unlocks at the quoted price", w.Upgrades.Level("crew.recruit") == 1 &&
+                price > 0 && cash - price == w.Wallet.BalanceCents, price.ToString(CultureInfo.InvariantCulture));
+        }
+
+        /// <summary>Capture the two management branches revealed when hiring opens.</summary>
         private IEnumerator StageAppearBurst(FrontEnd front, string dir)
         {
             Directory.CreateDirectory(dir);
@@ -118,7 +236,7 @@ namespace DeepMine
             UiTime.FixedStep = 1f / 60f;
             StringBuilder csv = new StringBuilder();
             csv.AppendLine("frame,id,active,scale,angle,line");
-            string[] ids = { "player.backpack", "economy.sell" };
+            string[] ids = { "crew.range", "crew.slots" };
             for (int f = 0; f < 48; f++)
             {
                 yield return null;
@@ -169,51 +287,31 @@ namespace DeepMine
             yield return UiBShot(outDir, "s02_digging");
             yield return StageDig(w, 90f, 0.15f);
             yield return WaitReal(0.5f);
-            log.AppendLine("     First dig by held left button: " + (Time.realtimeSinceStartup - t0).ToString("0.0", CultureInfo.InvariantCulture) + " s, pit " + w.StageDeepMeters.ToString("0.00", CultureInfo.InvariantCulture) + " m, stamina " + w.Player.Stamina.ToString("0.0", CultureInfo.InvariantCulture) + ", bag " + w.Player.Backpack.MassGrams + " g.");
-            Check(log, "the held button dug", w.StageDeepMeters > 0.2, w.StageDeepMeters.ToString("0.00", CultureInfo.InvariantCulture));
-            Check(log, "the stamina ran out", !w.Player.HasStaminaForStrike, w.Player.Stamina.ToString("0.0", CultureInfo.InvariantCulture));
+            log.AppendLine("     First dig by repeated clicks: " + (Time.realtimeSinceStartup - t0).ToString("0.0", CultureInfo.InvariantCulture) + " s, pit " + w.StageDeepMeters.ToString("0.00", CultureInfo.InvariantCulture) + " m, stamina " + w.Player.Stamina.ToString("0.0", CultureInfo.InvariantCulture) + ", bag " + w.Player.Backpack.MassGrams + " g.");
+            Check(log, "the mining clicks dug", w.StageDeepMeters > 0.2, w.StageDeepMeters.ToString("0.00", CultureInfo.InvariantCulture));
+            Check(log, "the miner is spent, full or at the goal", !w.Player.HasStaminaForStrike || w.Player.Backpack.IsFull || w.StageCleared, w.Player.Stamina.ToString("0.0", CultureInfo.InvariantCulture));
             yield return UiBShot(outDir, "s03_spent");
             // Carrying the load back by hand is not part of this run: the dig is closed from the strip.
             yield return UiBClick(front.StageEndRect);
             yield return StageWaitHub(w, front, 4f);
             Check(log, "the screen between digs came", w.StagePhase == StagePhase.Hub && front.StageHubOpen, w.LastStageEnd.ToString());
-            Check(log, "resumes are closed before hiring is unlocked", front.StageHubOpen && !front.StageResumesOpen, "");
+            Check(log, "depot opens before the starter skill", front.StageHubOpen && front.StageResumesOpen, "");
             yield return UiBShot(outDir, "s04_hub");
-            yield return UiBClick(front.StageHubRect(0));
+            yield return ClickOfficeProp(log, front, 0);
             yield return WaitReal(0.6f);
-            Check(log, "skills open full screen", front.SkillWebOpen, "");
-            Check(log, "the first skill is there, hiring is not yet", front.SkillNodeRect("player.range") != null && front.SkillNodeRect("crew.dynamite") == null, "");
-            yield return UiBShot(outDir, "s05_web");
-            yield return UiBClick(front.SkillNodeRect("player.range"));
-            yield return WaitReal(0.5f);
-            Check(log, "a click on a tile opens its card", front.SkillBuyRect != null, "");
-            yield return UiBShot(outDir, "s06_card");
-            w.Wallet.Earn(100000L);
-            log.AppendLine("     1,000.00 was given by function call.");
-            yield return WaitReal(0.3f);
-            int before = w.Upgrades.Level("player.range");
-            // Every frame of what the purchase sets free, on a fixed 60 Hz interface clock: the frames and the numbers.
-            StartCoroutine(StageAppearBurst(front, Path.Combine(outDir, "appear")));
-            yield return UiBClick(front.SkillBuyRect);
-            yield return WaitReal(0.5f);
-            Check(log, "the price button buys a level", w.Upgrades.Level("player.range") == before + 1, before + " -> " + w.Upgrades.Level("player.range"));
-            yield return UiBShot(outDir, "s07_bought");
             w.Wallet.Earn(900000000L);
-            log.AppendLine("     A large sum was given by function call.");
-            // In the order the web opens them: the backpack waits for reach 5, hiring for stamina 3, the crew's backpack
-            // for the crew's reach 3.
-            string[] chain =
-            {
-                "player.range", "player.range", "player.range", "player.range", "player.backpack", "player.maxStamina", "player.maxStamina",
-                "player.maxStamina", "crew.recruit", "crew.range", "crew.range", "crew.range", "crew.backpack", "player.mineRate",
-                "player.dynamite", "economy.sell", "economy.speed"
-            };
+            log.AppendLine("     A large sum was given by function call before the notebook walkthrough.");
+            yield return NotebookToManagement(log, front, outDir, true);
+            yield return BuyOfficeRecruitment(log, front, Path.Combine(outDir, "appear"));
+            string[] chain = { "crew.range", "crew.range", "crew.range", "crew.backpack", "economy.sell", "economy.speed" };
             for (int i = 0; i < chain.Length; i++)
             {
                 // The card of the one before may lie over this tile: Esc puts it away.
                 yield return TapKey(Key.Escape);
                 yield return WaitReal(0.2f);
                 Check(log, "Esc closed the card, not the web", front.SkillWebOpen && front.SkillBuyRect == null, "");
+                yield return UiBClick(front.SkillFitRect);
+                yield return WaitReal(.3f);
                 int had = w.Upgrades.Level(chain[i]);
                 yield return UiBClick(front.SkillNodeRect(chain[i]));
                 yield return WaitReal(0.3f);
@@ -260,32 +358,31 @@ namespace DeepMine
             yield return UiBShot(outDir, "s08d_need_met");
             yield return UiBClick(front.SkillCloseRect);
             yield return WaitReal(0.5f);
-            Check(log, "the close button leaves the web", !front.SkillWebOpen && front.StageHubOpen, "");
-            Check(log, "resumes are open after the unlock", front.StageHubOpen && front.StageResumesOpen, "");
+            Check(log, "closing management returns to the notebook", front.SkillWebOpen && front.ManagementRect != null, "");
+            front.StageBack();
+            yield return WaitReal(.5f);
+            Check(log, "closing the notebook returns to the office", !front.SkillWebOpen && front.StageHubOpen, "");
+            Check(log, "board stays available after the unlock", front.StageHubOpen && front.StageResumesOpen, "");
             yield return UiBShot(outDir, "s09_hub_unlocked");
-            // The pile is filled at the end of a dig; this one ended before the unlock.
-            w.Recruitment.FillStage(w.Stage.resumeCount, w.Upgrades.Level("crew.talent"), w.Clock.SimTime);
-            log.AppendLine("     Resumes filled by function call (the dig ended before hiring was unlocked).");
-            yield return UiBClick(front.StageHubRect(2));
+            yield return ClickOfficeProp(log, front, 2);
             yield return WaitReal(1.0f);
-            Check(log, "the resume sheet opens", hud.Panels.Open == PanelId.Recruit, hud.Panels.Open.ToString());
-            Check(log, "ten resumes", w.Recruitment.Pending.Count == w.Stage.resumeCount, w.Recruitment.Pending.Count.ToString(CultureInfo.InvariantCulture));
-            yield return UiBShot(outDir, "s10_resumes");
-            if (w.Recruitment.Pending.Count > 0)
-            {
-                bool hired = w.Hire(w.Recruitment.Pending[0]) != null;
-                log.AppendLine("     One hire by function call: " + hired + "; crew " + w.Crew.Workers.Count + ", hires this round " + w.HiresThisRound + " of " + w.HiresPerRound + ".");
-            }
-            hud.Panels.Close();
+            Check(log, "the depot opens", front.ResumesOpen && front.DrawTenRect!=null, "");
+            yield return UiBClick(front.DrawTenRect);
+            yield return WaitReal(3.1f);
+            Check(log, "first pack includes a worker", w.DrawCount==10 && w.DrawHires>0 && front.DrawFinished,w.DrawCount.ToString());
+            yield return UiBShot(outDir, "s10_crates");
+            front.StageBack();
+            front.StageBack();
             yield return WaitReal(0.5f);
             // A long arm for the second dig, so that the goal is reached in this run.
             w.Upgrades.SetLevel("player.maxStamina", 10);
             w.Upgrades.SetLevel("player.range", 12);
             w.Upgrades.SetLevel("player.mineRate", 9);
             w.Upgrades.SetLevel("player.backpack", 14);
-            w.Upgrades.SetLevel("player.dynamite", 3);
-            log.AppendLine("     Stamina, range, swing speed and dynamite levels set by function call for the second dig.");
-            yield return UiBClick(front.StageHubRect(1));
+            w.Upgrades.SetLevel("player.dynamite", 1);
+            w.Upgrades.SetLevel("player.dynamiteInterval", 2);
+            log.AppendLine("     Stamina, range, swing speed, automatic mining and interval set by function call for the second dig.");
+            yield return ClickOfficeProp(log, front, 1);
             yield return StageWaitDig(w, front, 4f);
             Check(log, "the dig button starts a dig", w.StagePhase == StagePhase.Running && !front.StageHubOpen, w.StagePhase.ToString());
             Check(log, "the hire starts where I start", w.Crew.Workers.Count == 0 || System.Math.Abs(w.Crew.Workers[0].Motor.X - w.Player.Motor.X) < 0.6, "");
@@ -295,20 +392,21 @@ namespace DeepMine
             yield return WaitReal(0.3f);
             yield return UiBShot(outDir, "s11b_speed_menu");
             hud.Menu.Close();
-            int sticks = w.PlayerDynamite;
-            PlayerAgent pl = w.Player;
-            yield return Click(StageScreenOf(pl.Motor.X + 1.2, pl.Motor.Y - 0.6), true);
-            yield return WaitReal(0.12f);
-            yield return UiBShot(outDir, "s12a_throw_windup");
-            yield return WaitReal(0.12f);
-            yield return UiBShot(outDir, "s12b_throw_release");
-            yield return WaitReal(0.3f);
+            int blasts = w.DynamiteBlasts;
+            int launches = w.Player.Throws;
+            float deadline = Time.realtimeSinceStartup + w.DynamiteIntervalSeconds + 5f;
+            yield return UiBShot(outDir, "s12a_auto_timer");
+            while (w.Player.Throws == launches && Time.realtimeSinceStartup < deadline)
+                yield return null;
+            Check(log, "automatic mining starts without a click", w.AutoDynamiteUnlocked && w.Player.Throws == launches + 1,
+                launches + " -> " + w.Player.Throws);
             yield return UiBShot(outDir, "s12_dynamite_thrown");
-            yield return WaitReal(2.2f);
-            Check(log, "the right button throws a stick", w.PlayerDynamite == sticks - 1, sticks + " -> " + w.PlayerDynamite);
+            while (w.DynamiteBlasts == blasts && Time.realtimeSinceStartup < deadline)
+                yield return null;
+            Check(log, "the automatic mining cycle completes", w.DynamiteBlasts == blasts + 1, blasts + " -> " + w.DynamiteBlasts);
             yield return UiBShot(outDir, "s13_dynamite_blast");
             yield return StageDig(w, 150f, 0.15f);
-            log.AppendLine("     The run went down by S or stepped aside " + stageNudges + " times when nothing was in reach.");
+            log.AppendLine("     Reacquired the miner " + stageNudges + " times while digging.");
             log.AppendLine("     Second dig: pit " + w.StageDeepMeters.ToString("0.00", CultureInfo.InvariantCulture) + " m of " + w.StageGoalDepth.ToString("0.0", CultureInfo.InvariantCulture) + ", cleared " + w.StageCleared + ".");
             {
                 PlayerAgent q = w.Player;
@@ -320,16 +418,14 @@ namespace DeepMine
             yield return UiBClick(front.StageEndRect);
             yield return StageWaitHub(w, front, 4f);
             yield return UiBShot(outDir, "s15_hub_cleared");
-            Check(log, "the cleared stage offers the next one for its price", front.StageUnlockRect != null, "");
-            yield return UiBClick(front.StageUnlockRect);
-            yield return WaitReal(0.5f);
-            Check(log, "the unlock button pays for stage 2", w.StageUnlocked == 2, w.StageUnlocked.ToString(CultureInfo.InvariantCulture));
+            Check(log, "clearing the first stage opens the next stage without an extra fee",
+                w.StageUnlocked == 2 && w.StageUnlockCost(2) == 0 && front.StageUnlockRect == null, "");
             yield return UiBShot(outDir, "s15b_unlocked");
-            yield return UiBClick(front.StageHubRect(1));
+            yield return ClickOfficeProp(log, front, 1);
             yield return StageWaitDig(w, front, 4f);
             Check(log, "the next dig is stage 2", w.StageNumber == 2, w.StageNumber.ToString(CultureInfo.InvariantCulture));
             Check(log, "stage 2 opens its ground: the floor goes down to its goal", w.Rights.FloorCellY == w.StageFloorCellY && w.StageNumber == 2, w.Rights.FloorCellY.ToString(CultureInfo.InvariantCulture));
-            Check(log, "its sale point is down in the pit", w.StageSalePoint != null && w.StageSalePoint.y < -4.0, w.StageSalePoint != null ? w.StageSalePoint.y.ToString("0.0", CultureInfo.InvariantCulture) : "none");
+            Check(log, "its sale point is down in the pit", w.StageSalePoint != null && System.Math.Abs(w.StageSalePoint.y + w.StageBaseDepth) < .1, w.StageSalePoint != null ? w.StageSalePoint.y.ToString("0.0", CultureInfo.InvariantCulture) : "none");
             yield return WaitReal(1.0f);
             yield return UiBShot(outDir, "s16_stage2");
             log.AppendLine();

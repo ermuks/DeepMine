@@ -4,6 +4,7 @@
   "maxPendingResumes": 12,
   "hireBaseCostCents": 25000,
   "hireCostGrowthPermille": 1040,
+  "stageHireCostGrowthPermille": 2250,
   "mineRateMin": 0.5,
   "mineRateMax": 2,
   "moveKmhMin": 3,

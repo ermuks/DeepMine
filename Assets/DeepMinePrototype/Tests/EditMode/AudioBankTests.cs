@@ -68,20 +68,22 @@ namespace DeepMine.Tests
                 Assert.Greater(c.samples, 0, c.name);
                 Assert.Greater(c.frequency, 22000, c.name);
                 bool bed = c.name == "surface" || c.name == "cave" || c.name == "rain" ||
-                    c.name == "roseKeys" || c.name == "roseMallet";
+                    c.name == "music";
                 Assert.AreEqual(bed ? 2 : 1, c.channels, c.name);
                 if (bed) Assert.Greater(c.length, 12, c.name);
             }
-            foreach (string id in new[] { "surface", "cave", "rain", "roseKeys", "roseMallet", "clear", "depart", "return", "tired",
+            foreach (string id in new[] { "surface", "cave", "rain", "music", "skills", "resumes", "crew", "atlas", "journal",
+                "spring", "cavern", "fossil", "crystal", "oil", "partition", "relic", "magma", "install", "clear", "depart", "return", "tired",
                 "full", "throw", "hire", "upgrade", "back", "reject", "open" })
                 Assert.IsTrue(names.Contains(id), id);
             foreach (string id in new[] { "swing", "earth", "sand", "softrock", "stone", "ore", "blocked", "step", "rung", "land", "collect",
-                "sale", "blast", "paper", "click", "toggle" })
+                "sale", "blast", "paper", "click", "hover", "toggle", "vein", "seam", "wet" })
             {
                 int takes = id switch
                 {
                     "earth" or "sand" or "softrock" or "stone" or "ore" => 6,
-                    "swing" or "click" => 3,
+                    "step" => 5,
+                    "swing" or "click" or "hover" or "collect" or "rung" or "vein" or "seam" => 3,
                     _ => 2
                 };
                 for (int i = 1; i <= takes; i++) Assert.IsTrue(names.Contains(id + "_" + i), id);
@@ -89,14 +91,30 @@ namespace DeepMine.Tests
         }
 
         [Test]
-        public void MusicLayersShareOneTimelineAndStreamFromDisk()
+        public void OneTwoMinuteTrackStreamsFromDisk()
         {
-            var keys = Resources.Load<AudioClip>("MineSound/roseKeys");
-            var mallet = Resources.Load<AudioClip>("MineSound/roseMallet");
-            Assert.AreEqual(keys.frequency, mallet.frequency);
-            Assert.AreEqual(keys.samples, mallet.samples);
-            Assert.AreEqual(AudioClipLoadType.Streaming, keys.loadType);
-            Assert.AreEqual(AudioClipLoadType.Streaming, mallet.loadType);
+            var song = Resources.Load<AudioClip>("MineSound/music");
+            Assert.IsNotNull(song);
+            Assert.AreEqual(120f, song.length, .05f);
+            Assert.AreEqual(AudioClipLoadType.Streaming, song.loadType);
+            Assert.IsNull(Resources.Load<AudioClip>("MineSound/roseKeys"));
+            Assert.IsNull(Resources.Load<AudioClip>("MineSound/roseMallet"));
+        }
+
+        [TestCase(FindKind.Seam, false, "seam")]
+        [TestCase(FindKind.Seam, true, "wet")]
+        [TestCase(FindKind.Spring, true, "spring")]
+        [TestCase(FindKind.Vein, false, "vein")]
+        [TestCase(FindKind.Cavern, false, "cavern")]
+        [TestCase(FindKind.Partition, false, "partition")]
+        [TestCase(FindKind.Oil, false, "oil")]
+        [TestCase(FindKind.Crystal, false, "crystal")]
+        [TestCase(FindKind.Fossil, false, "fossil")]
+        [TestCase(FindKind.None, false, null)]
+        public void DiscoveryUsesOneMatchingFamily(FindKind kind, bool wet, string cue)
+        {
+            var find = new DigFind(2, -3, kind) { Side = new SideTrace { Wet = wet } };
+            Assert.AreEqual(cue, MineAudio.Discovery(find));
         }
     }
 }

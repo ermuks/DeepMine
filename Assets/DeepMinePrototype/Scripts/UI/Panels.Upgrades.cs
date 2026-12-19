@@ -210,7 +210,7 @@ namespace DeepMine
                 case "crew.moveSpeed":
                     return "boot";
                 case "player.maxStamina":
-                    return "heart";
+                    return "dig_power";
                 case "player.staminaRegen":
                 case "crew.staminaRegen":
                     return "stamina_regen";

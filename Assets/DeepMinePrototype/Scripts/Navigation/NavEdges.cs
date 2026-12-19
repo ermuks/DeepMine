@@ -391,8 +391,13 @@ namespace DeepMine
                     { continue; }
                     if (sy < 0 && (ft & NavFlags.Floor) == 0)
                     { continue; }
-                    if (sx != 0 && sy != 0 && !nav.Fits(x + sx, y) && !nav.Fits(x, y + sy))
-                    { continue; }
+                    if (sx != 0 && sy != 0)
+                    {
+                        // Each half must pass the same corner test as a single step.
+                        // Otherwise a miner can enter a pocket it cannot climb out of.
+                        if (!nav.Fits(x + sx, y) && !nav.Fits(x, y + sy)) continue;
+                        if (!nav.Fits(tx - sx, ty) && !nav.Fits(tx, ty - sy)) continue;
+                    }
                     if (sy == 0)
                     {
                         Emit(ref sink, ref e, tx, ty, StepKind.Climb, 2f * Step, 0f, 0f);

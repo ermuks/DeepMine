@@ -25,15 +25,12 @@ Shader "DeepMine/Sprite-Lit-PixelAA"
         Blend SrcAlpha OneMinusSrcAlpha, One OneMinusSrcAlpha
         Cull Off
         ZWrite [_ZWrite]
-        // Ground hides the figure: nothing is drawn where a chunk marked solid ground (bit 1, DeepMineSolidMask). A texel
-        // hidden that way marks bit 2, so the bright line of DeepMineCoverRing stays outside the body.
+        // Only draw the parts of the figure outside solid terrain (DeepMineSolidMask).
         Stencil
         {
-            Ref 3
+            Ref 1
             ReadMask 1
-            WriteMask 2
             Comp NotEqual
-            Fail Replace
         }
 
         Pass
@@ -104,7 +101,6 @@ Shader "DeepMine/Sprite-Lit-PixelAA"
             half4 LitFragment(Varyings input) : SV_Target
             {
                 const half4 main = input.color * SAMPLE_TEXTURE2D(_MainTex, dm_linear_clamp_sampler, PixelAaUv(input.uv));
-                // Empty texels of the sprite's quad leave the stencil alone.
                 clip(main.a - 0.004);
                 const half4 mask = SAMPLE_TEXTURE2D(_MaskTex, sampler_MaskTex, input.uv);
                 const half3 normalTS = UnpackNormal(SAMPLE_TEXTURE2D(_NormalMap, sampler_NormalMap, input.uv));

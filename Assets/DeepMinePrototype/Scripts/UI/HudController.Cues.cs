@@ -116,9 +116,12 @@ namespace DeepMine
             UiKit.Center(UiKit.BarRect(recoverBar), 0f, 0f, CueBarWidth, 4f);
             tagWords = new string[TutorialController.Steps];
             tagWords[TutorialController.Move] = Word("tut.verb_move", "이동", "Walk");
-            tagWords[TutorialController.Dig] = Word("tut.verb_dig", "파기", "Dig");
+            tagWords[TutorialController.Dig] = w.StageRules
+                ? loc.F("tut.step_hold", GameKeys.LabelOf(GameAction.DigHold))
+                : Word("tut.verb_dig", "파기", "Dig");
             tagWords[TutorialController.Sell] = Word("tut.verb_sell", "팔기", "Sell");
-            tagWords[TutorialController.Upgrade] = Word("tut.verb_upgrade", "강화", "Upgrade");
+            tagWords[TutorialController.Upgrade] = w.StageRules
+                ? loc.T("tut.to_skills") : Word("tut.verb_upgrade", "강화", "Upgrade");
             tagWords[TutorialController.Unlock] = Word("tut.verb_unlock", "해금", "Unlock");
             tagWords[TutorialController.Deploy] = Word("tut.verb_deploy", "배치", "Place");
             BuildGuideCue();
@@ -290,6 +293,9 @@ namespace DeepMine
             bool zoomOk = host.CameraCtl.PixelsPerCell >= CuesBelowPixelsPerCell;
             bool world = zoomOk && chromeVisible && !host.MenuOpen;
             int step = world ? Front.Tutorial.Step : -1;
+            if (w.StageRules && (Front.StageFading || Front.StagePageOpen || Front.SystemOpen ||
+                Front.ConfirmOpen || Front.ColonyMapOpen || w.StagePhase != StagePhase.Running ||
+                w.ReturningToPost || Panels.Open != PanelId.None)) step = -1;
             bool hints = world && step < 0 && keyHints != null;
             int habit = hints ? keyHints.HabitKey : 0;
             bool focus = hints && (keyHints.Shows(KeyHints5.Focus) || habit == KeyHints5.Focus);
@@ -336,6 +342,35 @@ namespace DeepMine
             UpdateStepCues(step, m, slow, dt);
         }
 
+        // Aim at the same exposed face a real left click would reach. Don't advertise a
+        // hidden deposit, a spent patch, or a crack the player has already walked past.
+        private bool FirstVisibleSeam(Vector2 area, out Vector2 spot)
+        {
+            spot = default;
+            if (!(host is GameBootstrap boot) || boot.TerrainView == null) return false;
+            int displayed = 0;
+            for (int i = 0; i < w.LocalFinds.Count; i++)
+            {
+                var f = w.LocalFinds[i];
+                if (f.Kind != FindKind.Seam || !w.Terrain.IsSolid(f.X, f.Y) ||
+                    !boot.TerrainView.CanShowClue(f.X, f.Y)) continue;
+                double x = (f.X + .5) * WorldConstants.CellSize, y = (f.Y + .5) * WorldConstants.CellSize;
+                var mark = WorldToCanvas(x, y);
+                if (mark.x < -32 || mark.x > area.x + 32 || mark.y < -32 || mark.y > area.y + 32) continue;
+                if (w.StageNumber == 1 && ++displayed > 2) break;
+                if (!StageDigAim.Resolve(w, w.Player, x, y, out long tx, out long ty, out _, out _, out _)) continue;
+                var s = MiningTargeting.BuildShape(w, w.Player, w.Defs.GetTool(w.Player.ToolId), tx, ty);
+                var hit = w.ExploreAimFind(s);
+                if (hit.Kind != FindKind.Seam || hit.X != f.X || hit.Y != f.Y) continue;
+                var target = WorldToCanvas((tx + .5) * WorldConstants.CellSize, (ty + .5) * WorldConstants.CellSize);
+                if (target.x < CueEdge || target.x > area.x - CueEdge || target.y < 110 || target.y > area.y - 170)
+                    continue;
+                spot = target;
+                return true;
+            }
+            return false;
+        }
+
         /// <summary>Tile, word, edge arrow, ring and unlock track of the step that is up; all off outside the tutorial.</summary>
         private void UpdateStepCues(int step, AgentMotor m, bool slow, float dt)
         {
@@ -353,12 +388,14 @@ namespace DeepMine
             bool unlockStep = false;
             PanelId open = Panels.Open;
             Vector2 area = root.rect.size;
+            // Stage hiring and upgrades live on the post screen, not in the legacy rails.
+            if (w.StageRules && step > TutorialController.Upgrade) step = -1;
             switch (step)
             {
                 case TutorialController.Move:
                 {
                     // Open space a little ahead of my miner: the right button and the word, where a click would send him.
-                    Vector2 p = WorldToCanvas(m.X + 1.5 * (m.Facing >= 0 ? 1 : -1), m.Y + w.Defs.Balance.agentHeightMeters * 0.5);
+                    Vector2 p = WorldToCanvas(m.X + (w.StageRules ? .75 : 1.5) * (m.Facing >= 0 ? 1 : -1), m.Y + w.Defs.Balance.agentHeightMeters * 0.5);
                     tag = true;
                     SetTag(step, "mouse_fill_right");
                     MoveCue(cueTag, p.x, p.y);
@@ -368,20 +405,23 @@ namespace DeepMine
                 {
                     // The ground one step ahead of my miner, the tile a left click there would strike.
                     Vector2 p = WorldToCanvas(m.X + 0.6 * (m.Facing >= 0 ? 1 : -1), m.Y - 0.25);
+                    if (w.StageRules && FirstVisibleSeam(area, out var seam)) p = seam;
                     tile = true;
                     tag = true;
                     MoveCue(cueTile, p.x, p.y);
                     SetTag(step, "mouse_fill_left");
-                    MoveCue(cueTag, p.x + CueTile * 0.5f + Theme.S8 + tagWidth * 0.5f, p.y);
+                    float side = p.x + CueTile * .5f + Theme.S8 + tagWidth < area.x - Theme.S12 ? 1 : -1;
+                    MoveCue(cueTag, p.x + side * (CueTile * .5f + Theme.S8 + tagWidth * .5f),
+                        w.StageRules ? p.y + 46 : p.y);
                     break;
                 }
                 case TutorialController.Sell:
                 {
-                    Facility hq = w.Facilities.HQ;
+                    Facility hq = w.StageRules ? w.StageSalePoint : w.Facilities.HQ;
                     if (hq == null)
                     { break; }
                     Marker mk = MarkerOf(hq);
-                    Vector2 p = WorldToCanvas(hq.x, hq.y + mk.Height);
+                    Vector2 p = WorldToCanvas(hq.x, hq.y + (mk != null ? mk.Height : 0f));
                     float halfLabel = 40f;
                     bool inView = p.x - halfLabel >= CueEdge && p.x + halfLabel <= area.x - CueEdge;
                     tag = true;
@@ -413,6 +453,16 @@ namespace DeepMine
                 }
                 case TutorialController.Upgrade:
                 {
+                    if (w.StageRules)
+                    {
+                        RectTransform end = Front.StageEndRect;
+                        if (end == null || !Front.PointsToReturn) break;
+                        var c = ControlCentre(end);
+                        SetTag(step, null);
+                        tag = true;
+                        MoveCue(cueTag, c.x, c.y - 54f);
+                        break;
+                    }
                     Facility st = Station();
                     // With the window open its one payable row is the cue (already amber): nothing more is drawn.
                     if (st == null || open == PanelId.Upgrades || open == PanelId.Skills)

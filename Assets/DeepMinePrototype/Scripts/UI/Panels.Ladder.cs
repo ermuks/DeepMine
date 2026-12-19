@@ -113,10 +113,7 @@ namespace DeepMine
                 node.X = first + i * step;
                 node.Button = UiKit.Blank(block, ButtonKind.Ghost, () => PickLadderTier(tier));
                 UiKit.TopLeft(node.Button.Rt, node.X - LadderTile * 0.5f, LadderTileY, LadderTile, LadderTile);
-                Image tile = UiKit.Control("Tile", node.Button.Rt, Theme.ControlFill);
-                tile.raycastTarget = false;
-                UiKit.Stretch(tile.rectTransform, 0, 0, 0, 0);
-                node.Ore = UiKit.Icon(node.Button.Rt, OreSpriteOfTier(tier), Theme.IconRail, Color.white);
+                node.Ore = UiKit.Icon(node.Button.Rt, OreSpriteOfTier(tier), Theme.IconRail, UiKit.MutedIcon);
                 UiKit.Center(node.Ore.rectTransform, 0f, 0f, Theme.IconRail, Theme.IconRail);
                 node.Level = UiKit.Lift(UiKit.Bold(block, "Lv " + rules.RequiredLevelOfTier(tier).ToString(CultureInfo.InvariantCulture), Theme.F13, Theme.Low, TextAnchor.MiddleCenter));
                 node.Level.horizontalOverflow = HorizontalWrapMode.Overflow;
@@ -227,6 +224,7 @@ namespace DeepMine
                 for (int i = 0; i < ladderNodes.Length; i++)
                 {
                     ladderNodes[i].Button.SetInteractable(clickable);
+                    ladderNodes[i].Ore.color = clickable ? Color.white : UiKit.MutedIcon;
                 }
             }
             // One pass over the crew: twice a second is plenty for a level or a backpack.
@@ -250,7 +248,6 @@ namespace DeepMine
                 if (lit == node.Lit)
                 { continue; }
                 node.Lit = lit;
-                node.Ore.color = lit == 1 ? Color.white : LadderDim;
                 node.Level.color = lit == 1 ? Theme.Mid : Theme.Low;
             }
             // Both marks over one tile stand side by side; over different tiles each is centred on its own.

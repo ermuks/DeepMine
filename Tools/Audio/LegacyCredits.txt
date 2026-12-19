@@ -1,0 +1,55 @@
+Deep Mine · Audio
+
+Project-supplied sound effects
+
+UI 클릭.wav — interface clicks and toggles
+화면 전환 피치 조금 더 높게하고 더 짧게.wav — panels, departure and return
+곡괭이 흙쪽.wav — soil
+곡괭이 모래.wav — sand and loose gravel
+곡괭이 사암같은 무딘거.wav — softer stone and blocked hits
+곡괭이 소리.wav — regular rock
+곡괭이 더 단단함.wav — hard rock, ores and gems
+
+The seven recordings are stored in Tools/Audio/Recordings/Selected.
+Tools/Audio/selected.cjs trims, filters, adjusts playback rate and fades
+the cuts, then exports mono 32 kHz gameplay clips.
+
+Additional action, inventory and tool sounds
+
+100 CC0 SFX and 100 CC0 SFX #2 by rubberduck. CC0 1.0.
+The game uses paper_01 through paper_04, tools_02, wooded_box_open, wooden_03,
+air_03, stones_01 and wood_hit_02.
+https://opengameart.org/node/85570
+https://opengameart.org/content/100-cc0-sfx-2
+
+Stick - Whooshes (Multi-take 3) by Sadiquecat. CC0 1.0.
+Three excerpts blended with rubberduck's air_03 for the swing before impact.
+https://freesound.org/people/Sadiquecat/sounds/802470/
+
+Zippo click sound by dawith. CC0 1.0. Source file zipclick.flac.
+https://opengameart.org/content/zippo-click-sound
+https://creativecommons.org/publicdomain/zero/1.0/
+
+Coins Sounds by Jesús Lastra (jalastram). CC BY 3.0.
+1_Coins.ogg and 5_Coins.ogg, adapted for sales and stage completion.
+https://opengameart.org/content/coins-sounds
+https://creativecommons.org/licenses/by/3.0/
+
+Movement and environmental soundscapes
+Rendered from simulated impacts, friction, air and room reflections using Tools/Audio/foley.cjs.
+
+Background music
+Edward MacDowell (1860–1908)
+To a Wild Rose, Woodland Sketches, Op. 51, No. 1
+P. L. Jung, 1896. Edition Schmidt No. 47, plate P.L.J. 403 a, pp. 2–3.
+The public-domain score used for this arrangement bears a 1924 renewal.
+https://archive.org/details/woodlandsketches02macd/page/n5/mode/2up
+
+Adapted for upright piano and marimba. The game uses a slower, reduced
+version of bars 1–20 and 29–51, rendered in two synchronized layers.
+Instrument samples from VSCO 2 Community Edition by Versilian Studios LLC,
+CC0 1.0 Universal. Upright Nr1 and Marimba single notes were trimmed,
+mixed to mono, level-adjusted, repitched and spatialized for the game.
+https://versilian-studios.com/vsco-community/
+https://github.com/sgossner/VSCO-2-CE/tree/440300901dfe9275fd84e0b7763af1f8443ae62e
+https://creativecommons.org/publicdomain/zero/1.0/

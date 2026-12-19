@@ -401,11 +401,15 @@ namespace DeepMine
             }
             if (reveal == WebHidden)
             { return; }
+            bool ready = reveal == WebShown && (state == UpgradeRowView.Affordable ||
+                (node.ToolId != null && w.IsToolOwned(node.ToolId)));
+            node.Button.SetInteractable(ready);
+            node.Level.color = ready ? UiKit.ActionDetail : UiKit.MutedInk;
             if (reveal == WebHinted)
             {
                 // Not reached yet: a lock where the glyph would be, no name and no price.
                 node.Icon.sprite = UiKit.Ic("lock", Theme.IconSmall);
-                node.Icon.color = Theme.Low;
+                node.Icon.color = UiKit.MutedIcon;
                 node.Name.text = "";
                 node.Status.text = "";
                 node.Level.text = "";
@@ -415,11 +419,10 @@ namespace DeepMine
                 node.Tip.SetStatus(null, null, Theme.Mid);
                 return;
             }
-            bool locked = view.Locked;
             node.Icon.sprite = node.Glyph;
-            node.Icon.color = locked ? Theme.Low : Theme.Bone;
+            node.Icon.color = ready ? Color.white : UiKit.MutedIcon;
             node.Name.text = node.Title;
-            node.Name.color = locked ? Theme.Low : Theme.Bone;
+            node.Name.color = ready ? UiKit.ActionInk : UiKit.MutedInk;
             node.Held.gameObject.SetActive(held);
             node.Tip.Title = node.Title;
             node.Tip.Desc = node.Def != null ? loc.T(node.Def.descKey) : null;
@@ -440,19 +443,19 @@ namespace DeepMine
             {
                 case UpgradeRowView.Affordable:
                     node.Status.text = Price(cost);
-                    node.Status.color = Theme.Amber;
+                    node.Status.color = UiKit.ActionGain;
                     node.Tip.SetStatus(null, change, Theme.Positive);
                     break;
                 case UpgradeRowView.Short:
                     node.Status.text = Price(cost);
-                    node.Status.color = Theme.Mid;
+                    node.Status.color = UiKit.MutedInk;
                     node.Tip.SetStatus(null, change, Theme.Mid);
                     break;
                 case UpgradeRowView.DepthLocked:
                     // Locked behind depth: a lock for the glyph and how deep the mine must be.
                     node.Icon.sprite = UiKit.Ic("lock", Theme.IconSmall);
                     node.Status.text = UiFmt.Length(view.NeedDepthMeters);
-                    node.Status.color = Theme.Mid;
+                    node.Status.color = UiKit.MutedInk;
                     node.Tip.SetLocked(loc.F("up.tier_lock", UiFmt.Length(view.NeedDepthMeters)));
                     break;
                 case UpgradeRowView.Requires:
@@ -465,12 +468,11 @@ namespace DeepMine
                 }
                 case UpgradeRowView.Done:
                     node.Status.text = "";
-                    node.Icon.color = Theme.Positive;
                     node.Tip.SetStatus(null, change, Theme.Mid);
                     break;
                 default:
                     node.Status.text = "–";
-                    node.Status.color = Theme.Low;
+                    node.Status.color = UiKit.MutedInk;
                     node.Tip.SetStatus(null, change, Theme.Mid);
                     break;
             }

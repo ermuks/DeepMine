@@ -31,10 +31,8 @@ namespace DeepMine
             mePlateGroup.blocksRaycasts = false;
             mePlateGroup.interactable = false;
             mePlateGroup.alpha = 0f;
-            Image plate = UiKit.Control("Plate", mePlate, Theme.Ink800);
-            plate.raycastTarget = false;
+            Image plate = MakeMarkerPlate(mePlate);
             UiKit.Stretch(plate.rectTransform, 0, 0, 0, 0);
-            UiKit.Outline(plate.transform, 8).color = MarkerEdge;
             Text word = UiKit.Lift(UiKit.Bold(plate.transform, loc.T("hud.me"), Theme.F13, Theme.Bone, TextAnchor.MiddleCenter));
             word.horizontalOverflow = HorizontalWrapMode.Overflow;
             UiKit.Stretch(word.rectTransform, 0, 0, 0, 0);

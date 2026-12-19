@@ -10,35 +10,111 @@ namespace DeepMine
     {
         private readonly GameWorld world;
         private readonly int[] rank = new int[WorldConstants.MaxMaterials];
-        // Distances used by the motor are navigation steps (10 cm), the layout uses cm.
-        private const int JoinGap = 24;
-        private const int MaxBranchLag = 140;
+        private const int JoinGap = 24; // 2.4 m in navigation steps
+        private const int ShoulderRadius = 32;
+        private const double SearchSpan = ShoulderRadius * WorldConstants.NavCellMeters;
         private int run = -1;
         private long startY;
-        private long startX;
-        private struct Face
-        {
-            public int Nx;
-            public int Ny;
-        }
-        private Face[] faces = Array.Empty<Face>();
-        private int spacing;
-        private int radius;
-        private int lead;
-        private int wings;
-        private int[] entries;
-        private int entryCount;
+        private int frontX, frontY = int.MaxValue;
+        internal int WorkedSide { get; private set; }
 
-        // A horizontal slice every navigation step. Adjacent tunnels split and
-        // meet at different depths, leaving rock between the workings.
-        private struct Slice
+        // Remember actual mining stands down the shaft. Upper side jobs must
+        // not overwrite the way down when everybody has just sold a load.
+        private struct Stand { public int X, Y; }
+        // A seller may still be at a much older post. Keep the whole kilometre.
+        private readonly Stand[] shaft = new Stand[256];
+        private int deepestStand;
+        private double nextRelief;
+
+        internal void ObserveStand(int x, int y)
         {
-            public int Center;
-            public int HalfWidth;
+            if (!world.ContinuousMining || y >= 0 || y > deepestStand + 40) return;
+            int index = (-y / 40) % shaft.Length;
+            if (shaft[index].Y > y) shaft[index] = new Stand { X = x, Y = y };
+            if (y < deepestStand) deepestStand = y;
+            nextRelief = world.Clock.SimTime + 24;
         }
 
-        private Slice[] slices = Array.Empty<Slice>();
-        private int[] centers = Array.Empty<int>();
+        // Rejoining from the office uses the same occupied grips as the crew.
+        // Freeze the destination on entry. A miner moving ahead during transit
+        // must never turn a trip to work into an endless follow command.
+        internal bool PlayerJoinLeg(int start, ref int destination, out int x, out int y)
+        {
+            x = y = 0;
+            if (destination == 0)
+            {
+                if (start - deepestStand < 120) return false;
+                destination = deepestStand;
+            }
+            int best = start;
+            foreach (var grip in shaft)
+            {
+                if (grip.Y >= best || grip.Y < destination ||
+                    start - grip.Y > world.Paths.FlatFallbackNav / 2 ||
+                    !world.Nav.IsValidNode(grip.X, grip.Y)) continue;
+                var feet = world.Nav.FootOf(grip.X, grip.Y);
+                if (world.Magma.HotPassage(feet.x, feet.y, 1) ||
+                    world.Magma.Reaches(feet.x, feet.y)) continue;
+                best = grip.Y;
+                x = grip.X;
+            }
+            y = best;
+            return best < start;
+        }
+
+        private bool TryRelief(WorkerAgent a)
+        {
+            if (!world.ContinuousMining || world.Clock.SimTime < nextRelief ||
+                world.StageCleared || a.IsCartDriver || a.IsPorter || !a.Backpack.IsEmpty ||
+                a.Motor.Ny - deepestStand < 120) return false;
+
+            // Stagger return trips. Target the last occupied, still legal
+            // footprint, not a buried record cell or a guessed ore deposit.
+            nextRelief = world.Clock.SimTime + 4;
+            var end = shaft[(-deepestStand / 40) % shaft.Length];
+            int x = end.X, y = end.Y;
+            if (!world.Nav.IsValidNode(x, y) || !world.ApproachWorkFace(a, ref x, ref y, ShoulderRadius) ||
+                Unsafe(world.Nav.FootOf(x, y)) || a.Motor.Ny - y < JoinGap) return false;
+            a.WideFan = false;
+            a.FollowShaft = true;
+            a.WorkNx = x;
+            a.WorkNy = y;
+            a.HasWorkSpot = true;
+            return true;
+        }
+
+        internal bool NextShaftStand(WorkerAgent a, ref int nx, ref int ny)
+        {
+            int start = a.Motor.Ny;
+            if (start - ny <= world.Paths.FlatFallbackNav / 2) return false;
+            // Intermediate positions have to lower the miner on every leg.
+            int best = start - 32, x = nx;
+            foreach (var s in shaft)
+            {
+                if (s.Y >= best || s.Y <= ny || start - s.Y > world.Paths.FlatFallbackNav / 2 ||
+                    !world.Nav.IsValidNode(s.X, s.Y) || Unsafe(world.Nav.FootOf(s.X, s.Y))) continue;
+                best = s.Y;
+                x = s.X;
+            }
+            if (best == start - 32)
+            {
+                var p = world.Nav.FootOf(nx, ny);
+                return TryShaftLeg(a, p.x, p.y, ref nx, ref ny);
+            }
+            nx = x;
+            ny = best;
+            return true;
+        }
+
+        internal void ResetShaft()
+        {
+            Array.Clear(shaft, 0, shaft.Length);
+            deepestStand = 0;
+            nextRelief = 0;
+            run = -1;
+        }
+
+        internal void ClearSignHint() => WorkedSide = 0;
 
         public ColonyDigPlan(GameWorld w)
         {
@@ -64,182 +140,204 @@ namespace DeepMine
                 (a.Order == WorkOrderMode.Downward || a.Order == WorkOrderMode.Auto);
         }
 
-        public bool UsesCorridors(WorkerAgent a)
-        {
-            return Applies(a) && !world.StageCleared && !a.WideFan && a.FrontTries == 0 &&
-                a.NoWorkStreak < CrewManager.StageRecoverAfter && slices.Length > 0;
-        }
-
         public void Begin(WorkerAgent a)
         {
             if (!world.StageRules || run == world.StageRuns) return;
             run = world.StageRuns;
-            startX = (long)Math.Round(a.AnchorX * WorldConstants.CellsPerMeter);
-            startY = (long)Math.Round(a.AnchorY * WorldConstants.CellsPerMeter);
-            bool resume = false;
-            if (world.StageDeepCellY < startY - 150)
-            {
-                // The save records a strike, not a legal standing position. Use open ground
-                // just above the old cut, then let the normal path query prove connectivity.
-                int nx, ny;
-                world.Nav.NodeOfFoot(world.StageDeepCellX * WorldConstants.CellSize,
-                    (world.StageDeepCellY + 20) * WorldConstants.CellSize, out nx, out ny);
-                if (world.Nav.FindNearestValid(nx, ny, 12, out int rx, out int ry))
-                {
-                    resume = true;
-                    startX = (long)Math.Round(world.Nav.FootOf(rx, ry).x * WorldConstants.CellsPerMeter);
-                    startY = world.StageDeepCellY;
-                }
-            }
+            ClearSignHint();
+            startY = DMath.CellOfMeters(a.AnchorY);
+            frontY = int.MaxValue;
+            if (world.StageDeepCellY >= startY - 150) return;
 
-            int[] sizes = world.Stage.digSizes;
-            int diameter = sizes[Math.Max(0, Math.Min(a.RangeLevel, sizes.Length - 1))];
-            radius = (diameter + 1) / 2;
-            spacing = 160 + diameter * 5 / 2;
-            wings = Math.Min(8, Math.Max(1, world.Crew.Count / 16));
-            lead = wings;
-            faces = new Face[wings * 2 + 1];
-            for (int i = 0; i < faces.Length; i++) faces[i].Ny = int.MaxValue;
-            entries = new int[faces.Length];
-            entryCount = 0;
-            int count = (int)Math.Max(1, (startY - world.StageFloorCellY) / WorldConstants.NavCellSize + 1);
-            slices = new Slice[count];
-            centers = new int[count * faces.Length];
-            for (int i = 0; i < count; i++)
+            // A saved strike marks the rock, not the feet. Resume from a
+            // nearby open stand, subject to the normal path and hazard checks.
+            world.Nav.NodeOfFoot(world.StageDeepCellX * WorldConstants.CellSize,
+                (world.StageDeepCellY + 20) * WorldConstants.CellSize, out int nx, out int ny);
+            if (world.Nav.FindNearestValid(nx, ny, 12, out int rx, out int ry) &&
+                world.ApproachFrom(a, ref rx, ref ry, 20))
             {
-                double d = i * WorldConstants.NavCellSize / (double)spacing;
-                double phase = world.StageNumber * 2.4;
-                int center = (int)(spacing * (0.36 * (Math.Sin(d * 0.8 + phase) - Math.Sin(phase)) + 0.12 * Math.Sin(d * 2.1)));
-                slices[i] = new Slice
-                {
-                    Center = center, HalfWidth = (int)((26 + diameter * 0.96) * (1 + 0.24 * Math.Cos(d * 3.2 + phase)))
-                };
-                for (int k = -wings; k <= wings; k++)
-                {
-                    double bend = k == 0 ? 0 : 0.43 * Math.Sin(d * 1.85 + k * 2.1);
-                    centers[i * faces.Length + k + wings] = center + (int)(spacing * (k + bend));
-                }
+                frontX = rx;
+                frontY = ry;
+                ObserveStand(rx, ry);
             }
+        }
 
-            for (int i = 0; i < faces.Length; i++)
-            {
-                if (!resume) continue;
-                long x = startX + centers[i];
-                // Only inspect a handful of stands in the already-open mine.
-                for (int rise = 20; rise <= 500; rise += 30)
-                {
-                    if (!world.Terrain.SimMade(ChunkCoord.FromCell(x, startY + rise), false)) continue;
-                    world.Nav.NodeOfFoot(x * WorldConstants.CellSize, (startY + rise) * WorldConstants.CellSize, out int nx, out int ny);
-                    if (!world.Nav.IsValidNode(nx, ny)) continue;
-                    faces[i] = new Face { Nx = nx, Ny = ny };
-                    entries[entryCount++] = i;
-                    if (ny < faces[lead].Ny) lead = i;
-                    break;
-                }
-            }
+        internal void NotePlayerLead(Agent a)
+        {
+            if (run != world.StageRuns || world.StageCleared || world.CrewOrderNow != CrewOrder.Down ||
+                a.Motor.Airborne || a.Motor.Ny >= 0 || frontY - (long)a.Motor.Ny < JoinGap ||
+                !world.Nav.IsValidNode(a.Motor.Nx, a.Motor.Ny)) return;
+            frontX = a.Motor.Nx;
+            frontY = a.Motor.Ny;
         }
 
         public void NoteStrike(WorkerAgent a)
         {
-            if (!Applies(a) || a.WideFan || faces.Length == 0) return;
-            int i = Nearest(a.JobCellX - startX, startY - a.JobCellY, out _, out _);
-            if (a.Motor.Ny < faces[i].Ny)
+            // Report an actual cut, never a supposed safe route. The first
+            // working flank remains the landmark while the pointer moves.
+            if (world.SignPlaced && WorkedSide == 0)
             {
-                faces[i] = new Face { Nx = a.Motor.Nx, Ny = a.Motor.Ny };
-                if (faces[i].Ny < faces[lead].Ny) lead = i;
+                double dx = a.Motor.X - (world.SignX + .5) * WorldConstants.CellSize;
+                double dy = a.Motor.Y - (world.SignY + .5) * WorldConstants.CellSize;
+                if (dy < 0 && dy >= -2 * SearchSpan && Math.Abs(dx) <= 2 * SearchSpan &&
+                    Math.Abs(dx) > world.SignRadiusCells * WorldConstants.CellSize)
+                    WorkedSide = Math.Sign(dx);
             }
+            if (!Applies(a) || a.WideFan || a.Motor.Ny >= frontY) return;
+            frontX = a.Motor.Nx;
+            frontY = a.Motor.Ny;
         }
 
-        // A separate, bounded catch-up route, never a new path request every time the lead
-        // changes. A failed route falls back to local work and the existing recovery process.
+        // Rejoin the deepest known face only between jobs. The normal
+        // job search and reservations choose the actual rock from there.
         public bool TryJoin(WorkerAgent a, int fromNy)
         {
-            if (!Applies(a) || a.WideFan || faces.Length == 0) return false;
-            // A brief gap between strikes is normal. Finish searching this branch before
-            // walking over to another one, even if the latter just pulled ahead.
-            if (a.LastJoinNy != int.MaxValue && a.NoWorkStreak == 0) return false;
-            Face front = faces[lead];
-            if (front.Ny == int.MaxValue || fromNy - front.Ny < JoinGap || a.LastJoinNy - (long)front.Ny < JoinGap) return false;
-            // Spread arrivals over the active branches. Stragglers join the lead when their
-            // own branch is exhausted or too far above the rest.
-            int branch = a.HasWorkSpot ? Nearest(a.JobCellX - startX, startY - a.JobCellY, out _, out _)
-                : entryCount > 0 ? entries[a.Id % entryCount] : a.Id % faces.Length;
-            Face target = faces[branch];
-            if (target.Ny == int.MaxValue || target.Ny - front.Ny > MaxBranchLag ||
-                !world.Nav.IsValidNode(target.Nx, target.Ny)) target = front;
-            if (fromNy - target.Ny < JoinGap) return false;
-            if (!world.Nav.IsValidNode(target.Nx, target.Ny)) return false;
-            WorldPoint feet = world.Nav.FootOf(target.Nx, target.Ny);
-            if (world.Magma.Reaches(feet.x, feet.y)) return false;
-            a.LastJoinNy = front.Ny;
-            a.WorkNx = target.Nx;
-            a.WorkNy = target.Ny;
+            if (!Applies(a) || world.CrewOrderNow != CrewOrder.Down) return false;
+            if (TryRelief(a)) return true;
+            if (a.WideFan || frontY == int.MaxValue || fromNy - frontY < JoinGap ||
+                a.LastJoinNy - (long)frontY < JoinGap ||
+                (a.LastJoinNy != int.MaxValue && a.NoWorkStreak == 0)) return false;
+            int x = frontX, y = frontY;
+            WorldPoint feet = world.Nav.FootOf(x, y);
+            bool posted = world.SignOverlaps(feet.x, feet.y, world.Defs.Balance.reachMeters);
+            if (posted || Unsafe(feet))
+            {
+                // Keep the crew at the working depth when the old standing
+                // point itself is off limits. The planner still owns the walk.
+                if (!TryFlank(a, feet, posted, out x, out y)) return false;
+            }
+            else if (!world.Nav.IsValidNode(x, y) || !world.ApproachFrom(a, ref x, ref y, 20) ||
+                     Unsafe(world.Nav.FootOf(x, y))) return false;
+            a.LastJoinNy = frontY;
+            a.WorkNx = x;
+            a.WorkNy = y;
             a.HasWorkSpot = true;
             return true;
         }
 
-        private int Nearest(long dx, long depth, out long nearest, out Slice slice)
+        private bool Unsafe(WorldPoint p) => world.CrewBarrier.Contains(p.x, p.y) ||
+            world.Magma.HotPassage(p.x, p.y) || world.Magma.Reaches(p.x, p.y) ||
+            world.TryCrewAccident(p, out _);
+
+        private bool TryFlank(WorkerAgent a, WorldPoint origin, bool posted, out int x, out int y)
         {
-            int row = (int)Math.Max(0L, Math.Min(slices.Length - 1L, depth / WorldConstants.NavCellSize));
-            slice = slices[row];
-            int lane = Math.Max(0, Math.Min(faces.Length - 1, wings + (int)Math.Round((dx - slice.Center) / (double)spacing)));
-            nearest = long.MaxValue;
-            int best = lane;
-            for (int k = Math.Max(0, lane - 1); k <= Math.Min(faces.Length - 1, lane + 1); k++)
+            // Approach the upper shoulders, not the far side of the obstacle.
+            // Keep the same preference for the round trip even as the deepest
+            // strike moves left and right. Only switch if that side is closed.
+            if (!posted && world.TryCrewAccident(origin, out var accident)) origin = accident;
+            double middle = posted ? (world.SignX + .5) * WorldConstants.CellSize : origin.x;
+            double level = posted ? (world.SignY + .5) * WorldConstants.CellSize : origin.y;
+            double halfBody = world.Defs.Balance.agentWidthMeters * .5;
+            double margin = (posted ? world.SignRadiusCells : GameWorld.AccidentHalfWidth) * WorldConstants.CellSize + halfBody;
+            double top = (posted ? world.SignRadiusCells : GameWorld.AccidentTop) * WorldConstants.CellSize + halfBody;
+            int side = (a.Id & 1) == 0 ? -1 : 1;
+            for (int i = 0; i < 2; i++, side = -side)
             {
-                long d = Math.Abs(dx - centers[row * faces.Length + k]);
-                if (d >= nearest) continue;
-                nearest = d;
-                best = k;
+                double goalX = middle + side * (margin + world.Defs.Balance.reachMeters);
+                world.Nav.NodeOfFoot(goalX, level + top, out int nx, out int ny);
+                if (!world.ApproachWorkFace(a, ref nx, ref ny, ShoulderRadius) ||
+                    !world.Nav.IsValidNode(nx, ny) || Unsafe(world.Nav.FootOf(nx, ny))) continue;
+                x = nx;
+                y = ny;
+                return true;
             }
-            return best;
+            x = y = 0;
+            return false;
         }
 
-        // The crust is also a valuable ore in its own right. On contact, check a few
-        // points inside the planned cut for melt. Never load a chunk to do this.
-        private bool MeltAt(long x, long y)
+        // Leave room for lateral turns within the ordinary flat-search budget.
+        private double LegMeters => world.Paths.FlatFallbackNav * WorldConstants.NavCellMeters * .5;
+
+        internal bool DescendingNearSign(WorkerAgent a, int nx, int ny)
         {
-            TerrainChunk ch = world.Terrain.GetChunkOrNull(ChunkCoord.FromCell(x, y));
-            return ch != null && ch.Loaded && !ch.AllAir && world.Terrain.GetMaterial(x, y) == world.Generator.MagmaMaterial;
+            if (!world.SignPlaced || a.State != WorkerState.ReturningToWork ||
+                a.Motor.Ny <= ny || a.Motor.Ny - ny > world.Paths.FlatFallbackNav / 2) return false;
+            var target = world.Nav.FootOf(nx, ny);
+            return world.SignOverlaps(target.x, target.y, 2 * SearchSpan);
         }
 
-        public bool BreaksIntoMelt(long x, long y, byte material)
+        internal bool TryApproachSign(WorkerAgent a, ref int nx, ref int ny)
+        {
+            double level = (world.SignY + .5) * WorldConstants.CellSize;
+            double rim = level + world.SignRadiusCells * WorldConstants.CellSize;
+            // The intermediate stand must make progress and stay on the
+            // approach side. Never divert a separate shaft towards a sign.
+            double center = (world.SignX + .5) * WorldConstants.CellSize;
+            WorldPoint target = world.Nav.FootOf(nx, ny);
+            if (a.Motor.Y - rim <= 2 * SearchSpan || target.y > rim + SearchSpan ||
+                Math.Abs(target.x - center) > 2 * SearchSpan ||
+                a.Motor.Y - target.y <= LegMeters) return false;
+            return TryShaftLeg(a, center, rim + SearchSpan, ref nx, ref ny);
+        }
+
+        // If the sign invalidates a long drop, the unrestricted cluster path
+        // can be much longer than one constrained search. Rejoin the actual
+        // open shaft partway along it. The motor still walks every step.
+        internal bool TryShaftLeg(WorkerAgent a, double endX, double endY, ref int nx, ref int ny)
+        {
+            double dy = endY - a.Motor.Y;
+            if (Math.Abs(dy) <= 2 * SearchSpan) return false;
+            double t = Math.Min(1, LegMeters / Math.Abs(dy));
+            world.Nav.NodeOfFoot(a.Motor.X + (endX - a.Motor.X) * t, a.Motor.Y + dy * t, out int x, out int y);
+            if (!world.ApproachWorkFace(a, ref x, ref y, 2 * ShoulderRadius) || !world.Nav.IsValidNode(x, y)) return false;
+            var point = world.Nav.FootOf(x, y);
+            if ((point.y - a.Motor.Y) * Math.Sign(dy) < SearchSpan || Unsafe(point)) return false;
+            nx = x;
+            ny = y;
+            return true;
+        }
+
+        // Check the actual miner's ragged outline. A hit centred on ordinary
+        // stone can open a neighbouring seam just as a hit on the shell can.
+        internal bool BreaksIntoMelt(WorkerAgent miner, long x, long y, byte material)
         {
             if (!world.Generator.MagmaEnabled) return false;
             if (material == world.Generator.MagmaMaterial) return true;
-            if (material != world.Generator.MagmaShellMaterial) return false;
-            // Ragged tools can extend out to 1.16 times the nominal radius (MiningShape.Bounds).
-            int rim = (int)Math.Ceiling(radius * 1.16) + 1;
-            int d = rim * 7 / 10;
-            return MeltAt(x, y - radius) || MeltAt(x, y - rim) || MeltAt(x - d, y - d) || MeltAt(x + d, y - d) ||
-                MeltAt(x - rim, y) || MeltAt(x + rim, y) || MeltAt(x - d, y + d) || MeltAt(x + d, y + d) || MeltAt(x, y + rim);
+            int size = world.DigDiameterCm(miner.RangeLevel, false);
+            if (y - size > -world.Generator.MagmaMinDepthCells && material != world.Generator.MagmaShellMaterial) return false;
+            var shape = MiningTargeting.BuildShape(world, miner, null, x, y);
+            return StageDigAim.OpensMagma(world, miner, shape);
         }
 
         public bool Score(WorkerAgent a, long x, long y, byte material, out double score)
         {
-            if (BreaksIntoMelt(x, y, material))
+            if ((world.SignPlaced && world.CrewBarrier.Contains((x+.5)*WorldConstants.CellSize,(y+.5)*WorldConstants.CellSize)) ||
+                BreaksIntoMelt(a, x, y, material) || world.KnownCrewHazard(x, y))
             {
                 score = double.MinValue;
                 return false;
             }
-            long dx = x - startX;
-            long offset = Math.Abs(dx);
-            // At the goal the only productive direction may be along the floor. A scout or a
-            // worker sent to a recovery stand must also be able to work beyond the pattern.
-            if (y > world.Rights.FloorCellY + 80 && UsesCorridors(a))
+            StaffGear role = world.Crew.DigRole(a);
+            if (role != StaffGear.None)
             {
-                long depth = startY - y;
-                Nearest(dx, depth, out long nearest, out Slice s);
-                offset = Math.Abs(dx - s.Center);
-                // The common entrance flares out so a group can start side by side.
-                if (nearest > s.HalfWidth && !(depth < 25 && offset <= 360))
-                {
-                    score = double.MinValue;
-                    return false;
-                }
+                score = world.Crew.GearScore(a, role, x, y, material, rank[material]);
+                return true;
+            }
+            // Once descent is blocked, pick the richest exposed face with a
+            // short haul. Never look beyond the rays that actually hit ground.
+            if (world.CrewOrderNow == CrewOrder.Ore ||
+                (world.CrewOrderNow != CrewOrder.Rally && (world.StageCleared || a.WideFan || a.FrontTries > 0)))
+            {
+                Facility sale = world.StageSalePoint;
+                double haul = Math.Abs(x * WorldConstants.CellSize - sale.x) + Math.Abs(y * WorldConstants.CellSize - sale.y);
+                score = rank[material] * 4.0 - Math.Min(3.5, haul * .025);
+                // Follow a vein's lower edge rather than scraping the ceiling
+                // above the post. Eight metres offset one price rank.
+                if (world.CrewOrderNow == CrewOrder.Ore && !world.StageCleared)
+                    score += .005 * (startY - y);
+                return true;
+            }
+            if (world.CrewOrderNow == CrewOrder.Rally)
+            {
+                // Clear the indicated pocket; take progressively deeper bites
+                // instead of permanently crowding the player's feet.
+                double extra = Math.Max(0, Math.Abs(x - world.CrewRallyX) - 75);
+                score = -extra * 2 - Math.Max(0, y - world.CrewRallyY) * 2 - y + rank[material] * .4;
+                return true;
             }
             // One centimetre outranks every price. Distance and travel together cost
             // less than one rank, including for very long walks to the face.
+            long offset = Math.Abs(x - DMath.CellOfMeters(a.Motor.X));
             score = -y * WorldConstants.MaxMaterials + rank[material] - Math.Min(offset, 2000) * 0.0003;
             return true;
         }

@@ -1,7 +1,7 @@
 # Live view of Unity queue runs: follows each run's unity.log and prints which test file is writing to the log,
 # the elapsed time, and the result counts when the run ends. Read-only: it starts nothing and changes nothing.
 param([string[]]$Names = @('final_edit_full', 'final_play', 'final_build'))
-$runs = 'D:\Unity Sources\100K\Logs\Overhaul_v5\runs'
+$runs = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '../../Logs/Overhaul_v5/runs'))
 foreach ($name in $Names) {
     $dir = Join-Path $runs $name
     Write-Host "=== $name : waiting for the run to start ===" -ForegroundColor Cyan

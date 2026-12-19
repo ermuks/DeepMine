@@ -23,6 +23,14 @@ namespace DeepMine
     [Serializable]
     public class WorkerSave
     {
+        public string officeName;
+        public bool favorite;
+        public int stars, starXp;
+        public int cartHauls;
+        public StaffLoadout gear;
+        public long cartGrams, cartRemainder;
+        public long shiftMinedGrams, shiftSoldGrams;
+        public int[] training;
         public int id;
         public Resume resume;
         public AgentSave agent;
@@ -159,14 +167,34 @@ namespace DeepMine
         public bool hasFront;
         public double maxReachedDepth;
         public bool goalReached;
+        // The classic depth goal in an older save is never evidence of a pipe installation.
+        public bool oilPipeInstalled;
+        public long relicSeed; // Zero in saves with the old, stage-assigned locations.
+        public RelicState[] relics;
+        public ColonySave colony;
+        public ExplorationSave exploration;
+        public int expeditionKit; // Only a legacy benefit, never a new selection.
+        public int workerGradeVersion;
+        public bool hasLeftOffice, skipCommute;
+        public int pickRelief, climbTraining;
+        public BasinSave basinProgress; // pre-integration saves only
+        public OldNestSave nest; // read only for existing saves
+        public DigProgress digProgress;
+        public CrewLifeSave crewLife;
+        public MineLampSave mineLamp;
+        public ShiftCargoSave cargoRun;
         /// <summary>Stage rules (0 = a save from before them): the stage, whether its depth is dug, the deepest cell and the sale point.</summary>
         public int stageNumber;
         public bool stageCleared;
+        public string pendingHeartSales;
         public long stageDeepX;
         public long stageDeepY;
         public int stagePost;
         /// <summary>Hires made since the last dig ended (absent in older saves = 0: the round's hires are all left).</summary>
         public int stageHires;
+        public WorkshopSave workshop;
+        public DrawSave draws;
+        public SupplySave supplies;
         /// <summary>Highest stage paid for (absent in older saves = 0: they had no prices, see Apply).</summary>
         public int stageUnlocked;
         /// <summary>Table 2 introduced the longer depth bands. Earlier saves have 0 or 1.</summary>
@@ -258,8 +286,27 @@ namespace DeepMine
             d.hasFront = w.HasFront;
             d.maxReachedDepth = w.MaxReachedDepthMeters;
             d.goalReached = w.GoalReached;
+            d.oilPipeInstalled = w.OilPipeInstalled;
+            d.relics = w.CaptureRelics();
+            d.colony = w.CaptureColony();
+            d.exploration = w.CaptureExploration();
+            d.expeditionKit = w.LegacyToolId;
+            d.workerGradeVersion = 1;
+            d.hasLeftOffice = w.CanSkipCommute;
+            d.pickRelief = w.TrainingLevel(PlayerSkill.Efficiency);
+            d.climbTraining = w.TrainingLevel(PlayerSkill.ClimbSpeed);
+            d.skipCommute = w.SkipCommute;
+            d.digProgress = w.CaptureDigProgress();
+            d.crewLife = w.CaptureCrewLife();
+            d.relicSeed = unchecked((long)w.RelicSeed);
             d.stageNumber = w.StageNumber;
+            d.mineLamp = w.CaptureMineLamp();
+            d.cargoRun = w.CaptureCargoRun();
+            d.workshop = w.CaptureWorkshop();
+            d.draws = w.CaptureDraws();
+            d.supplies = w.CaptureSupplies();
             d.stageCleared = w.StageCleared;
+            d.pendingHeartSales = w.PendingHeartSales.ToString();
             d.stageDeepX = w.StageDeepCellX;
             d.stageDeepY = w.StageDeepCellY;
             d.stagePost = w.StagePostId;
@@ -278,6 +325,17 @@ namespace DeepMine
                 WorkerAgent a = w.Crew.Workers[i];
                 WorkerSave s = new WorkerSave();
                 s.id = a.Id;
+                s.officeName = a.OfficeName;
+                s.favorite = a.Favorite;
+                s.stars=a.Stars;
+                s.starXp=a.StarXp;
+                s.cartHauls = a.CartHauls;
+                s.gear = a.Loadout?.Copy(!a.Backpack.IsEmpty);
+                s.cartGrams = a.CartHaulGrams;
+                s.shiftMinedGrams = a.ShiftMinedGrams;
+                s.shiftSoldGrams = a.ShiftSoldGrams;
+                s.cartRemainder = a.CartGramRemainder;
+                s.training = a.Training == null ? null : (int[])a.Training.Clone();
                 s.resume = a.Resume;
                 s.agent = CaptureAgent(a);
                 s.order = (int)a.Order;
@@ -389,16 +447,41 @@ namespace DeepMine
             w.FrontCellX = d.frontCellX;
             w.HasFront = d.hasFront;
             w.MaxReachedDepthMeters = d.maxReachedDepth;
-            w.GoalReached = d.goalReached;
+            w.GoalReached = !w.StageRules && d.goalReached;
             w.OilFieldReachedAt = d.oilFieldReachedAt;
             w.OilFirstSoldAt = d.oilFirstSoldAt;
             w.OilCellsSold = d.oilCellsSold;
             w.CrudeCellsSold = d.crudeCellsSold;
             w.DevToolsUsed = d.devToolsUsed;
             w.Upgrades.ClearAll();
+            w.RestoreTraining(d.pickRelief, d.climbTraining);
+            int oldCharges = 0;
+            int oldRoundLimit = 0;
             for (int i = 0; i < d.upgrades.Count; i++)
             {
-                w.Upgrades.SetLevel(d.upgrades[i].id, d.upgrades[i].level);
+                var entry = d.upgrades[i];
+                if (entry.id == "player.dynamite") oldCharges = Math.Min(entry.level, 10);
+                if (entry.id == "crew.slots") oldRoundLimit = entry.level;
+                w.Upgrades.SetLevel(entry.id, entry.level);
+            }
+            if (w.StageRules)
+            {
+                // Old saves stored starter charges. Keep a single unlock and alternate
+                // excess purchases between faster automatic mining and a wider area.
+                if (oldCharges > 1)
+                {
+                    w.Upgrades.SetLevel("player.dynamiteInterval", Math.Max(w.Upgrades.Level("player.dynamiteInterval"), oldCharges / 2));
+                    w.Upgrades.SetLevel("player.dynamiteRadius", Math.Max(w.Upgrades.Level("player.dynamiteRadius"), (oldCharges - 1) / 2));
+                }
+                // Historical costs in cents, independent of the new price curve.
+                // The saved levels are now capped, so a new save cannot refund these twice.
+                long refund = oldRoundLimit >= 10 ? 3650000L : oldRoundLimit == 9 ? 2050000L : oldRoundLimit == 8 ? 850000L : 0L;
+                if (w.Upgrades.Level("crew.dynamite") > 0)
+                {
+                    refund += 1000000L;
+                    w.Upgrades.SetLevel("crew.dynamite", 0);
+                }
+                if (refund > 0) w.Wallet.Refund(refund, SpendKind.Upgrade);
             }
             if (w.StageRules && w.Upgrades.Level("player.power") > 0)
             {
@@ -487,6 +570,14 @@ namespace DeepMine
             w.Recruitment.NextResumeAt = d.recruitUnlocked ? d.nextResumeAt : double.MaxValue;
             w.Recruitment.Serial = d.resumeSerial;
             w.Recruitment.HiredCount = d.hiredCount;
+            w.RestoreRelics(d.relics, unchecked((ulong)d.relicSeed));
+            w.RestoreColony(d.colony);
+            w.RestoreExploration(d.exploration);
+            w.RestoreLegacyTool(d.stageNumber >= 2 || d.workerGradeVersion > 0 ? d.expeditionKit : -1);
+            w.RestoreDigProgress(d.digProgress, d.nest, d.basinProgress);
+            w.RestoreCrewLife(d.crewLife);
+            w.RestoreDraws(d.draws);
+            w.RestoreSupplies(d.supplies,d.cargoRun!=null && d.cargoRun.run>0);
             w.ApplyAllStats();
             // Upgrades and tools are back: an old save's crew power decides its workers' start level (once; the next save stores levels).
             int legacyStart = ProgressionMigration.Begin(w, d);
@@ -500,6 +591,15 @@ namespace DeepMine
             {
                 WorkerSave s = d.workers[i];
                 WorkerAgent a = w.Crew.Spawn(s.resume, s.id);
+                a.Favorite = s.favorite;
+                w.RestoreRank(a,s,d.workerGradeVersion < 1);
+                a.CartHauls = Math.Max(0,s.cartHauls);
+                a.Loadout = s.gear?.Copy(true);
+                a.CartHaulGrams = Math.Max(0,s.cartGrams);
+                a.ShiftMinedGrams = Math.Max(0,s.shiftMinedGrams);
+                a.ShiftSoldGrams = Math.Max(0,s.shiftSoldGrams);
+                a.CartGramRemainder = Math.Max(0,s.cartRemainder) % Math.Max(1,w.Stage?.valueDivisor ?? 1);
+                w.RestoreStaff(a, s.officeName, s.training);
                 a.Order = (WorkOrderMode)s.order;
                 a.OrderStopped = s.stopped;
                 a.Team = s.team;
@@ -550,16 +650,30 @@ namespace DeepMine
             if (w.StageRules && d.stageTables < SaveData.LongStageBands && number >= 3)
             {
                 int previous = number;
-                number = 3; // The first two goals and their sale points did not move.
+                number = 3; // Even the old third-stage post exceeded today's first two goals.
                 double cells = -(double)d.stageDeepY;
                 while (number < previous && cells > Math.Round(w.StageDepthOf(number) * WorldConstants.CellsPerMeter))
                     ++number;
                 cleared = cells >= Math.Round(w.StageDepthOf(number) * WorldConstants.CellsPerMeter);
             }
-            w.RestoreStage(number, cleared, d.stageDeepX, d.stageDeepY, d.stagePost);
+            // Unity materializes empty nested classes even if Capture returned null.
+            // Only a saved departure has a positive run number.
+            var interrupted = d.cargoRun != null && d.cargoRun.run > 0 ? d.cargoRun : null;
+            bool carryOn = w.StageRules && (w.LoadedBags > 0 || interrupted != null);
+            w.RestoreStage(number, cleared, d.stageDeepX, d.stageDeepY, d.stagePost, d.oilPipeInstalled, carryOn);
+            w.RestoreWorkshop(d.workshop,carryOn);
+            // Older interrupted saves can prove a second run even on stage one.
+            w.RestoreCommute(d.hasLeftOffice || interrupted?.run > 1, d.skipCommute);
+            w.RestoreMineLamp(d.mineLamp);
+            w.PendingHeartSales = !w.HasRelic(RelicCatalog.Heart) && BigInteger.TryParse(d.pendingHeartSales, out var previousSales)
+                ? BigInteger.Max(0, BigInteger.Min(w.Wallet.LifetimeEarnedCents, previousSales)) : BigInteger.Zero;
             w.HiresThisRound = Math.Max(0, d.stageHires);
+            if (w.StageRules) unlocked = Math.Min(unlocked, w.FinalStageNumber);
             w.StageUnlocked = Math.Max(w.StageNumber, unlocked);
+            w.UnlockBreakthrough();
             w.ApplyAllStats();
+            if (carryOn || w.ContinuousMining) w.ResumeCargoRun(interrupted);
+            w.ClaimRevealedRelics(notify:false);
         }
 
         private static void RestoreAgent(GameWorld w, Agent a, AgentSave s)
@@ -592,6 +706,14 @@ namespace DeepMine
                 }
             }
             a.Motor.PlaceAt(w.Nav, nx, ny);
+            // The lobby can show the last sub-node position without changing the departure
+            // node of the next shift. Keep the repaired node for missing or invalid saves.
+            if (w.StageRules && a.IsPlayer && nx == s.nx && ny == s.ny &&
+                Math.Abs(s.x - a.Motor.X) <= 2.0 && Math.Abs(s.y - a.Motor.Y) <= 2.0)
+            {
+                a.Motor.X = s.x;
+                a.Motor.Y = s.y;
+            }
         }
 
         // ------------------------------------------------------------------ files

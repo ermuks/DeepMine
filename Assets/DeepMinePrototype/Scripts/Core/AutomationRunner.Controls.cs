@@ -12,8 +12,8 @@ namespace DeepMine
     /// <summary>
     /// -dmControlShots &lt;outDir&gt;: the mouse-only controls, for review, through injected Input System devices (the
     /// PC's own are switched off): a right click sends my miner, a left click strikes once, a left drag moves the view,
-    /// Space held follows my miner (a drag still wins), Q takes a stick of dynamite (its flight drawn) and a left click
-    /// throws it. Frames every 0.25 s (fNNN_scene.png), track.csv (time, scene, miner, view focus, follow, aim, sticks),
+    /// Space held follows my miner (a drag still wins), and Q no longer consumes the next click.
+    /// Frames every 0.25 s (fNNN_scene.png), track.csv (time, scene, miner, view focus, follow, automatic mining),
     /// report.txt (one PASS/FAIL line per check) and probe.log. Uses developer carving. Quits when done.
     /// </summary>
     public sealed partial class AutomationRunner
@@ -35,7 +35,7 @@ namespace DeepMine
             GameWorld w = host.World;
             PlayerAgent p = w.Player;
             CameraController cam = host.CameraCtl;
-            ctlTrack = new StringBuilder("t,scene,x,y,focusX,focusY,following,aiming,sticks\n");
+            ctlTrack = new StringBuilder("t,scene,x,y,focusX,focusY,following,throws,blasts\n");
             ctlReport = new StringBuilder();
             ctlReport.AppendLine("Injected input (InputSystem.QueueStateEvent on devices added for this run), not the OS or a physical device.");
             yield return WaitReal(1.5f);
@@ -113,48 +113,20 @@ namespace DeepMine
             yield return CtlShots(outDir, w, p, cam, "D", 10);
             CtlCheck("D Space let go: the view stays while he walks off", !cam.Following && Math.Abs(cam.FocusX - rest) < 0.05, "focusX " + F2(rest) + " -> " + F2(cam.FocusX) + " miner " + F2(p.Motor.X));
 
-            // E. Q: a stick in hand, its flight drawn to the pointer; a left click throws it.
+            // E. The old Q shortcut must no longer intercept a normal left click.
             PlaceAgent(w, p, 24.0, -9.0);
             cam.LookAt(27.0, -6.0);
-            w.PlayerDynamite = Math.Max(w.PlayerDynamite, 2);
-            int sticks = w.PlayerDynamite;
-            yield return MoveTo(ScreenOf(29.5, -5.0));
+            yield return WaitReal(0.5f);
+            long strikes = p.LifetimeStrikes;
+            int throws = p.Throws;
             InputSystem.QueueStateEvent(injKeyboard, new KeyboardState(Key.Q));
             yield return Frames(2);
             InputSystem.QueueStateEvent(injKeyboard, new KeyboardState());
             yield return Frames(2);
-            CtlCheck("E Q takes a stick in hand", host.DynamiteAiming, "aiming " + host.DynamiteAiming);
-            // The pointer first out of throwing reach (the drawn flight comes down short), then in reach (through it).
-            CtlPointer("E far", ScreenOf(29.5, -5.0));
-            yield return CtlShots(outDir, w, p, cam, "E", 2);
-            const double AimX = 27.0;
-            const double AimY = -7.5;
-            yield return MoveTo(ScreenOf(AimX, AimY));
-            CtlPointer("E near", ScreenOf(AimX, AimY));
-            yield return CtlShots(outDir, w, p, cam, "E", 2);
-            yield return Button(false, true);
-            yield return Button(false, false);
-            CtlCheck("E the left click threw it and put the hand down", !host.DynamiteAiming && w.PlayerDynamite == sticks - 1, "aiming " + host.DynamiteAiming + " sticks " + sticks + " -> " + w.PlayerDynamite);
-            // The stick, frame by frame, against the pointer it was thrown at.
-            double nearest = double.MaxValue;
-            Dynamite stick = w.Dynamites.Count > 0 ? w.Dynamites[w.Dynamites.Count - 1] : null;
-            for (int f = 0; f < 150 && stick != null && w.Dynamites.Contains(stick); f++)
-            {
-                double sx = stick.X;
-                double sy = stick.Y;
-                yield return null;
-                if (stick.Held <= 0f)
-                {
-                    nearest = Math.Min(nearest, CtlSegment(AimX, AimY, sx, sy, stick.X, stick.Y));
-                }
-                if (f % 9 == 8)
-                {
-                    ViewSize.Capture(Path.Combine(outDir, "f" + ctlFrame.ToString("000", CultureInfo.InvariantCulture) + "_E.png"));
-                    ctlFrame++;
-                }
-            }
-            CtlCheck("E the stick flew through the pointer", nearest < 0.15, "nearest " + F2(nearest) + " m");
-            yield return CtlShots(outDir, w, p, cam, "E", 4);
+            yield return Click(ScreenOf(24.1, -9.1), false);
+            yield return CtlShots(outDir, w, p, cam, "E", 6);
+            CtlCheck("E after Q a left click still mines exactly once", p.LifetimeStrikes == strikes + 1 && p.Throws == throws,
+                "strikes " + strikes + " -> " + p.LifetimeStrikes + ", automatic throws " + p.Throws);
 
             // F. A left click far off: the place is reserved and he goes there (up the wall) to dig it; a new left click
             // before he is there replaces it (one reservation at a time) and he digs the new place instead.
@@ -204,7 +176,7 @@ namespace DeepMine
                 ctlTrack.Append(w.Clock.SimTime.ToString("0.00", CultureInfo.InvariantCulture)).Append(',').Append(scene).Append(',');
                 ctlTrack.Append(F2(p.Motor.X)).Append(',').Append(F2(p.Motor.Y)).Append(',');
                 ctlTrack.Append(F2(cam.FocusX)).Append(',').Append(F2(cam.FocusY)).Append(',');
-                ctlTrack.Append(cam.Following ? 1 : 0).Append(',').Append(host.DynamiteAiming ? 1 : 0).Append(',').Append(w.PlayerDynamite).Append('\n');
+                ctlTrack.Append(cam.Following ? 1 : 0).Append(',').Append(p.Throws).Append(',').Append(w.DynamiteBlasts).Append('\n');
                 ctlFrame++;
             }
         }
@@ -229,22 +201,6 @@ namespace DeepMine
                 }
             }
             return n;
-        }
-
-        private void CtlPointer(string what, Vector2 screen)
-        {
-            ctlReport.AppendLine("POINTER " + what + " frame " + ctlFrame + " at " + screen.x.ToString("0", CultureInfo.InvariantCulture) + "," + screen.y.ToString("0", CultureInfo.InvariantCulture));
-        }
-
-        private static double CtlSegment(double px, double py, double x0, double y0, double x1, double y1)
-        {
-            double dx = x1 - x0;
-            double dy = y1 - y0;
-            double l2 = dx * dx + dy * dy;
-            double t = l2 < 1e-12 ? 0.0 : Math.Max(0.0, Math.Min(1.0, ((px - x0) * dx + (py - y0) * dy) / l2));
-            double ex = x0 + dx * t - px;
-            double ey = y0 + dy * t - py;
-            return Math.Sqrt(ex * ex + ey * ey);
         }
 
         private static string F2(double v)

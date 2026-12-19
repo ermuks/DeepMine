@@ -127,6 +127,14 @@ namespace DeepMine
         public bool OnPixelGrid;
         private MinerDotView dots;
 
+        // All scenes share the same head joint and editable expression frames.
+        internal void SetOfficeExpression(MinerExpression mood, bool reduceMotion, float phase = 0f)
+        {
+            dots?.SetExpression(mood, reduceMotion, phase);
+        }
+
+        internal void SetStars(int stars) => dots?.SetStars(stars,backShown,frontSprites,backSprites);
+
         internal void UseDots(MinerPartAtlas atlas, int variant)
         {
             if (dots != null) return;
@@ -356,101 +364,6 @@ namespace DeepMine
             for (int i = 0; i < outlineRoots.Length; i++)
             {
                 outlineRoots[i].gameObject.SetActive(on);
-            }
-        }
-
-        /// <summary>The figures are drawn at three texels to the art pixel (Art/Characters): the line is one art pixel wide.</summary>
-        private const float ArtPixelTexels = 3f;
-        /// <summary>Eight neighbours: with the four sides only, the line breaks at every step of a slanted edge.</summary>
-        private const int RingCopies = 8;
-        private static readonly int[] RingDx = { 1, -1, 0, 0, 1, 1, -1, -1 };
-        private static readonly int[] RingDy = { 0, 0, 1, -1, 1, -1, 1, -1 };
-        private static readonly Color RingColor = new Color(1f, 0.96f, 0.82f, 1f);
-        private Transform[] ringRoots;
-        private SpriteRenderer[] ringCopies;
-        private bool ringOn;
-
-        /// <summary>
-        /// A bright line, one art pixel wide, around the parts of the figure that ground hides (my miner). The copies
-        /// follow their part's sprite and visibility in TickCoverRing.
-        /// </summary>
-        public void SetCoverRing(bool on)
-        {
-            if (on == ringOn)
-            { return; }
-            ringOn = on;
-            if (on && ringRoots == null)
-            {
-                BuildCoverRing();
-            }
-            if (ringRoots == null)
-            { return; }
-            for (int i = 0; i < ringRoots.Length; i++)
-            {
-                ringRoots[i].gameObject.SetActive(on);
-            }
-        }
-
-        private void BuildCoverRing()
-        {
-            Material material = RenderMaterials.CoverRing;
-            if (material == null || renderers == null)
-            { return; }
-            ringRoots = new Transform[renderers.Length];
-            ringCopies = new SpriteRenderer[renderers.Length * RingCopies];
-            for (int i = 0; i < renderers.Length; i++)
-            {
-                SpriteRenderer source = renderers[i];
-                Transform root = new GameObject("CoverRing").transform;
-                root.SetParent(source.transform, false);
-                ringRoots[i] = root;
-                // One pixel of the part's own art, in the part's own axes: it turns with the part.
-                float px = source.sprite != null ? (dots != null ? 1f : ArtPixelTexels) / source.sprite.pixelsPerUnit : 0.03f;
-                for (int k = 0; k < RingCopies; k++)
-                {
-                    GameObject go = new GameObject("Copy");
-                    go.transform.SetParent(root, false);
-                    // Only the soles sit on the ground. Other parts turn in their own axes.
-                    bool boot = dots != null && (source.transform == Joint(RigJoint.NearBoot)
-                        || source.transform == Joint(RigJoint.FarBoot));
-                    int dy = boot ? Mathf.Max(0, RingDy[k]) : RingDy[k];
-                    go.transform.localPosition = new Vector3(RingDx[k] * px, dy * px, 0f);
-                    SpriteRenderer copy = go.AddComponent<SpriteRenderer>();
-                    copy.sprite = source.sprite;
-                    copy.sharedMaterial = material;
-                    copy.color = RingColor;
-                    copy.sortingOrder = RigSortOrder.CoverRing;
-                    ringCopies[i * RingCopies + k] = copy;
-                }
-            }
-        }
-
-        /// <summary>Once a frame while the ring is on: each copy shows what its part shows.</summary>
-        public void TickCoverRing()
-        {
-            if (!ringOn || ringCopies == null)
-            { return; }
-            for (int i = 0; i < renderers.Length; i++)
-            {
-                SpriteRenderer source = renderers[i];
-                bool on = source.enabled && source.gameObject.activeInHierarchy;
-                Sprite sprite = source.sprite;
-                for (int k = 0; k < RingCopies; k++)
-                {
-                    SpriteRenderer copy = ringCopies[i * RingCopies + k];
-                    if (copy.enabled != on)
-                    {
-                        copy.enabled = on;
-                    }
-                    if ((object)copy.sprite != (object)sprite)
-                    {
-                        copy.sprite = sprite;
-                    }
-                    if (copy.flipX != source.flipX)
-                    {
-                        copy.flipX = source.flipX;
-                    }
-                }
             }
         }
 

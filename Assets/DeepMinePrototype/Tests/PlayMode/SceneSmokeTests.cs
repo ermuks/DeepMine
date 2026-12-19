@@ -67,22 +67,40 @@ namespace DeepMine.Tests
             CameraController c = GameBootstrap.Instance.CameraCtl;
             float frame = (float)(c.CampFrameMaxX - c.CampFrameMinX);
             Assert.Greater(frame, 9f, "the camp picture spans the office and the terminal");
-            float view = Screen.width / (c.PixelsPerCell * WorldConstants.PixelsPerUnit);
+            float view = ViewSize.Width / (c.PixelsPerCell * WorldConstants.PixelsPerUnit);
             Assert.GreaterOrEqual(view, frame, "the whole camp fits");
             if (c.ZoomIndex > 0)
             {
-                float closer = Screen.width / (c.ZoomPixelsPerCell[c.ZoomIndex - 1] * WorldConstants.PixelsPerUnit);
+                float closer = ViewSize.Width / (c.ZoomPixelsPerCell[c.ZoomIndex - 1] * WorldConstants.PixelsPerUnit);
                 Assert.Less(closer, frame, "and one step closer it would not");
             }
-            Assert.AreEqual(Screen.height / (2f * c.PixelsPerCell * WorldConstants.PixelsPerUnit), c.Cam.orthographicSize, 1e-4f);
+            Assert.AreEqual(ViewSize.Height / (2f * c.PixelsPerCell * WorldConstants.PixelsPerUnit), c.Cam.orthographicSize, 1e-4f);
             GameWorld w = GameBootstrap.Instance.World;
             Vector3 miner = c.Cam.WorldToScreenPoint(GameBootstrap.Origin.ToUnity(w.Player.Motor.X, w.Player.Motor.Y, 0f));
-            Assert.That(miner.x, Is.InRange(0f, Screen.width), "the miner is in the opening view");
-            Assert.That(miner.y, Is.InRange(0f, Screen.height));
+            Assert.That(miner.x, Is.InRange(0f, ViewSize.Width), "the miner is in the opening view");
+            Assert.That(miner.y, Is.InRange(0f, ViewSize.Height));
         }
 
         [UnityTest]
-        public IEnumerator RightClickOnTerrainIsExactlyOneSwing()
+        public IEnumerator RightClickOnTerrainMovesWithoutDigging()
+        {
+            yield return LoadMain();
+            var p = GameBootstrap.Instance.World.Player;
+            Set(mouse.position, ScreenOfWorld(p.Motor.X + .75, -.015));
+            yield return null;
+            Press(mouse.rightButton);
+            yield return null;
+            Release(mouse.rightButton);
+            yield return null;
+            Assert.AreEqual(1, p.PendingCount);
+            Assert.AreEqual(PlayerCommandType.Move, (p.Current ?? p.Queue[0]).Type);
+            yield return new WaitForSecondsRealtime(1.5f);
+            Assert.Zero(p.SwingsExecuted);
+            Assert.Zero(p.ImpactsExecuted);
+        }
+
+        [UnityTest]
+        public IEnumerator LeftClickOnTerrainIsExactlyOneSwing()
         {
             yield return LoadMain();
             GameWorld w = GameBootstrap.Instance.World;
@@ -90,13 +108,13 @@ namespace DeepMine.Tests
             Vector2 target = ScreenOfWorld(p.Motor.X + 0.25, -0.015);
             Set(mouse.position, target);
             yield return null;
-            Press(mouse.rightButton);
+            Press(mouse.leftButton);
             yield return null;
-            Release(mouse.rightButton);
+            Release(mouse.leftButton);
             yield return null;
             Assert.AreEqual(1, p.PendingCount, "one click, one order");
             PlayerCommand order = p.Current ?? p.Queue[0];
-            Assert.AreEqual(PlayerCommandType.Mine, order.Type, "the right button strikes once");
+            Assert.AreEqual(PlayerCommandType.Mine, order.Type, "the left button strikes once");
             yield return new WaitForSecondsRealtime(3.5f);
             Assert.AreEqual(1, p.SwingsExecuted, "one click, one swing: nothing more without another click");
             Assert.AreEqual(1, p.ImpactsExecuted);
@@ -121,13 +139,18 @@ namespace DeepMine.Tests
             Assert.IsNotNull(hudPanel);
             Vector3[] corners = new Vector3[4];
             hudPanel.rectTransform.GetWorldCorners(corners);
-            Vector2 centre = (corners[0] + corners[2]) * 0.5f;
+            Vector2 centre = RectTransformUtility.WorldToScreenPoint(hudPanel.canvas.worldCamera, (corners[0] + corners[2]) * 0.5f);
             Set(mouse.position, centre);
             yield return null;
             yield return null;
             Press(mouse.rightButton);
             yield return null;
             Release(mouse.rightButton);
+            yield return null;
+            Assert.Zero(w.Player.PendingCount, "A move must not start beneath the HUD");
+            Press(mouse.leftButton);
+            yield return null;
+            Release(mouse.leftButton);
             yield return new WaitForSecondsRealtime(3f);
             Assert.AreEqual(0, w.Player.SwingsExecuted);
             Assert.AreEqual(0, w.Player.PendingCount, "UI click is not forwarded to the world");

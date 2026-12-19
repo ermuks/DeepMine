@@ -8,6 +8,7 @@ namespace DeepMine
     public sealed class DeviceSettingsData
     {
         public int version = 1;
+        public Language titleLanguage = Language.Korean;
         public bool reduceMotion;
         /// <summary>0 loose, 1 normal, 2 tight.</summary>
         public int cameraFollow = 1;
@@ -41,6 +42,18 @@ namespace DeepMine
 
         /// <summary>Goes up with every change, so a reader can poll one int instead of every value.</summary>
         public static int Revision { get; private set; }
+
+        /// <summary>Language chosen before a first game exists. A loaded mine has its own language.</summary>
+        public static Language TitleLanguage
+        {
+            get { return data.titleLanguage; }
+            set
+            {
+                if (data.titleLanguage == value) return;
+                data.titleLanguage = value;
+                Changed();
+            }
+        }
 
         public static int MasterVolume
         {
@@ -161,6 +174,7 @@ namespace DeepMine
                 // Overwrite initialized defaults so pre-audio settings work and an explicit 0 stays muted.
                 var read = new DeviceSettingsData();
                 JsonUtility.FromJsonOverwrite(File.ReadAllText(path), read);
+                if ((uint)read.titleLanguage > (uint)Language.Japanese) read.titleLanguage = Language.Korean;
                 read.masterVolume = Mathf.Clamp(read.masterVolume, 0, 100);
                 read.effectsVolume = Mathf.Clamp(read.effectsVolume, 0, 100);
                 read.ambienceVolume = Mathf.Clamp(read.ambienceVolume, 0, 100);

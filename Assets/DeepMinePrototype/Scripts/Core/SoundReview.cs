@@ -5,6 +5,10 @@ using System.IO;
 using System.Threading;
 using UnityEngine;
 
+#if UNITY_EDITOR
+[assembly: System.Runtime.CompilerServices.InternalsVisibleTo("DeepMine.Tests.PlayMode")]
+#endif
+
 namespace DeepMine
 {
     // Attached only by the explicit automated sound review. Read the game's own
@@ -59,35 +63,33 @@ namespace DeepMine
             Array.Clear(data, 0, data.Length);
         }
 
-        // Observe actual stream cursors, including the natural break. Do not
-        // seek, accelerate game time or infer synchronization from clip length.
+        // Follow the natural wrap at normal DSP speed. A timed stop or a fresh
+        // clip started after switching panels would lose the original timeline.
         internal System.Collections.IEnumerator CheckMusicCycle()
         {
-            var sources = sound.GetComponentsInChildren<AudioSource>();
-            var keys = Array.Find(sources, s => s.clip != null && s.clip.name == "roseKeys");
-            var mallet = Array.Find(sources, s => s.clip != null && s.clip.name == "roseMallet");
-            CycleSummary = "Missing music stream";
-            if (keys == null || mallet == null) yield break;
-            double deadline = Time.realtimeSinceStartupAsDouble + 105;
-            double stopped = -1;
-            int worst = 0;
-            CycleSummary = "Timed out waiting for the next performance";
-            while (Time.realtimeSinceStartupAsDouble < deadline)
+            var music = Array.Find(sound.GetComponentsInChildren<AudioSource>(),
+                s => s.clip != null && s.clip.name == "music");
+            CyclePassed = false;
+            CycleSummary = "Missing or inactive 120-second music loop";
+            if (music == null || !music.loop || !music.isPlaying || Mathf.Abs(music.clip.length - 120f) > .05f)
+                yield break;
+            double start = AudioSettings.dspTime;
+            double deadline = Time.realtimeSinceStartupAsDouble + 125;
+            double expected = music.clip.length - music.time;
+            float prior = music.time;
+            while (AudioSettings.dspTime - start < expected + 2 && Time.realtimeSinceStartupAsDouble < deadline)
             {
-                if (!keys.isPlaying && !mallet.isPlaying && stopped < 0) stopped = AudioSettings.dspTime;
-                if (keys.isPlaying && mallet.isPlaying && keys.timeSamples > keys.clip.frequency)
-                {
-                    worst = Math.Max(worst, Math.Abs(keys.timeSamples - mallet.timeSamples));
-                    if (stopped >= 0)
-                    {
-                        double gap = AudioSettings.dspTime - stopped - keys.time;
-                        double drift = 1000.0 * worst / keys.clip.frequency;
-                        CycleSummary = $"gap {gap:F2}s, max cursor difference {drift:F2}ms";
-                        CyclePassed = gap >= 7.5 && gap <= 51.5 && drift <= 25;
-                        yield break;
-                    }
-                }
                 yield return null;
+                if (!music.isPlaying || !music.loop || music.pitch != 1f) yield break;
+                float now = music.time;
+                if (prior > music.clip.length - 1 && now < 1)
+                {
+                    double delta = AudioSettings.dspTime - start - now - expected;
+                    CycleSummary = $"Natural wrap at {music.clip.length:F2}s, clock drift {delta*1000:F0} ms";
+                    CyclePassed = Math.Abs(delta) < .12;
+                    yield break;
+                }
+                prior = now;
             }
         }
 

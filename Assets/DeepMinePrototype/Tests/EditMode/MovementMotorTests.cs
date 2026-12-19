@@ -754,15 +754,15 @@ namespace DeepMine.Tests
         }
 
         [Test]
-        public void SpaceHoldsTheViewQTakesDynamiteFReturnsTheViewOOpensAutomation()
+        public void SpaceHoldsTheViewQIsFreeFReturnsTheViewOOpensAutomation()
         {
             // No walking or jump keys: my miner goes where the right button sends him (A and D listen to nothing).
             string[] lines = GameKeyAudit.EffectiveBindings();
             Assert.IsTrue(Has(lines, GameAction.FollowHold, "<Keyboard>/space"));
-            Assert.IsTrue(Has(lines, GameAction.Dynamite, "<Keyboard>/q"));
             for (int i = 0; i < GameKeys.Table.Length; i++)
             {
                 GameAction a = GameKeys.Table[i].Action;
+                Assert.IsFalse(Has(lines, a, "<Keyboard>/q"), "Automatic mining has no manual override: " + lines[i]);
                 Assert.IsFalse(Has(lines, a, "<Keyboard>/a") || Has(lines, a, "<Keyboard>/d"), "A and D do nothing: " + lines[i]);
             }
             Assert.IsTrue(Has(lines, GameAction.LookY, "<Keyboard>/w"));
@@ -780,7 +780,6 @@ namespace DeepMine.Tests
             Assert.IsFalse(Has(lines, GameAction.Pan, "<Keyboard>/s"));
             Assert.IsFalse(Has(lines, GameAction.Pan, "<Keyboard>/d"));
             Assert.AreEqual("Space", GameKeys.LabelOf(GameAction.FollowHold));
-            Assert.AreEqual("Q", GameKeys.LabelOf(GameAction.Dynamite));
             Assert.AreEqual("V", GameKeys.LabelOf(GameAction.FocusPlayer));
             Assert.AreEqual("O", GameKeys.LabelOf(GameAction.Automation));
         }
@@ -830,7 +829,7 @@ namespace DeepMine.Tests
                 }
             }
             Assert.AreEqual(GameAction.FollowHold, owner["<Keyboard>/space"]);
-            Assert.AreEqual(GameAction.Dynamite, owner["<Keyboard>/q"]);
+            Assert.IsFalse(owner.ContainsKey("<Keyboard>/q"));
             Assert.IsFalse(owner.ContainsKey("<Keyboard>/a"));
             Assert.IsFalse(owner.ContainsKey("<Keyboard>/d"));
             Assert.AreEqual(GameAction.LookY, owner["<Keyboard>/w"]);

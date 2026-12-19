@@ -18,8 +18,9 @@ param(
     [switch]$DryRun
 )
 $ErrorActionPreference = 'Stop'
-$project = 'D:\Unity Sources\100K'
-$unity = 'C:\Program Files\Unity\Hub\Editor\6000.5.5f1\Editor\Unity.exe'
+$project = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '../..')).Path
+$version = ((Get-Content -LiteralPath "$project/ProjectSettings/ProjectVersion.txt" -TotalCount 1) -split ' ')[1]
+$unity = if ($env:DEEP_MINE_UNITY) { $env:DEEP_MINE_UNITY } else { "$env:ProgramFiles/Unity/Hub/Editor/$version/Editor/Unity.exe" }
 $outDir = Join-Path $project "Logs\Overhaul_v5\runs\$Name"
 New-Item -ItemType Directory -Force $outDir | Out-Null
 $saveDir = "$env:USERPROFILE\AppData\LocalLow\DeepMinePrototype\Deep Mine\saves"
@@ -112,7 +113,12 @@ if ($Mode -ne 'player' -and (Test-Path $gameRoot)) {
     }
 }
 $regBackup = Join-Path $outDir 'prefs_before.reg'
-& reg.exe export $regKey $regBackup /y | Out-Null
+$prefsPath = 'HKCU:\Software\DeepMinePrototype\Deep Mine'
+$hadPrefs = Test-Path -LiteralPath $prefsPath
+if ($hadPrefs) {
+    & reg.exe export $regKey $regBackup /y | Out-Null
+    if ($LASTEXITCODE) { throw 'Cannot snapshot existing player preferences.' }
+}
 $log = Join-Path $outDir 'unity.log'
 switch ($Mode) {
     'editmode' { $uargs = @('-batchmode', '-nographics', '-projectPath', "`"$project`"", '-runTests', '-testPlatform', 'EditMode', '-testResults', "`"$outDir\results.xml`"", '-logFile', "`"$log`"") }
@@ -143,11 +149,21 @@ foreach ($k in $before.Keys) { if ($after[$k] -ne $before[$k]) { $changed += $k 
 foreach ($k in $after.Keys) { if (-not $before.ContainsKey($k)) { $changed += "$k(new)" } }
 # Restore PlayerPrefs (window size etc.) the run may have changed.
 $regAfter = Join-Path $outDir 'prefs_after.reg'
-& reg.exe export $regKey $regAfter /y | Out-Null
-$diff = Compare-Object (Get-Content $regBackup) (Get-Content $regAfter)
+$hasPrefs = Test-Path -LiteralPath $prefsPath
+$diff = $hadPrefs -and !$hasPrefs
+if ($hadPrefs -and $hasPrefs) {
+    & reg.exe export $regKey $regAfter /y | Out-Null
+    if ($LASTEXITCODE) { throw 'Cannot inspect player preferences after the run.' }
+    $diff = Compare-Object (Get-Content $regBackup) (Get-Content $regAfter)
+}
 # An editor run leaves the prefs alone while a player run is (or was at its start) active: that run restores them itself.
 if ($Mode -ne 'player' -and ($playerBusyAtStart -or (Test-PlayerLaneBusy))) { $regNote = 'prefs left to the player lane' }
-elseif ($diff) { cmd.exe /c "reg import `"$regBackup`" >nul 2>&1"; $regNote = 'prefs changed by run -> restored' } else { $regNote = 'prefs unchanged' }
+elseif ($diff) {
+    & reg.exe import $regBackup | Out-Null
+    if ($LASTEXITCODE) { throw "Cannot restore player preferences from $regBackup" }
+    $regNote = 'prefs changed by run -> restored'
+} elseif (!$hadPrefs -and $hasPrefs) { $regNote = 'new prefs left in place' }
+else { $regNote = 'prefs unchanged' }
 $sideNote = 'locallow side files unchanged'
 $restored = @()
 foreach ($f in $sideFiles) {

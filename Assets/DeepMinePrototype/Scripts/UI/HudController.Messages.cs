@@ -239,7 +239,7 @@ namespace DeepMine
         private readonly float[] recentAt = new float[RecentLines];
         private int recentNext;
         // Where the open sheet, popovers and menu are this frame (canvas units from the bottom left), for the bubbles.
-        private readonly Rect[] blockers = new Rect[5 + MaxToasts + 1 + MaxFloats + MaxBubbles];
+        private readonly Rect[] blockers = new Rect[8 + MaxToasts + 1 + MaxFloats + MaxBubbles];
         private int blockersUsed;
         private readonly List<FloatText> floats = new List<FloatText>();
         private readonly Stack<FloatText> floatPool = new Stack<FloatText>();
@@ -268,7 +268,9 @@ namespace DeepMine
                 // A message never takes a click or a drag meant for the mine.
                 t.Group.blocksRaycasts = false;
                 t.Group.interactable = false;
-                t.Face = UiKit.MakeFrame(t.Rt, 8, Theme.Ink900, true, false);
+                t.Face = w.StageRules
+                    ? UiKit.MakeFrame(t.Rt, 6, MineArt.Paint(0x2b1d30), MineArt.Paint(0x150f20), false, MineArt.Paint(0x91513e))
+                    : UiKit.MakeFrame(t.Rt, 8, Theme.Ink900, true, false);
                 t.Face.SetSize(new Vector2(200f, ToastHeight), 0f);
                 t.Content = UiKit.Rect("Content", t.Rt);
                 UiKit.Place(t.Content, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), Vector2.zero, new Vector2(-100f, 0f), new Vector2(0f, ToastHeight));
@@ -360,6 +362,84 @@ namespace DeepMine
             FailFloat(key, (cellX + 0.5) * WorldConstants.CellSize, (cellY + 0.5) * WorldConstants.CellSize + 0.1);
         }
 
+        // Reserve one receipt even when the crew has filled the float pool. Its clock is independent
+        // of mining speed, so a burst of paid strikes reads as a single accumulating cash amount.
+        private const float VeinLife = 1.15f;
+        private Text veinIncome;
+        private System.Numerics.BigInteger veinTotal;
+        private double veinX, veinY;
+        private float veinStart, veinHalf, veinSide;
+
+        private void OnVeinPaid(double x, double y, SaleReceipt receipt)
+        {
+            if (receipt.TotalCents <= 0) return;
+            AddIncome((double)receipt.TotalCents);
+            if (!chromeVisible || host.MenuOpen || stageHub) return;
+            if (veinIncome == null)
+            {
+                veinIncome = UiKit.Bold(worldLayer, "", Theme.F18, Theme.Amber, TextAnchor.MiddleCenter);
+                veinIncome.name = "Vein income";
+                veinIncome.horizontalOverflow = HorizontalWrapMode.Overflow;
+                veinIncome.gameObject.AddComponent<UiOutline8>();
+                UiKit.Place(veinIncome.rectTransform, Vector2.zero, Vector2.zero, new Vector2(.5f, .5f),
+                            Vector2.zero, new Vector2(176f, 28f));
+            }
+            if (!veinIncome.gameObject.activeSelf || UiTime.Now - veinStart > .45f)
+                veinTotal = 0;
+            veinTotal += receipt.TotalCents;
+            veinIncome.gameObject.SetActive(true);
+            veinIncome.text = "+" + UiFmt.Money(veinTotal);
+            veinHalf = Mathf.Ceil(veinIncome.preferredWidth * .5f);
+            veinStart = UiTime.Now;
+            veinX = x;
+            veinY = y;
+            veinSide = x < w.Player.Motor.X ? -1f : 1f;
+            UpdateVeinIncome();
+        }
+
+        private void UpdateVeinIncome()
+        {
+            if (veinIncome == null || !veinIncome.gameObject.activeSelf) return;
+            float age = UiTime.Now - veinStart;
+            Vector2 area = root.rect.size;
+            Vector2 at = WorldToCanvas(veinX, veinY);
+            if (age >= VeinLife || !chromeVisible || host.MenuOpen || stageHub ||
+                at.x < 0f || at.x > area.x || at.y < 0f || at.y > area.y)
+            {
+                veinIncome.gameObject.SetActive(false);
+                return;
+            }
+            // Measure the helmet in canvas units at this zoom. Keep the receipt clear of the
+            // player's silhouette and the point of impact, even during a vertical swing.
+            var player = w.Player;
+            Vector2 foot = WorldToCanvas(player.Motor.X, player.Motor.Y);
+            Vector2 head = WorldToCanvas(player.Motor.X, player.Motor.Y + w.Defs.Balance.agentHeightMeters * HelmetTop);
+            float clearance = Mathf.Max(26f, (head.y - foot.y) * .68f) + veinHalf + 6f;
+            float min = Theme.Edge + veinHalf;
+            float max = Mathf.Max(min, area.x - min);
+            float side = veinSide;
+            if (foot.x + side * clearance < min || foot.x + side * clearance > max) side = -side;
+            float x = foot.x + side * Mathf.Max(clearance, (at.x - foot.x) * side + veinHalf + 12f);
+            float rise = DeviceSettings.ReduceMotion ? 0f : 22f * Mathf.SmoothStep(0f, 1f, age / .75f);
+            float y = Mathf.Clamp(at.y + 40f + rise, Theme.Edge + CapsuleHeight + 35f, area.y - 166f);
+            veinIncome.rectTransform.anchoredPosition = new Vector2(Mathf.Round(Mathf.Clamp(x, min, max)), Mathf.Round(y));
+            veinIncome.canvasRenderer.SetAlpha(Mathf.Clamp01((VeinLife - age) / .32f));
+        }
+
+        /// <summary>
+        /// Immediate payouts appear at the excavation, with no camp or tutorial event.
+        /// </summary>
+        private void OnAutoMiningPaid(double x, double y, SaleReceipt receipt)
+        {
+            if (receipt.TotalCents <= 0) return;
+            AddIncome((double)receipt.TotalCents);
+            if (!chromeVisible || !FloatRoom(true)) return;
+            double top = y + .22;
+            Vector2 at = WorldToCanvas(x, top);
+            if (InFloatBox(at) && !UnderHud(at))
+                SpawnFloat(x, top, "+" + UiFmt.Money(receipt.TotalCents), Theme.Positive, SaleFloatLife, false, -1);
+        }
+
         /// <summary>
         /// My miner's sale floats at once over its head. A worker's sales at one sale point are summed and said once per
         /// 0.75 s there (P3: one float per sale with 500 workers filled every slot, my miner's included). Nothing is
@@ -442,6 +522,7 @@ namespace DeepMine
 
         private void OnStruck(Agent a, MiningShape shape, StrikeResult r)
         {
+            if (a.IsPlayer && r.InstantPaid) return;
             // At wide zoom, keep the player's feedback without crowding the mine with crew numbers.
             if (!a.Visible || (!a.IsPlayer && host.CameraCtl.PixelsPerCell < WorkerFloatMinPixelsPerCell))
             { return; }
@@ -455,7 +536,7 @@ namespace DeepMine
                 bool mine = a.IsPlayer;
                 // A worker's number rises from 8 px above the helmet, not from the struck cell beside the body (C2).
                 double hx = a.Motor.X;
-                double hy = a.Motor.Y + w.Defs.Balance.agentHeightMeters * HelmetTop;
+                double hy = a.Motor.Y + w.Defs.Balance.agentHeightMeters * HelmetTop * (mine ? 1f : CharacterViewManager.WorkerScale);
                 if (mine ? !FloatRoom(true) : !WorkerFloatFits(a.Id, hx, hy))
                 { return; }
                 MaterialDef d = w.Defs.Materials.Get(r.BestMaterial);
@@ -506,7 +587,7 @@ namespace DeepMine
             if (workerFloatAt.TryGetValue(workerId, out last) && UiTime.Now - last < WorkerFloatEvery)
             { return false; }
             Vector2 p = WorldToCanvas(x, y) + new Vector2(0f, WorkerFloatRaise);
-            if (!InFloatBox(p) || UnderHud(p))
+            if (!InFloatBox(p) || UnderHud(p) || WorkerNumberBlocked(p, 64f))
             { return false; }
             int up = 0;
             for (int i = 0; i < floats.Count; i++)
@@ -519,6 +600,27 @@ namespace DeepMine
                 { return false; }
             }
             return up < MaxWorkerFloats;
+        }
+
+        // Worker numbers are optional in a crowd. Reserve the local player's
+        // marker (including its diamond) and the actual visible party page.
+        private bool WorkerNumberBlocked(Vector2 p, float half)
+        {
+            if (!w.StageRules) return false;
+            const float gap = FloatHalfHeight + 4f;
+            if (mePlateShown)
+            {
+                Vector2 d = p - mePlate.anchoredPosition;
+                if (Mathf.Abs(d.x) < half + mePlate.sizeDelta.x * .5f &&
+                    d.y < MarkerPlateHeight + gap && d.y > -gap - MePlateLift / Mathf.Max(.01f, canvas.scaleFactor))
+                    return true;
+            }
+            var party = Front.VisibleParty;
+            if (party == null) return false;
+            Vector2 corner = party.anchoredPosition;
+            float down = root.rect.height - p.y + corner.y;
+            return down > -gap && down < party.sizeDelta.y + gap &&
+                   p.x - half < corner.x + party.sizeDelta.x && p.x + half > corner.x;
         }
 
         /// <summary>
@@ -1224,6 +1326,43 @@ namespace DeepMine
             }
         }
 
+        private static Rect FloatBounds(FloatText f)
+        {
+            Vector2 p = f.Text.rectTransform.anchoredPosition;
+            float halfHeight = f.Plate != null && f.Plate.gameObject.activeSelf ? 20f : FloatHalfHeight + 2f;
+            return Rect.MinMaxRect(p.x - f.Half, p.y - halfHeight, p.x + f.Half, p.y + halfHeight + 4f);
+        }
+
+        // Leave room for the rest of the number's rise so that the rock
+        // description doesn't have to dodge it again a few frames later.
+        internal bool OverlapsMineFeedback(Rect label)
+        {
+            // The marker root is narrower than a translated station name.
+            // Its origin is the bottom of the plate, in world-layer canvas units.
+            foreach (var marker in markers)
+            {
+                if (!marker.Shown) continue;
+                Vector2 at = marker.Rt.anchoredPosition;
+                float width = marker.PlateWidth;
+                float height = MarkerPlateHeight;
+                if (marker.Look == MarkFull)
+                {
+                    width = Mathf.Max(width, MarkerBubble);
+                    height += MarkerGap + MarkerBubble;
+                }
+                if (label.Overlaps(new Rect(at.x - width * .5f, at.y, width, height))) return true;
+            }
+            foreach (var f in floats)
+            {
+                Rect bounds = FloatBounds(f);
+                bounds.yMax += Mathf.Max(0f, f.Life - f.Age) * 36f;
+                if (label.Overlaps(bounds)) return true;
+            }
+            if (veinIncome == null || !veinIncome.gameObject.activeSelf) return false;
+            Vector2 p = veinIncome.rectTransform.anchoredPosition;
+            return label.Overlaps(Rect.MinMaxRect(p.x - veinHalf, p.y - 14f, p.x + veinHalf, p.y + 36f));
+        }
+
         /// <summary>A canvas point inside the floats' safe box with 90 px of text to either side: a worker's number or a sale point's sum is spawned only there (W4).</summary>
         private bool InFloatBox(Vector2 p)
         {
@@ -1278,7 +1417,7 @@ namespace DeepMine
                     live++;
                     continue;
                 }
-                Vector2 head = WorldToCanvas(a.Motor.X, a.Motor.Y + w.Defs.Balance.agentHeightMeters * HelmetTop);
+                Vector2 head = WorldToCanvas(a.Motor.X, a.Motor.Y + w.Defs.Balance.agentHeightMeters * HelmetTop * CharacterViewManager.WorkerScale);
                 float x = Mathf.Clamp(head.x - 24f, left, Mathf.Max(left, right - b.Width));
                 float y = Mathf.Clamp(head.y + BubbleTail + BubbleGap, bottom, Mathf.Max(bottom, top - b.Height));
                 b.At = new Vector2(Mathf.Round(x), Mathf.Round(y));
@@ -1291,10 +1430,22 @@ namespace DeepMine
             if (live == 0)
             { return; }
             FindBubbleBlockers();
+            // A worker can speak right behind the favorite list. Slide the
+            // bubble clear before testing it, and reserve the same rectangle
+            // when separating later lines or flipping the tail.
+            Rect party = default;
+            if (Front.VisibleParty != null)
+            {
+                AddBlocker(Front.VisibleParty);
+                party = blockers[blockersUsed - 1];
+            }
             int kept = 0;
             for (int i = 0; i < bubbles.Count; i++)
             {
                 Bubble b = bubbles[i];
+                if (party.width > 0 && b.At.x < party.xMax + Theme.S8 &&
+                    b.At.y + b.Height + Theme.S8 > party.yMin && b.At.y - BubbleTail < party.yMax)
+                    b.At.x = Mathf.Ceil(party.xMax + Theme.S8);
                 bool speaking = b.Rt.gameObject.activeSelf && b.Remaining > 0f && b.Distance < float.MaxValue && !BubbleBlocked(b);
                 b.Keep = speaking && b.Shown;
                 b.Candidate = speaking && !b.Shown;
@@ -1374,10 +1525,7 @@ namespace DeepMine
             }
             for (int i = 0; i < floats.Count && i < MaxFloats; i++)
             {
-                FloatText f = floats[i];
-                Vector2 p = f.Text.rectTransform.anchoredPosition;
-                float halfHeight = f.Plate != null && f.Plate.gameObject.activeSelf ? 20f : FloatHalfHeight + 2f;
-                blockers[blockersUsed++] = Rect.MinMaxRect(p.x - f.Half, p.y - halfHeight, p.x + f.Half, p.y + halfHeight + 4f);
+                blockers[blockersUsed++] = FloatBounds(floats[i]);
             }
             for (int i = 0; i < bubbles.Count; i++)
             {
@@ -1494,6 +1642,9 @@ namespace DeepMine
             AddBlocker(crewPop.IsOpen ? crewPop.Panel : null);
             AddBlocker(detailPop.IsOpen ? detailPop.Panel : null);
             AddBlocker(Menu.PanelRect);
+            AddBlocker(Front.VisibleRockHint);
+            if (veinIncome != null && veinIncome.gameObject.activeSelf)
+                AddBlocker(veinIncome.rectTransform);
             for (int i = 0; i < toasts.Length; i++)
             {
                 Toast t = toasts[i];
@@ -1529,6 +1680,7 @@ namespace DeepMine
 
         private void UpdateFloats(float dt)
         {
+            UpdateVeinIncome();
             if (saleSumsUsed > 0)
             {
                 FlushSales();
@@ -1542,7 +1694,13 @@ namespace DeepMine
                 f.Age += dt;
                 f.At = WorldToCanvas(f.X, f.Y);
                 // A worker's number whose spot the view left is put away, not pinned to the edge of the safe box (W4).
-                if (f.Age >= f.Life || (f.Small && !InFloatBox(f.At + new Vector2(0f, f.Raise), 0f)))
+                bool retire = f.Age >= f.Life || (f.Small && !InFloatBox(f.At + new Vector2(0f, f.Raise), 0f));
+                if (!retire)
+                {
+                    PlaceFloat(f, area);
+                    retire = f.Small && WorkerNumberBlocked(f.Text.rectTransform.anchoredPosition, f.Half);
+                }
+                if (retire)
                 {
                     f.Text.gameObject.SetActive(false);
                     if (f.Plate != null)
@@ -1553,7 +1711,6 @@ namespace DeepMine
                     floats.RemoveAt(i);
                     continue;
                 }
-                PlaceFloat(f, area);
                 float left = f.Life - f.Age;
                 float fadeFor = f.Sway ? f.Life * (1f - SaleFadeFrom) : 0.4f;
                 if (left < fadeFor)

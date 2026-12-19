@@ -105,7 +105,6 @@ namespace DeepMine
 
         public void HideAll()
         {
-            HideArc();
             HideReserve();
             HideBrush();
             HideRect();
@@ -484,71 +483,6 @@ namespace DeepMine
         }
 
         private SpriteRenderer rectFill;
-
-        private const int ArcOrder = 606;
-        private const float ArcDotPixels = 3f;
-        private readonly List<SpriteRenderer> arcDots = new List<SpriteRenderer>();
-        private SpriteRenderer arcEnd;
-        private int arcShown;
-
-        /// <summary>
-        /// The flight of a stick of dynamite in hand: a 3 px dot per point along it and a dig marker ring where it lands
-        /// (the last point). Pooled: nothing is allocated once the dots exist.
-        /// </summary>
-        public void ShowArc(double[] xs, double[] ys, int n, Color dot, Color end)
-        {
-            float mpp = MetersPerPixel;
-            float size = mpp * ArcDotPixels;
-            int dots = n > 1 ? n - 1 : 0;
-            while (arcDots.Count < dots)
-            {
-                arcDots.Add(MakeWhite("ArcDot", ArcOrder));
-            }
-            for (int i = 0; i < dots; i++)
-            {
-                SpriteRenderer sr = arcDots[i];
-                sr.enabled = true;
-                sr.color = dot;
-                sr.transform.localPosition = origin.ToUnity(xs[i], ys[i], 0f);
-                sr.transform.localScale = new Vector3(size, size, 1f);
-            }
-            for (int i = dots; i < arcShown; i++)
-            {
-                arcDots[i].enabled = false;
-            }
-            arcShown = dots;
-            if (n <= 0)
-            {
-                if (arcEnd != null)
-                {
-                    arcEnd.enabled = false;
-                }
-                return;
-            }
-            if (arcEnd == null)
-            {
-                arcEnd = MakeWhite("ArcEnd", ArcOrder);
-                arcEnd.sprite = MarkerRing();
-            }
-            float ring = mpp * MarkerPixels;
-            arcEnd.enabled = true;
-            arcEnd.color = end;
-            arcEnd.transform.localPosition = origin.ToUnity(xs[n - 1], ys[n - 1], 0f);
-            arcEnd.transform.localScale = new Vector3(ring, ring, 1f);
-        }
-
-        public void HideArc()
-        {
-            for (int i = 0; i < arcShown; i++)
-            {
-                arcDots[i].enabled = false;
-            }
-            arcShown = 0;
-            if (arcEnd != null && arcEnd.enabled)
-            {
-                arcEnd.enabled = false;
-            }
-        }
 
         public void BeginMarkers()
         {

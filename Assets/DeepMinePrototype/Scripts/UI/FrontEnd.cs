@@ -41,7 +41,11 @@ namespace DeepMine
         private const float DotPitch = 12f;
         private RectTransform card;
         private float cardWidth;
-        private readonly Image[] dots = new Image[TutorialController.Steps];
+        private Image[] dots;
+        private Image stageLessonFrame;
+        internal bool PointsToReturn => stageLessonFrame != null && stageLessonFrame.gameObject.activeInHierarchy &&
+            stageLessonFrame.transform.parent == StageEndRect;
+        private string lessonSkill;
         private CanvasGroup cardGroup;
         private Action hideCard;
         private bool cardShown;
@@ -67,7 +71,8 @@ namespace DeepMine
 
         public bool ConfirmOpen
         {
-            get { return confirm != null; }
+            // The book also owns the full screen, including all non-Escape shortcuts.
+            get { return confirm != null || RelicBookOpen || LampOpen; }
         }
 
         /// <summary>The tutorial card is on screen (the "paused" chip makes room for it).</summary>
@@ -120,61 +125,22 @@ namespace DeepMine
             menuGroup = menuRoot.gameObject.AddComponent<CanvasGroup>();
             menuGroup.alpha = 0f;
             UiMotion.Alpha(menuGroup, 1f, MenuFade, Ease.OutCubic);
-            RectTransform scene = MineArt.SurfaceView(menuRoot);
-            MinerPortrait.Place(scene, 0, new Vector2(.294f, 58f/270f), Vector2.zero, 2, 84);
-            Image logo = MineArt.Title(menuRoot);
-            UiKit.Center(logo.rectTransform, 0, 230, 880, 176);
-            bool hasSave = host.HasSave;
-            RectTransform block = UiKit.Rect("Switchboard", menuRoot);
-            UiKit.Center(block, 0, -90, 432, 332);
-            MineArt.Frame(block, Theme.Ink800, true);
-            for (int i=0; i<2; i++)
-            {
-                MineArt.Rivet(block, 12 + i*402, 12);
-                MineArt.Rivet(block, 12 + i*402, 314);
-            }
-            UiKit.UiButton fresh = MenuChoice(block, hasSave ? 94 : 22, "pickaxe", loc.T("front.new_game"),
-                hasSave ? ButtonKind.Secondary : ButtonKind.Light, hasSave ? (UnityEngine.Events.UnityAction)AskRestart : () => host.CloseMainMenu());
-            UiKit.UiButton resume = MenuChoice(block, hasSave ? 22 : 94, "play", loc.T("front.continue"),
-                hasSave ? ButtonKind.Light : ButtonKind.Secondary, () => host.CloseMainMenu());
-            resume.SetInteractable(hasSave);
-            if (!hasSave) resume.SetIcon(UiKit.Ic("lock"));
-            if (hasSave)
-            {
-                // What "continue" continues, on hover: deepest, money, crew.
-                resume.Tip(loc.T("front.continue"), null, loc.F("front.save_info", UiFmt.Length(w.MaxMinedDepthCells * WorldConstants.CellSize), UiFmt.Money(w.Wallet.BalanceCents), w.Crew.Count)).At(TipSide.Below);
-            }
-            fresh.Rt.name = "NewGame";
-            resume.Rt.name = "Continue";
-            string[] labels = { "English", "한국어", "日本語" };
-            Language[] order = { Language.English, Language.Korean, Language.Japanese };
-            for (int i = 0; i < order.Length; i++)
-            {
-                Language pick = order[i];
-                bool selected = loc.Current == pick;
-                UiKit.UiButton lang = UiKit.Button(block, null, labels[i], Theme.F18, ButtonKind.Secondary, () => SwitchLanguage(pick));
-                UiKit.TopLeft(lang.Rt, 24 + i * 130, 178, 124, 54);
-                lang.SetSelectedColors(Theme.ControlSelected, Theme.Bone);
-                lang.SetSelected(selected, true);
-                if (selected)
-                    lang.SetAccent(false, Theme.Amber);
-            }
-            UiKit.UiButton quit = UiKit.Button(block, UiKit.Ic("exit"), loc.T("front.quit"), Theme.F18, ButtonKind.Secondary, () => host.QuitGame());
-            UiKit.TopLeft(quit.Rt, 24, 248, 384, 60);
-            var sound = UiKit.IconButton(menuRoot, UiKit.Ic("speaker"), 60f, 32f, ButtonKind.Secondary, ToggleMenuAudio);
-            UiKit.Place(sound.Rt, Vector2.one, Vector2.one, Vector2.one, new Vector2(-24, -24), new Vector2(60, 60));
-            MenuAudioButton = sound.Rt;
-            Text version = UiKit.Line(menuRoot, "v" + Application.version, Theme.F18, Theme.Mid, TextAnchor.LowerRight);
-            UiKit.Place(version.rectTransform, Vector2.right, Vector2.right, Vector2.right, new Vector2(-24, 24), new Vector2(220, 26));
+            BuildTitle();
         }
 
-        private static UiKit.UiButton MenuChoice(RectTransform parent, float y, string icon, string label, ButtonKind kind, UnityEngine.Events.UnityAction click)
+        // Menu rebuilds (startup, language and display changes) stay silent.
+        private void EnterGame()
         {
-            UiKit.UiButton b = UiKit.Button(parent, UiKit.Ic(icon), label, Theme.F24, kind, click);
-            UiKit.TopLeft(b.Rt, 24, y, 384, 64);
-            LayoutElement glyph = b.Icon.GetComponent<LayoutElement>();
-            glyph.preferredWidth = glyph.preferredHeight = 32;
-            return b;
+            if (!host.MenuOpen) return;
+            host.CloseMainMenu();
+            MineAudio.Cue("open");
+        }
+
+        private void ReturnToTitle()
+        {
+            if (host.MenuOpen) return;
+            host.OpenMainMenu();
+            MineAudio.Cue("back");
         }
 
         private static void MenuButton(RectTransform block, string icon, string label, ButtonKind kind, float y, UnityEngine.Events.UnityAction onClick)
@@ -185,9 +151,12 @@ namespace DeepMine
 
         public void HideMenu()
         {
+            RemoveRelicPresentation();
             CloseConfirm();
             if (menuRoot == null)
             { return; }
+            ClearTitle();
+            menuRoot.gameObject.SetActive(false);
             UiMotion.Stop(menuGroup);
             UnityEngine.Object.Destroy(menuRoot.gameObject);
             menuRoot = null;
@@ -229,14 +198,18 @@ namespace DeepMine
                 }
             });
             confirm.Open();
+            if (menuRoot != null) TitleModal(confirm.Buttons);
         }
 
         public void CloseConfirm()
         {
+            if (LampOpen) CloseLamp();
+            if (RelicBookOpen) CloseRelicBook();
             confirmAction = null;
             if (confirm == null)
             { return; }
             // Answered as of this call (ConfirmOpen is false at once); the box only takes a moment more to fade.
+            if (menuRoot != null) TitleModal(null);
             confirm.Close();
             confirm = null;
         }
@@ -262,6 +235,8 @@ namespace DeepMine
             Image hit = UiKit.Flat("Hit", card, Theme.Clear);
             UiKit.Stretch(hit.rectTransform, 0, 0, 0, 0);
             Sprite dotSprite = host.Catalog.Sprite("UIComponents/Dot6.png");
+            // Saved step numbers include Jump and Deploy. Both are skipped in a stage.
+            dots = new Image[TutorialController.Steps - (w.StageRules ? 2 : 0)];
             for (int i = 0; i < dots.Length; i++)
             {
                 Image dot = UiKit.Pill("Dot", card, Color.white);
@@ -301,7 +276,9 @@ namespace DeepMine
                 case 0:
                     return w.Player.LifetimeCellsMined > 0;
                 case 1:
-                    return w.Sales.SalesCount > 0;
+                    // In the continuous mine the field bag sells automatically.
+                    // Never point the player back to a surface sales counter.
+                    return w.ContinuousMining ? w.Player.LifetimeCellsMined > 0 : w.Sales.SalesCount > 0;
                 case 2:
                     for (int i = 0; i < w.Defs.Upgrades.Length; i++)
                     {
@@ -310,9 +287,11 @@ namespace DeepMine
                     }
                     return false;
                 case 3:
-                    return w.Upgrades.Level("crew.recruit") > 0;
+                    return w.ContinuousMining ? w.DrawUnlocked(0) : w.Upgrades.Level("crew.recruit") > 0;
                 default:
-                    return w.Crew.Count > 0;
+                    // The granted employee is already working on a new save.
+                    // Progress after a first draw, regardless of its reward.
+                    return w.ContinuousMining ? w.DrawCount > 0 : w.Crew.Count > 0;
             }
         }
 
@@ -376,9 +355,84 @@ namespace DeepMine
             PlaceCard();
         }
 
+        private string AffordableLessonSkill()
+        {
+            var starter = PlayerTraining.Nodes(PlayerPage.Backpack)[0];
+            if (!w.TrainingOwned(starter))
+                return w.Wallet.CanAfford(w.TrainingCost(starter)) ? starter.Id : null;
+            if (w.ContinuousMining) return null;
+            // Only lead to nodes the player can really purchase in the current web.
+            var d = w.Defs.GetUpgrade("crew.recruit");
+            for (int k = 0; d != null && k < w.Defs.Upgrades.Length; k++)
+            {
+                if (!w.Upgrades.FirstUnmet(d, out string needed, out _)) break;
+                d = w.Defs.GetUpgrade(needed);
+            }
+            if (d == null || !w.Upgrades.ForSale(d) || d.web == null) return null;
+            long price = w.Upgrades.NextCost(d);
+            return price >= 0 && w.Wallet.CanAfford(price) ? d.id : null;
+        }
+
+        private void StageLesson(int step)
+        {
+            RectTransform destination = null;
+            bool door = w.ContinuousMining && step >= 0 && step <= TutorialController.Dig &&
+                !w.HasLeftOffice && StageHubOpen && !StagePageOpen;
+            if ((door || step >= TutorialController.Upgrade) && !host.MenuOpen && !SystemOpen && !ConfirmOpen &&
+                !stageBusy && !OilEndingOpen && !ColonyMapOpen &&
+                hud.Panels.Open == PanelId.None && hud.ChromeVisible && !w.ReturningToPost)
+            {
+                if (door) destination = StageHubRect((int)OfficeItem.Door);
+                else if (w.StagePhase == StagePhase.Running)
+                {
+                    bool ready = step == TutorialController.Upgrade && lessonSkill != null ||
+                        (w.ContinuousMining && step == TutorialController.Hire && w.Wallet.CanAfford(w.DrawCost(0,1)));
+                    if (ready && (w.ContinuousMining || w.Player.Backpack.IsEmpty) && w.Player.PendingCount == 0)
+                        destination = StageEndRect;
+                }
+                else if (step == TutorialController.Hire)
+                {
+                    if (!StagePageOpen && StageResumesOpen && (!w.ContinuousMining || w.CanDraw(0,1)))
+                        destination = StageHubRect((int)OfficeItem.Board);
+                }
+                else if (lessonSkill != null)
+                {
+                    if (!StagePageOpen) destination = StageHubRect(0);
+                    else if (skillRoot != null && SkillBuyRect == null) destination = SkillNodeRect(lessonSkill);
+                    else if (notebookRoot != null && skillRoot == null)
+                    {
+                        var starter = PlayerTraining.Nodes(PlayerPage.Backpack)[0];
+                        if (lessonSkill != starter.Id) destination = ManagementRect;
+                        else if (notePage != (int)PlayerPage.Backpack) destination = TrainingPageRect(PlayerPage.Backpack);
+                        else destination = chosen == starter ? TrainingBuyRect : TrainingNodeRect(starter);
+                    }
+                }
+            }
+            // In the office use the prop's own silhouette instead of drawing a second frame.
+            officeLesson = StageHubOpen && !StagePageOpen ? destination : null;
+            if (officeLesson != null || destination == null || !destination.gameObject.activeInHierarchy)
+            {
+                if (stageLessonFrame != null && stageLessonFrame.gameObject.activeSelf)
+                    stageLessonFrame.gameObject.SetActive(false);
+                return;
+            }
+            if (stageLessonFrame == null)
+            {
+                stageLessonFrame = UiKit.EdgeFrame(destination);
+                stageLessonFrame.name = "Next lesson";
+                stageLessonFrame.color = Theme.Amber;
+            }
+            var border = stageLessonFrame.rectTransform;
+            if (border.parent != destination) border.SetParent(destination, false);
+            if (!stageLessonFrame.gameObject.activeSelf) stageLessonFrame.gameObject.SetActive(true);
+        }
+
         public void Tick(float dt)
         {
             TickStageScreens(dt);
+            if (menuRoot != null) TickTitle();
+            if (RelicRewardOpen) TickRelicPresentation(UiTime.Delta);
+            TickLamp();
             int step = host.TutorialStep;
             if (step != Tutorial.Step)
             {
@@ -401,8 +455,11 @@ namespace DeepMine
                 {
                     pollTimer = 0.2f;
                     facts = ReadFacts(w);
+                    if (w.StageRules)
+                        lessonSkill = facts.Sold && (w.ContinuousMining ? !facts.Upgraded : !facts.HireUnlocked)
+                            ? AffordableLessonSkill() : null;
                 }
-                if (Tutorial.Advance(facts))
+                if (Tutorial.Advance(facts, w.StageRules))
                 {
                     step = Tutorial.Step;
                     host.TutorialStep = step;
@@ -412,13 +469,15 @@ namespace DeepMine
                     }
                 }
             }
+            if (w.StageRules && (step >= 0 || stageLessonFrame != null || officeLesson != null)) StageLesson(step);
             if (step != shownStep)
             {
                 bool first = shownStep < 0;
                 shownStep = step;
+                int visibleStep = w.StageRules && step >= TutorialController.Dig ? step - 1 : step;
                 for (int i = 0; step >= 0 && i < dots.Length; i++)
                 {
-                    UiMotion.Tint(dots[i].canvasRenderer, i < step ? Theme.Positive : (i == step ? Theme.Bone : DotAhead), first ? 0f : CardFade);
+                    UiMotion.Tint(dots[i].canvasRenderer, i < visibleStep ? Theme.Positive : (i == visibleStep ? Theme.Bone : DotAhead), first ? 0f : CardFade);
                 }
             }
             bool show = step >= 0 && !host.MenuOpen && !SystemOpen && hud.ChromeVisible && hubRoot == null;

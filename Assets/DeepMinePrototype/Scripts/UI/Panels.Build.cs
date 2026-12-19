@@ -143,7 +143,7 @@ namespace DeepMine
             disc.type = Image.Type.Simple;
             disc.raycastTarget = false;
             UiKit.Place(disc.rectTransform, new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(0.5f, 0.5f), new Vector2(2f, -2f), new Vector2(18f, 18f));
-            Image glyph = UiKit.Icon(disc.transform, UiKit.Ic("lock"), Theme.IconSmall, Theme.Bone);
+            Image glyph = UiKit.Icon(disc.transform, UiKit.Ic("lock"), Theme.IconSmall, UiKit.MutedIcon);
             UiKit.Center(glyph.rectTransform, 0f, 0f, Theme.IconSmall, Theme.IconSmall);
             t.Badge = disc.gameObject;
             t.Badge.SetActive(false);
@@ -164,7 +164,7 @@ namespace DeepMine
             t.Line.verticalOverflow = VerticalWrapMode.Truncate;
             UiKit.TopLeft(t.Line.rectTransform, TilePad, 106f, textWidth, 40f);
             // Locked: a lock before the line "해금 $1,500 · 강화" (A1), in Mid like the line.
-            t.CostLock = UiKit.Icon(t.Button.Rt, UiKit.Ic("lock"), Theme.IconSmall, Theme.Mid);
+            t.CostLock = UiKit.Icon(t.Button.Rt, UiKit.Ic("lock"), Theme.IconSmall, UiKit.MutedIcon);
             UiKit.TopLeft(t.CostLock.rectTransform, TilePad, 109f, Theme.IconSmall, Theme.IconSmall);
             return t;
         }
@@ -228,24 +228,24 @@ namespace DeepMine
             t.Badge.SetActive(!unlocked);
             t.Place.gameObject.SetActive(unlocked);
             t.CostLock.gameObject.SetActive(!unlocked);
-            t.Name.color = unlocked ? Theme.Bone : Theme.Mid;
+            t.Name.color = unlocked ? UiKit.ActionInk : UiKit.MutedInk;
+            t.Line.color = unlocked ? UiKit.ActionDetail : UiKit.MutedInk;
             Color iconColor = t.Mode == InteractionMode.Demolish ? Theme.Danger : Theme.Bone;
-            t.Icon.color = unlocked ? iconColor : Theme.Seen(iconColor, 0.45f);
+            t.Icon.color = unlocked ? iconColor : UiKit.MutedIcon;
             t.Line.rectTransform.anchoredPosition = new Vector2(unlocked ? TilePad : TilePad + Theme.IconSmall + 4f, t.Line.rectTransform.anchoredPosition.y);
             t.Line.rectTransform.sizeDelta = new Vector2(BuildTileWidth - 2f * TilePad - (unlocked ? 0f : Theme.IconSmall + 4f), t.Line.rectTransform.sizeDelta.y);
             BalanceData b = w.Defs.Balance;
-            // What building costs is always on the tile, locked or not (A1): the unlock is a line of its own under it,
-            // with only its price in Amber, so it never reads as the price of the building.
-            string locked = unlocked ? null : loc.F("build.tile.unlock", "<color=" + Theme.AmberHex + ">" + Price(price) + "</color>");
+            // The unlock requirement shares the muted ink of the locked tile.
+            string locked = unlocked ? null : loc.F("build.tile.unlock", Price(price));
             switch (t.Mode)
             {
                 case InteractionMode.BuildOutpost:
-                    t.Cost.color = Theme.Amber;
+                    t.Cost.color = unlocked ? UiKit.ActionGain : UiKit.MutedInk;
                     t.Cost.text = Price(b.outpostCostCents);
                     t.Line.text = locked ?? loc.T("build.tile.outpost.line");
                     break;
                 default:
-                    t.Cost.color = Theme.Positive;
+                    t.Cost.color = unlocked ? UiKit.ActionGain : UiKit.MutedInk;
                     t.Cost.text = loc.T("build.tile.demolish.cost");
                     t.Line.text = loc.T("build.tile.demolish.line");
                     break;

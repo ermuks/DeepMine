@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net11.0</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <UseAppHost>false</UseAppHost>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <Game>../../../Assets/DeepMinePrototype/Scripts</Game>
+    <RestoreSources>$(MSBuildThisFileDirectory)</RestoreSources>
+    <NuGetAudit>false</NuGetAudit>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="*.cs" />
+    <Compile Include="$(Game)/Core/Coords.cs;$(Game)/Core/DMath.cs;$(Game)/Core/GameData.cs;$(Game)/Core/GameWorld*.cs;$(Game)/Core/InterventionCounter.cs;$(Game)/Core/SimulationClock.cs;$(Game)/Core/WorldConstants.cs" />
+    <Compile Include="$(Game)/Characters/*.cs;$(Game)/Terrain/*.cs;$(Game)/Navigation/*.cs;$(Game)/Dialogue/*.cs;$(Game)/Facilities/*.cs;$(Game)/Environment/EnvironmentState.cs" />
+    <Compile Include="$(Game)/Economy/*.cs;$(Game)/Core/SaveSystem.cs" />
+  </ItemGroup>
+</Project>

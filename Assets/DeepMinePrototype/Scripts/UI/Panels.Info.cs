@@ -453,11 +453,11 @@ namespace DeepMine
         /// <summary>A row that opens and closes the block under it: the whole row is the button, a chevron at its right end shows which way.</summary>
         private RectTransform FoldHeader(RectTransform content, string label, string caption, out Image chevron, UnityEngine.Events.UnityAction onClick)
         {
-            RectTransform row = OptionRow(content, 0f, OptionHeight, label, caption);
+            RectTransform row = OptionRow(content, 0f, OptionHeight, label, caption, action: true);
             UiKit.UiButton b = UiKit.Blank(row, ButtonKind.Ghost, onClick);
             UiKit.Stretch(b.Rt, 0, 1, 0, 0);
             b.Rt.SetAsFirstSibling();
-            chevron = UiKit.Icon(row, UiKit.Ic("chevron_down"), Theme.IconInline, Theme.Mid);
+            chevron = UiKit.Icon(row, UiKit.Ic("chevron_down"), Theme.IconInline, UiKit.ActionInk);
             AtRight(chevron.rectTransform, In + 10f, Theme.IconInline, Theme.IconInline);
             return row;
         }
@@ -665,8 +665,7 @@ namespace DeepMine
             UiKit.TopStrip(goalHero.rectTransform, In, In, 0f, 44f);
             goalLeft = UiKit.Line(root, "", Theme.F15, Theme.Mid, TextAnchor.LowerRight);
             UiKit.TopStrip(goalLeft.rectTransform, In, In, 0f, 38f);
-            // What the big number is, and why it is not the deepest cell of the mine: only where my miner stood counts.
-            Text caption = UiKit.Caption(root, loc.T("goal.hero_caption"), TextAnchor.MiddleLeft);
+            Text caption = UiKit.Caption(root, loc.T(w.StageRules ? "goal.mine_depth" : "goal.hero_caption"), TextAnchor.MiddleLeft);
             UiKit.TopStrip(caption.rectTransform, In, In, 44f, 20f);
             goalBar = UiKit.MakeBar(root, Theme.Bone);
             UiKit.TopStrip(UiKit.BarRect(goalBar), In, In, 72f, 6f);
@@ -675,7 +674,8 @@ namespace DeepMine
             {
                 RectTransform row = UiKit.Rect("Fact", root);
                 UiKit.TopStrip(row, 0f, 0f, y, GoalRowHeight);
-                Text label = UiKit.Lift(UiKit.Line(row, loc.T(goalKeys[i]), Theme.F15, Theme.Mid, TextAnchor.MiddleLeft));
+                string key = w.StageRules && i == 1 ? "goal.now" : goalKeys[i];
+                Text label = UiKit.Lift(UiKit.Line(row, loc.T(key), Theme.F15, Theme.Mid, TextAnchor.MiddleLeft));
                 UiKit.Stretch(label.rectTransform, In, 0, In, 0);
                 goalValues[i] = UiKit.Lift(UiKit.Bold(row, "", Theme.F15, i == 2 ? Theme.Amber : Theme.Bone, TextAnchor.MiddleRight));
                 goalValues[i].horizontalOverflow = HorizontalWrapMode.Overflow;
@@ -704,15 +704,16 @@ namespace DeepMine
             { return; }
             goalTimer = 0.5f;
             bool changed = false;
-            double depth = w.Player.DepthMeters;
+            // The stage campaign counts the deepest excavation by anyone, including a timed activation.
+            double depth = w.StageRules ? w.StageDeepMeters : w.Player.DepthMeters;
             long depthKey = (long)Math.Round(depth * 10.0);
             if (depthKey != goalDepthShown)
             {
                 changed = true;
                 goalDepthShown = depthKey;
                 goalHero.text = UiFmt.Length(depth);
-                goalLeft.text = loc.F("goal.of", HudController.GoalText());
-                goalBar.Set((float)(depth / WorldConstants.TargetDepthMeters));
+                goalLeft.text = loc.F("goal.of", HudController.GoalText(w));
+                goalBar.Set(Mathf.Clamp01((float)(depth / HudController.GoalDepthMeters(w))));
             }
             long reached = (long)Math.Round(w.MaxReachedDepthMeters * 10.0);
             if (reached != goalReachedShown)
@@ -720,10 +721,11 @@ namespace DeepMine
                 goalReachedShown = reached;
                 goalValues[0].text = UiFmt.Length(w.MaxReachedDepthMeters);
             }
-            if (w.MaxMinedDepthCells != goalMinedShown)
+            long detail = w.StageRules ? (long)Math.Round(w.Player.DepthMeters * 10.0) : w.MaxMinedDepthCells;
+            if (detail != goalMinedShown)
             {
-                goalMinedShown = w.MaxMinedDepthCells;
-                goalValues[1].text = UiFmt.Length(w.MaxMinedDepthCells * WorldConstants.CellSize);
+                goalMinedShown = detail;
+                goalValues[1].text = UiFmt.Length(w.StageRules ? w.Player.DepthMeters : w.MaxMinedDepthCells * WorldConstants.CellSize);
             }
             if (w.Wallet.LifetimeEarnedCents != goalEarnedShown)
             {
@@ -745,7 +747,21 @@ namespace DeepMine
                 goalPlayedShown = played;
                 goalValues[4].text = UiFmt.Span(played, loc);
             }
-            // The oil field milestone (stage 4): when the mine reached it and when the first crude oil was sold.
+            // The campaign ends on installation. Classic mode tracks the first crude sale.
+            if (w.StageRules)
+            {
+                int status = w.OilPipeInstalled ? 2 : w.OilFieldReached ? 1 : 0;
+                if (status != goalOilShown)
+                {
+                    goalOilShown = status;
+                    goalValues[5].text = status == 0 ? "–" : loc.T(status == 1 ? "stage.oil_found" : "goal.pipe_done");
+                    goalValues[5].color = status == 2 ? Theme.Positive : Theme.Bone;
+                    goalFoot.text = loc.T(status == 0 ? "goal.pipe_hint" : status == 1 ? "goal.pipe_install" : "stage.oil_thanks");
+                    goalFoot.color = status == 2 ? Theme.Positive : status == 1 ? Theme.Amber : Theme.Mid;
+                }
+                if (goalDevNote.gameObject.activeSelf != w.DevToolsUsed) goalDevNote.gameObject.SetActive(w.DevToolsUsed);
+                return;
+            }
             int oil = (w.OilFieldReached ? 1 : 0) + (w.OilFirstSoldAt >= 0 ? 2 : 0);
             if (oil != goalOilShown)
             {

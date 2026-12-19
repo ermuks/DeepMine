@@ -218,6 +218,11 @@ namespace DeepMine
         /// <summary>The length of the swing a worker starts now (the player's is returned unchanged).</summary>
         public float PlanSwing(Agent a, float baseDur, long tx, long ty)
         {
+            if (w.ContinuousMining && !Bypass)
+            {
+                byte face = w.Terrain.GetMaterial(tx, ty);
+                return w.ContinuousSwingSeconds(a, baseDur, face < count ? hardness[face] : 0);
+            }
             if (a.IsPlayer || Bypass)
             { return baseDur; }
             PlannedSwings++;

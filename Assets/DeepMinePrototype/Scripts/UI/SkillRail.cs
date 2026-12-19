@@ -4,6 +4,7 @@ using UnityEngine.UI;
 namespace DeepMine
 {
     /// <summary>One mine track per skill link. A secondary requirement uses only the dotted survey line.</summary>
+    [RequireComponent(typeof(CanvasRenderer))]
     public sealed class SkillRail : MaskableGraphic
     {
         private static readonly Color32 Outline = MineArt.Paint(0x0c1118);

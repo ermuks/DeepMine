@@ -38,6 +38,7 @@ namespace DeepMine
         private Sprite[] stoneChips;
         private Sprite[] oreChips;
         private DeterministicRandom rng = new DeterministicRandom(1234);
+        private int lastFindSerial;
         public int Budget = 320;
         public int Dropped;
 
@@ -55,6 +56,7 @@ namespace DeepMine
             soilChips = Load("FX/SoilChip_0", 4);
             stoneChips = Load("FX/StoneChip_0", 4);
             oreChips = Load("FX/OreChip_0", 4);
+            lastFindSerial = world.FindSerial;
             world.Struck += OnStruck;
         }
 
@@ -111,6 +113,9 @@ namespace DeepMine
 
         private void OnStruck(Agent a, MiningShape shape, StrikeResult r)
         {
+            bool split = a.IsPlayer && lastFindSerial != world.FindSerial && world.LastFindCells > 0 &&
+                r.InstantPaid && !DeviceSettings.ReduceMotion;
+            if (a.IsPlayer) lastFindSerial = world.FindSerial;
             double x = (shape.CenterX + 0.5) * WorldConstants.CellSize;
             double y = (shape.CenterY + 0.5) * WorldConstants.CellSize;
             if (!OnScreen(x, y))
@@ -127,11 +132,22 @@ namespace DeepMine
             byte mat = r.BestMaterial;
             Color tint = mat != 0 ? (Color)palette.Average[mat] : Color.white;
             int kind = ChipKind(mat);
+            // Redistribute the existing chips through the freshly opened crack. No
+            // extra emitters, rays into unseen rock, simulation work or input delay.
+            double spanX = split ? (world.LastFind.X - shape.CenterX) * WorldConstants.CellSize : 0;
+            double spanY = split ? (world.LastFind.Y - shape.CenterY) * WorldConstants.CellSize : 0;
             for (int i = 0; i < chips; i++)
             {
                 float vx = rng.Range(-1.4f, 1.4f) - a.Motor.Facing * 0.3f;
                 float vy = rng.Range(0.8f, 2.4f);
-                Spawn(x, y, vx, vy, rng.Range(0.45f, 0.8f), kind, rng.Range(0, 4), 1, Color.Lerp(Color.white, tint, 0.55f));
+                double along = split ? (double)i / (chips - 1) : 0;
+                double px = x + along * spanX, py = y + along * spanY;
+                if (split && world.Terrain.IsSolid(DMath.CellOfMeters(px), DMath.CellOfMeters(py)))
+                { px = x; py = y; }
+                Color chip = Color.Lerp(Color.white, tint, 0.55f);
+                if (split && i % 3 == 1)
+                    chip = world.LastFind.Side.Wet ? new Color32(122, 225, 241, 255) : new Color32(255, 204, 103, 255);
+                Spawn(px, py, vx, vy, rng.Range(0.45f, 0.8f), kind, rng.Range(0, 4), 1, chip);
             }
         }
 

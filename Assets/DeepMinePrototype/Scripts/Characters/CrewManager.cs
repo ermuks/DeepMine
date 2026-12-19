@@ -22,7 +22,7 @@ namespace DeepMine
         Count
     }
 
-    public sealed class CrewManager
+    public sealed partial class CrewManager
     {
         /// <summary>Activity of each WorkerState (index = state).</summary>
         private static readonly Activity[] ActivityOf =
@@ -98,6 +98,9 @@ namespace DeepMine
 
         public void Clear()
         {
+            Colony.ResetShaft();
+            ResetShortcuts();
+            DropCart();
             Workers.Clear();
             byId.Clear();
             reservations.Clear();
@@ -143,7 +146,13 @@ namespace DeepMine
             }
             Workers.Remove(a);
             byId.Remove(a.Id);
+            w.RemoveCrewMember(a);
             a.Dismissed = true;
+            if (a.IsCartDriver)
+            {
+                ForgetCart(a);
+                RefreshCartDriver();
+            }
         }
 
         /// <summary>A worker is gone for good at once (lost to magma): no return trip, no sale. Seen like a dismissal by everyone listening.</summary>
@@ -284,6 +293,7 @@ namespace DeepMine
             {
                 ReleaseTile(a);
             }
+            if (a.State == WorkerState.ReturningToWork) a.FollowShaft = false;
             a.State = s;
             a.StateSince = w.Clock.SimTime;
         }
@@ -430,6 +440,7 @@ namespace DeepMine
 
         public void Tick(float dt)
         {
+            spliceBudget = 2;
             for (int i = 0; i < Workers.Count; i++)
             {
                 WorkerAgent a = Workers[i];
@@ -447,16 +458,128 @@ namespace DeepMine
 
         private bool CannotCarryMore(WorkerAgent a)
         {
-            return a.Backpack.FreeGrams < w.Defs.Materials.LightestMassGrams;
+            return w.StageRules ? a.Backpack.IsFull : a.Backpack.FreeGrams < w.Defs.Materials.LightestMassGrams;
+        }
+
+        // A route may go around a sign. Check the actual working position and
+        // stroke, never the straight line from a distant job search's origin.
+        public bool SignBlocksStrike(WorkerAgent a,long x,long y) =>
+            SignBlocksStrikeFrom(a,a.Motor.X,a.Motor.Y,x,y);
+
+        internal bool SignBlocksStrikeFrom(WorkerAgent a,double footX,double footY,long x,long y)
+        {
+            if(!w.SignPlaced) return false;
+            var barrier=w.CrewBarrier;
+            double tx=(x+.5)*WorldConstants.CellSize, ty=(y+.5)*WorldConstants.CellSize;
+            double originY=footY+w.Defs.Balance.reachOriginHeight;
+            if(barrier.Contains(footX,footY) || barrier.Contains(footX,originY) ||
+                barrier.Blocks(footX,footY,tx,ty) || barrier.Blocks(footX,originY,tx,ty)) return true;
+            // Stage blobs protrude by up to 15% beyond the nominal radius.
+            int size=w.DigDiameterCm(a.RangeLevel,false);
+            return w.SignOverlaps(tx,ty,(size*.575+1)*WorldConstants.CellSize);
+        }
+
+        private bool SignAtNode(int nx,int ny)
+        {
+            return w.SignPlaced && w.CrewBarrier.ContainsNode(w.Nav,nx,ny);
+        }
+
+        // A new boundary invalidates jobs and meeting places, including paths
+        // already handed to the motors. Keep the miners, cargo and current sale.
+        public void OnSignChanged()
+        {
+            if(!w.StageRules) return;
+            Colony.ClearSignHint();
+            scoutQuery?.Cancel();
+            scoutQuery=null;
+            scoutNextAt=0;
+            FrontStamp++;
+            for(int i=0;i<noWorkMemoAt.Length;i++) noWorkMemoAt[i]=double.NegativeInfinity;
+            ResetCartMeetings();
+            foreach(var a in Workers)
+            {
+                CancelQuery(a);
+                ReleaseTile(a);
+                a.HasWorkSpot=a.StatFromSearch=a.StatBreakSearch=false;
+                a.ApproachingSign = false;
+                a.LastJoinNy=int.MaxValue;
+                a.FrontTries=a.NoWorkStreak=a.Failures=0;
+                a.FrontSeen=-1;
+                a.NoWorkSince=a.FirstFailureAt=-1;
+                a.PorterNextMeet=0;
+                if(a.StageOut || a.Dismissed || a.State==WorkerState.Selling || a.UnloadTimer>0) continue;
+                a.CancelSwingBeforeImpact();
+                if(a.Job==null) a.GearTargetKind=StaffGear.None;
+                a.Motor.Stop(w,a);
+                a.Motor.Broken=false;
+                if(a.OrderStopped || a.State==WorkerState.Stopped || a.State==WorkerState.ReturningToCamp) continue;
+                SetState(a,WorkerState.Idle);
+                a.DecisionTimer=0;
+            }
+        }
+
+        // A sign placed over a miner must allow a real walk to the nearest
+        // unmarked stand, even if there is nothing to mine beyond the sign.
+        private bool TryLeaveSign(WorkerAgent a)
+        {
+            if(!w.SignPlaced || !w.CrewBarrier.Contains(a.Motor.X,a.Motor.Y)) return false;
+            CancelQuery(a);
+            ReleaseTile(a);
+            var q=w.NewQuery(a,6);
+            q.Mode=GoalMode.Predicate;
+            q.GoalTest=(nx,ny)=>(nx!=q.StartNx || ny!=q.StartNy) && CanStop(nx,ny,allowPost:true);
+            q.FreshRoute=true;
+            q.AllowHierarchy=false;
+            q.MaxNodes=w.Defs.Balance.workerJobSearchNodes;
+            a.Query=q;
+            a.HasWorkSpot=false;
+            a.StatRouteCat=3;
+            SetState(a,WorkerState.ReturningToWork);
+            w.Paths.Submit(q);
+            return true;
+        }
+
+        internal void SignalOrder()
+        {
+            foreach (WorkerAgent a in Workers)
+            {
+                if (!ColonyDigPlan.Applies(a) || a.StageOut || a.StageHidden || a.OrderStopped || a.Dismissing) continue;
+                a.CrewOrderPending = true;
+                // Finish committed swings, trips and sales before diverting.
+                if (!a.IsSwinging) FollowSignal(a);
+            }
+        }
+
+        private void FollowSignal(WorkerAgent a)
+        {
+            if (!ColonyDigPlan.Applies(a) || a.OrderStopped || a.Dismissing || !a.HasStaminaForStrike)
+            {
+                a.CrewOrderPending = false;
+                return;
+            }
+            if (a.State == WorkerState.ReturningToCamp || a.State == WorkerState.Selling || CannotCarryMore(a)) return;
+            a.CrewOrderPending = false;
+            a.Order = w.CrewOrderNow == CrewOrder.Down ? WorkOrderMode.Downward : WorkOrderMode.Auto;
+            a.WideFan = a.HasWorkSpot = a.LookRound = false;
+            a.NoWorkStreak = a.FrontTries = 0;
+            a.NoWorkSince = -1;
+            a.LastJoinNy = int.MaxValue;
+            ResumeWork(a);
+            if (w.CrewOrderNow == CrewOrder.Rally && w.Nav.IsValidNode(w.RallyNx, w.RallyNy) &&
+                Math.Abs(a.Motor.Nx - w.RallyNx) + Math.Abs(a.Motor.Ny - w.RallyNy) > 8)
+                SendToWork(a, w.RallyNx, w.RallyNy);
         }
 
         /// <summary>Stage rules: a dig begins, the worker digs down from where everyone starts.</summary>
         public void StageBegin(WorkerAgent a)
         {
+            a.ApproachingSign = false;
             CancelQuery(a);
             a.UnloadTimer = 0f;
             a.Failures = 0;
-            a.Order = WorkOrderMode.Downward;
+            a.CrewOrderPending = false;
+            a.PorterNextMeet = 0;
+            a.Order = w.CrewOrderNow == CrewOrder.Down ? WorkOrderMode.Downward : WorkOrderMode.Auto;
             a.ManualOrder = false;
             a.Directed = false;
             a.HasZone = false;
@@ -472,7 +595,6 @@ namespace DeepMine
             a.FrontSeen = -1;
             a.NoWorkSince = -1;
             scoutNextAt = 0.0;
-            a.StageThrowAt = w.Clock.SimTime + 0.6 + (a.Id % 5) * 0.25;
             SetState(a, WorkerState.Idle);
             a.DecisionTimer = 0.2f + (a.Id % 7) * 0.05f;
         }
@@ -481,10 +603,47 @@ namespace DeepMine
         public void StageCollapse(WorkerAgent a)
         {
             CancelQuery(a);
-            a.UnloadTimer = 0f;
-            a.CancelSwingBeforeImpact();
+            a.EndStageActions();
             a.Motor.Stop(w, a);
             SetState(a, WorkerState.Stopped);
+        }
+
+        private readonly List<PathStep> escapeSteps = new List<PathStep>(16);
+
+        // A neighbouring dig can expose the floor while a worker is still
+        // winding up. Retreat on the existing frame, at normal climbing
+        // speed. A fall, committed hit or hand-off cannot be interrupted.
+        private bool LeaveHotFooting(WorkerAgent a)
+        {
+            var m = a.Motor;
+            if (!w.Nav.OpenIsFrame || m.Mode != MotorMode.Idle || a.OrderStopped ||
+                a.StageHidden || a.Dismissing || a.Job != null || a.UnloadTimer > 0 ||
+                (a.IsSwinging && a.ImpactDone) ||
+                (a.State != WorkerState.Mining && a.State != WorkerState.SearchingJob &&
+                 a.State != WorkerState.Idle && a.State != WorkerState.MovingToJob) ||
+                !w.Magma.HotPassage(m.X, m.Y, .28, belowFeet: true) || !NavEdges.OnFrame(w.Nav, m.Nx, m.Ny)) return false;
+            escapeSteps.Clear();
+            var last = w.Nav.FootOf(m.Nx, m.Ny);
+            for (int y = m.Ny + 1; y <= m.Ny + 16; ++y)
+            {
+                if (!w.Nav.IsValidNode(m.Nx, y) || !NavEdges.OnFrame(w.Nav, m.Nx, y)) return false;
+                var next = w.Nav.FootOf(m.Nx, y);
+                if (w.CrewBarrier.BlocksStep(last.x, last.y, next.x, next.y, StepKind.Climb) ||
+                    w.Magma.BlocksTravel(last.x, last.y, next.x, next.y, StepKind.Climb)) return false;
+                last = next;
+                escapeSteps.Add(new PathStep { Nx = m.Nx, Ny = y, Kind = StepKind.Climb });
+                if (w.Magma.HotPassage(next.x, next.y, .5)) continue;
+                CancelQuery(a);
+                a.CancelSwingBeforeImpact();
+                ReleaseTile(a);
+                a.HasWorkSpot = false;
+                a.GearTargetKind = StaffGear.None;
+                SetState(a, WorkerState.Idle);
+                a.DecisionTimer = 0f;
+                m.SetPath(w, a, escapeSteps);
+                return true;
+            }
+            return false;
         }
 
         private void TickWorker(WorkerAgent a, float dt)
@@ -492,16 +651,17 @@ namespace DeepMine
             if (w.StageRules && (a.StageOut || (a.State == WorkerState.Stopped && !a.HasStaminaForStrike)))
             {
                 a.Motor.Update(w, a, dt);
+                // A reward from an action already in flight can arrive after the last sale.
+                if (!a.StageOut && !a.OrderStopped && !a.Backpack.IsEmpty) BeginReturnToCamp(a);
                 return;
-            }
-            if (w.StageRules && a.Dynamite > 0 && w.Clock.SimTime >= a.StageThrowAt && a.Motor.Mode == MotorMode.Idle)
-            {
-                // Throw first, dig after: down and a little to the side the worker looks.
-                a.Dynamite--;
-                w.ThrowDynamite(a, a.Motor.Facing * 0.35f, -1f);
             }
             a.RegenStamina(dt);
             Account(a, dt);
+            if (w.StageRules && w.Magma.ActiveCount > 0 && LeaveHotFooting(a))
+            {
+                a.Motor.Update(w, a, dt);
+                return;
+            }
             if (a.IsSwinging)
             {
                 a.UpdateSwing(w, dt);
@@ -523,6 +683,7 @@ namespace DeepMine
                 }
                 return;
             }
+            if (a.CrewOrderPending) FollowSignal(a);
             a.Motor.Update(w, a, dt);
             if (a.Motor.Isolated)
             {
@@ -557,6 +718,7 @@ namespace DeepMine
                     }
                     break;
                 case WorkerState.ReturningToCamp:
+                    if (a.Query == null && a.Motor.Mode == MotorMode.Moving) ShortenHaul(a);
                     PollReturn(a);
                     break;
                 case WorkerState.FollowingPlayer:
@@ -625,7 +787,10 @@ namespace DeepMine
                 SetState(a, WorkerState.Resting);
                 return;
             }
+            if (TryLeaveSign(a)) return;
+            if (a.IsCartDriver ? TryCartDuty(a) : a.IsPorter && TryPorterDuty(a)) return;
             if (JoinColony(a)) return;
+            if (TryGearSearch(a)) return;
             long hx;
             long hy;
             double score;
@@ -843,20 +1008,20 @@ namespace DeepMine
             return anyLevel ? ZoneWork.OnlyLevelBlocked : ZoneWork.OnlyUnbreakable;
         }
 
-        private void StartJobSearch(WorkerAgent a)
+        private void StartJobSearch(WorkerAgent a, int gearRank = 0)
         {
             if (a.Evaluator == null)
             {
                 a.Evaluator = new JobEvaluator();
             }
-            if (w.StageRules && !a.HasZone && !a.WideFan && ScoutRunning)
+            if (gearRank == 0 && w.StageRules && !a.HasZone && !a.WideFan && ScoutRunning)
             {
                 // Someone is looking far for the whole crew: its answer is this worker's next place.
                 SetState(a, WorkerState.Idle);
                 a.DecisionTimer = 0.5f;
                 return;
             }
-            if (w.StageRules && !a.HasZone && NoWorkKnown(a.Motor.Nx, a.Motor.Ny, SearchKind(a), double.NegativeInfinity))
+            if (gearRank == 0 && w.StageRules && !a.HasZone && NoWorkKnown(a.Motor.Nx, a.Motor.Ny, SearchKind(a), double.NegativeInfinity))
             {
                 // Another worker has just searched from this very place with the same fan and found nothing: the same
                 // search would find the same (a crew starts every dig on one node).
@@ -865,12 +1030,18 @@ namespace DeepMine
                 return;
             }
             a.Evaluator.Reset(w, a);
-            a.Evaluator.Harvest = SharedSearch && !a.HasZone;
+            a.Evaluator.Harvest = gearRank == 0 && SharedSearch && !a.HasZone;
             a.LevelRejects = 0;
             PathQuery q = w.NewQuery(a, 5);
             q.Mode = GoalMode.Evaluator;
             q.Evaluator = a.Evaluator;
             q.MaxNodes = w.Defs.Balance.workerJobSearchNodes;
+            if (gearRank > 0)
+            {
+                a.Evaluator.BeginGearScan(gearRank);
+                q.MaxNodes = Math.Min(q.MaxNodes, 96 * gearRank);
+                q.NoAllowance = true;
+            }
             a.Query = q;
             SetState(a, WorkerState.SearchingJob);
             JobSearchStats.Searches++;
@@ -913,8 +1084,9 @@ namespace DeepMine
             { return false; }
             if (b.Order != a.Order || b.HasZone || b.WideFan != a.WideFan || b.Evaluator == null || !b.Evaluator.Harvest)
             { return false; }
-            if (ColonyDigPlan.Applies(a) != ColonyDigPlan.Applies(b) || Colony.UsesCorridors(a) != Colony.UsesCorridors(b))
+            if (ColonyDigPlan.Applies(a) != ColonyDigPlan.Applies(b))
             { return false; }
+            if (DigRole(a) != DigRole(b)) return false;
             // "Dig down" ranks places by how near they are to where the worker got its order: only workers that share
             // that column are served in this search's order.
             if (a.Order == WorkOrderMode.Downward && Math.Abs(b.AnchorX - a.AnchorX) > WorldConstants.CellSize)
@@ -1061,6 +1233,19 @@ namespace DeepMine
                 return;
             }
             bool scout = ReferenceEquals(q, scoutQuery);
+            if (q.Evaluator is JobEvaluator survey && survey.GearScan)
+            {
+                // A small tool survey cannot inherit or publish a whole-mine
+                // failure. Let normal scouting take over from an empty pocket.
+                if (!q.IsDone) return;
+                if (q.Status != QueryStatus.Succeeded)
+                {
+                    a.Query = null;
+                    SetState(a, WorkerState.Idle);
+                    a.DecisionTimer = 0;
+                    return;
+                }
+            }
             if (!q.IsDone)
             {
                 if (!scout && q.Status == QueryStatus.Queued && w.StageRules && !a.HasZone && NoWorkKnown(q.StartNx, q.StartNy, SearchKind(a), q.RequestedAt))
@@ -1113,7 +1298,7 @@ namespace DeepMine
                 OnNoWork(a);
                 return;
             }
-            if (!TryReserve(a, a.Evaluator.CellX, a.Evaluator.CellY))
+            if (SignAtNode(q.EndNx,q.EndNy) || !TryReserve(a, a.Evaluator.CellX, a.Evaluator.CellY))
             {
                 // Another worker took the tile between the search's end and now: there is work, look again.
                 JobSearchStats.ReserveRefused++;
@@ -1153,6 +1338,7 @@ namespace DeepMine
                 JobSearchStats.RouteExpanded[cat] += q.Expanded;
                 if (q.Status != QueryStatus.Succeeded && q.NoAllowance)
                 {
+                    if (a.IsCartDriver) CartRouteFailed(a);
                     // The short way on to the old place was not found: not a failure, the nearest work is asked for from here.
                     JobSearchStats.RouteFailed[cat]++;
                     JobSearchStats.BrokenToSearch++;
@@ -1164,10 +1350,18 @@ namespace DeepMine
                 }
                 if (q.Status != QueryStatus.Succeeded)
                 {
+                    if (a.IsCartDriver) CartRouteFailed(a);
                     JobSearchStats.RouteFailed[cat]++;
                     a.HasWorkSpot = false;
                     RegisterFailure(a);
                     SetState(a, WorkerState.Idle);
+                    if(w.SignPlaced && q.Mode==GoalMode.Predicate)
+                    {
+                        // An enclosed worker can retry when another miner opens
+                        // a way out. Removing the sign wakes them immediately.
+                        if(a.NoWorkSince<0) a.NoWorkSince=w.Clock.SimTime;
+                        a.DecisionTimer=1f;
+                    }
                     return;
                 }
                 a.Motor.SetPath(w, a, q.Steps);
@@ -1201,6 +1395,11 @@ namespace DeepMine
                 SetState(a, WorkerState.Idle);
                 return;
             }
+            if (a.ApproachingSign && a.HasWorkSpot && a.State == WorkerState.ReturningToWork)
+            {
+                SubmitNodePath(a, a.WorkNx, a.WorkNy);
+                return;
+            }
             a.Failures = 0;
             a.FirstFailureAt = -1;
             if (a.State == WorkerState.ReturningToWork && a.JustArrivedFromSale)
@@ -1209,7 +1408,7 @@ namespace DeepMine
                 NotifyArrivedFromSale(a);
                 a.TripsSinceLook++;
                 int every = w.Defs.Balance.workerAutoLookEveryTrips;
-                if (a.Order == WorkOrderMode.Auto && every > 0 && a.TripsSinceLook >= every)
+                if (!a.IsCartDriver && a.Order == WorkOrderMode.Auto && every > 0 && a.TripsSinceLook >= every)
                 {
                     // Free work: every few trips look round from here for better (deeper) ground instead of carrying on at the
                     // same spot, so a crew left alone gathers in the deepest pit near it and takes the mine down.
@@ -1226,10 +1425,28 @@ namespace DeepMine
 
         private void SubmitNodePath(WorkerAgent a, int nx, int ny)
         {
+            // Shared long routes do not know about signs. Walk the open shaft
+            // first so that a blocked last turn only needs a local search.
+            // Empty carts can use the same proven descent as their collection
+            // targets. Never divert a loaded cart on its way to the depot.
+            bool returning = a.State == WorkerState.ReturningToWork &&
+                ((!a.IsCartDriver && !a.IsPorter) || (w.ContinuousMining && a.Backpack.IsEmpty)) &&
+                ColonyDigPlan.Applies(a);
+            // A long return has no short-search fallback. Use the observed shaft
+            // immediately instead of exhausting the cluster budget for every seller.
+            if (returning && w.ContinuousMining && w.CrewOrderNow == CrewOrder.Down &&
+                a.Motor.Ny - ny > w.Paths.FlatFallbackNav) a.FollowShaft = true;
+            a.ApproachingSign = returning &&
+                (w.SignPlaced && Colony.TryApproachSign(a, ref nx, ref ny) ||
+                 a.FollowShaft && Colony.NextShaftStand(a, ref nx, ref ny));
             PathQuery q = w.NewQuery(a, 6);
+            q.FreshRoute = a.IsCartDriver;
             q.Mode = GoalMode.Node;
             q.GoalNx = nx;
             q.GoalNy = ny;
+            q.ShaftReturn = returning && a.FollowShaft;
+            q.FrameDescent = q.ShaftReturn || a.ApproachingSign || Colony.DescendingNearSign(a, nx, ny);
+            if (q.FrameDescent) q.AllowHierarchy = false;
             q.MaxNodes = w.Defs.Balance.workerPathMaxNodes;
             a.Query = q;
             w.Paths.Submit(q);
@@ -1254,7 +1471,7 @@ namespace DeepMine
                 SetState(a, WorkerState.Idle);
                 return;
             }
-            if (CannotCarryMore(a) || (a.LastStrike != null && a.LastStrike.CapacityBlocked > 0 && a.Backpack.Fill01 > 0.5f))
+            if (CannotCarryMore(a) || (!w.StageRules && a.LastStrike != null && a.LastStrike.CapacityBlocked > 0 && a.Backpack.Fill01 > 0.5f))
             {
                 a.HasWorkSpot = true;
                 a.WorkNx = a.Motor.Nx;
@@ -1284,6 +1501,8 @@ namespace DeepMine
                 SetState(a, WorkerState.Resting);
                 return;
             }
+            if (TryLeaveSign(a)) return;
+            if (a.IsCartDriver ? TryCartDuty(a) : a.IsPorter && TryPorterDuty(a)) return;
             if (a.LifetimeStrikes != a.SeenStrikes)
             {
                 // A swing has landed since the last look. Two in a row that broke nothing (and not for a full backpack)
@@ -1305,6 +1524,7 @@ namespace DeepMine
             long hx;
             long hy;
             double score;
+            if (TryGearSearch(a)) return;
             // Swept fan: a fixed one kept extending the same ray line into a 1 cm scratch (see SweepOffsetDegrees).
             bool found = JobEvaluator.BestTargetSwept(w, a, out hx, out hy, out score);
             if (found && a.Order == WorkOrderMode.HighValue && score < HighValueKeepScore)
@@ -1332,7 +1552,7 @@ namespace DeepMine
 
         private void StartMiningAt(WorkerAgent a, long hx, long hy)
         {
-            if (!TryReserve(a, hx, hy))
+            if (SignBlocksStrike(a,hx,hy) || !TryReserve(a, hx, hy))
             {
                 // The tile is another worker's (the target was free when it was chosen, in this same step): look again.
                 JobSearchStats.ReserveRefused++;
@@ -1365,6 +1585,12 @@ namespace DeepMine
             {
                 a.State = WorkerState.Mining;
                 a.StateSince = w.Clock.SimTime;
+            }
+            a.GearTargetKind = DigRole(a);
+            if (a.GearTargetKind!=StaffGear.None)
+            {
+                a.GearSwingX=DMath.CellOfMeters(a.Motor.X);
+                a.GearAim=a.GearTargetKind==StaffGear.Pick ? a.Loadout.digPlan : w.GearPriorityOre(a)?.Id ?? 0;
             }
             a.BeginSwing(w, hx, hy);
         }
@@ -1435,6 +1661,7 @@ namespace DeepMine
 
         public void NoteWorkFront(int nx, int ny)
         {
+            Colony.ObserveStand(nx, ny);
             int cx = nx >> FrontCellShift;
             int cy = ny >> FrontCellShift;
             for (int i = 0; i < frontCount; i++)
@@ -1505,7 +1732,7 @@ namespace DeepMine
                 int i = (start + k) % n;
                 if ((frontNx[i] >> FrontCellShift) == cx && (frontNy[i] >> FrontCellShift) == cy)
                 { continue; }
-                if (!w.Nav.IsValidNode(frontNx[i], frontNy[i]))
+                if (!w.Nav.IsValidNode(frontNx[i], frontNy[i]) || SignAtNode(frontNx[i],frontNy[i]))
                 { continue; }
                 nx = frontNx[i];
                 ny = frontNy[i];
@@ -1525,11 +1752,10 @@ namespace DeepMine
         private readonly double[] noWorkMemoAt = { double.NegativeInfinity, double.NegativeInfinity, double.NegativeInfinity, double.NegativeInfinity, double.NegativeInfinity, double.NegativeInfinity, double.NegativeInfinity, double.NegativeInfinity };
         private int noWorkMemoNext;
 
-        // A corridor search can fail even when a manual order would find work at this node.
-        private int SearchKind(WorkerAgent a)
+        // Manual orders use a different target filter from ordinary crew work.
+        private static int SearchKind(WorkerAgent a)
         {
-            return (JobEvaluator.DownFan(a) ? 1 : 0) | (Colony.UsesCorridors(a) ? 2 : 0) |
-                (ColonyDigPlan.Applies(a) ? 4 : 0);
+            return (JobEvaluator.DownFan(a) ? 1 : 0) | (ColonyDigPlan.Applies(a) ? 2 : 0);
         }
 
         private void NoteNoWork(int nx, int ny, int kind)
@@ -1677,8 +1903,124 @@ namespace DeepMine
 
         // ------------------------------------------------------------------ return / sell
 
+        // Transfer whole loads, on the spot. Neither agent can be in a
+        // mining job while the material arrays are changing. A handoff never
+        // touches the wallet, the sale ledger, terrain or production totals.
+        private bool HandOff(WorkerAgent miner, WorkerAgent porter)
+        {
+            // The cart can collect during the miner's recovery animation,
+            // after a committed strike has finished updating the backpack.
+            bool swinging = miner.IsSwinging && (!porter.IsCartDriver || !miner.ImpactDone);
+            if (miner.IsPorter || miner.IsCartDriver || swinging || miner.Job != null || miner.StageOut ||
+                miner.Backpack.IsEmpty || !CanTakeBag(porter,miner) ||
+                porter.StageOut || porter.IsSwinging || porter.Job != null || !porter.HasStaminaForStrike ||
+                !ColonyDigPlan.Applies(porter) || !ColonyDigPlan.Applies(miner) ||
+                porter.Motor.Mode != MotorMode.Idle ||
+                (porter.State != WorkerState.Idle && porter.State != WorkerState.Mining)) return false;
+            double dx = miner.Motor.X - porter.Motor.X, dy = miner.Motor.Y - porter.Motor.Y;
+            double sq = dx * dx + dy * dy;
+            if (sq > 1.5 * 1.5 || SignBetween(miner,porter)) return false;
+            double h = w.Defs.Balance.reachOriginHeight;
+            if (TerrainQuery.Raycast(w.Terrain, miner.Motor.X, miner.Motor.Y + h, porter.Motor.X,
+                porter.Motor.Y + h, Math.Sqrt(sq), out _, out _, out _)) return false;
+            Backpack bag = miner.Backpack;
+            for (int m = 1; m < bag.Counts.Length; m++)
+            {
+                long count = bag.Counts[m];
+                if (count > 0) porter.Backpack.Add((byte)m, count, w.Defs.Materials.Get((byte)m).MassGrams);
+            }
+            bag.Clear();
+            cartWaits.Remove(miner);
+            w.CreditRelay(miner);
+            w.OnGearTransfer(miner, porter);
+            return true;
+        }
+
+        // Limit each check to three team-mates even with hundreds of workers.
+        // Walk to a nearly loaded miner, collect locally, then use the usual
+        // sale route. If there is no useful trip, work the same face.
+        private bool TryPorterDuty(WorkerAgent porter)
+        {
+            if (!ColonyDigPlan.Applies(porter)) return false;
+            WorkerAgent meet = null;
+            bool pickedUp = false;
+            int start = porter.PorterTeamStart;
+            for (int i = start; i < Math.Min(start + 4, Count); i++)
+            {
+                WorkerAgent miner = Workers[i];
+                if (miner.IsPorter || miner.IsCartDriver || miner.StageOut || miner.State != WorkerState.Mining ||
+                    !ColonyDigPlan.Applies(miner) || miner.Backpack.Fill01 < .6f || SignBetween(miner,porter)) continue;
+                if (HandOff(miner, porter)) pickedUp = true;
+                else if (meet == null && w.Clock.SimTime >= porter.PorterNextMeet &&
+                         Math.Abs(miner.Motor.Nx - porter.Motor.Nx) + Math.Abs(miner.Motor.Ny - porter.Motor.Ny) > 12 &&
+                         w.Nav.IsValidNode(miner.Motor.Nx, miner.Motor.Ny)) meet = miner;
+            }
+            if (pickedUp || porter.Backpack.Fill01 >= .65f)
+            {
+                porter.HasWorkSpot = true;
+                porter.WorkNx = porter.Motor.Nx;
+                porter.WorkNy = porter.Motor.Ny;
+                BeginReturnToCamp(porter);
+                return true;
+            }
+            if (meet == null || w.CrewOrderNow == CrewOrder.Rally) return false;
+            porter.PorterNextMeet = w.Clock.SimTime + 6;
+            SendToWork(porter, meet.Motor.Nx, meet.Motor.Ny);
+            return true;
+        }
+
+        internal void PrepareReturn()
+        {
+            foreach (var a in Workers)
+            {
+                if (a.StageOut || a.State == WorkerState.ReturningToCamp || a.UnloadTimer > 0) continue;
+                CancelQuery(a);
+                a.CrewOrderPending = false;
+                a.Motor.StopOnSegment(w, a, false);
+                SetState(a, WorkerState.Idle);
+                a.DecisionTimer = 0;
+            }
+        }
+
+        internal void CancelReturn()
+        {
+            foreach (var a in Workers)
+                if (!a.StageOut && a.State == WorkerState.Stopped && a.HasStaminaForStrike && !a.OrderStopped)
+                    SetState(a, WorkerState.Idle);
+        }
+
+        // Finish committed strikes in place. EndStage pays each remaining load once.
+        internal void TickReturn(float dt)
+        {
+            for (int i = Workers.Count - 1; i >= 0; --i)
+            {
+                var a = Workers[i];
+                if (!a.StageOut && a.IsSwinging) a.UpdateSwing(w,dt);
+            }
+        }
+
         private void BeginReturnToCamp(WorkerAgent a)
         {
+            if (TryLoadCartBeforeReturn(a)) return;
+            if (!w.ReturningToPost && w.CrewCarrierCount > 0 && !a.IsPorter && !a.IsCartDriver && !a.Dismissing && !a.StageOut && a.Backpack.IsFull &&
+                a.Motor.Mode == MotorMode.Idle && (a.State == WorkerState.Mining || a.State == WorkerState.Idle))
+            {
+                int start = a.PorterTeamStart;
+                for (int i = start; i < Math.Min(start + 4, Count); i++)
+                {
+                    WorkerAgent porter = Workers[i];
+                    if (porter.IsPorter && !porter.IsCartDriver && HandOff(a, porter))
+                    {
+                        porter.HasWorkSpot = true;
+                        porter.WorkNx = porter.Motor.Nx;
+                        porter.WorkNy = porter.Motor.Ny;
+                        BeginReturnToCamp(porter);
+                        SetState(a, WorkerState.Idle);
+                        a.DecisionTimer = 0;
+                        return;
+                    }
+                }
+            }
             if (!a.Dismissing && (a.TripStartAt < 0 || a.TripSold))
             {
                 a.TripStartAt = w.Clock.SimTime;
@@ -1688,10 +2030,13 @@ namespace DeepMine
             if (w.Facilities.SalePointAtFoot(a.Motor.X, a.Motor.Y) != null && a.Motor.Mode == MotorMode.Idle)
             {
                 SetState(a, WorkerState.Selling);
-                a.UnloadTimer = a.Backpack.IsEmpty ? 0.05f : w.Defs.Balance.unloadSeconds;
+                a.UnloadTimer = a.Backpack.IsEmpty ? 0.05f : w.CrewUnloadSeconds(a);
                 return;
             }
             PathQuery q = w.NewSalePointQuery(a, null, 7);
+            if (a.IsCartDriver && !a.Backpack.IsEmpty && a.CartDeparture < 0)
+                a.CartDeparture = a.Motor.DistanceTravelled;
+            q.FreshRoute = a.IsCartDriver;
             q.MaxNodes = w.Defs.Balance.workerPathMaxNodes;
             a.Query = q;
             SetState(a, WorkerState.ReturningToCamp);
@@ -1712,7 +2057,19 @@ namespace DeepMine
                 a.Query = null;
                 if (q.Status != QueryStatus.Succeeded)
                 {
-                    RegisterFailure(a);
+                    // A sign can deliberately close the only route to camp.
+                    // Keep the load and retry instead of teleporting past it.
+                    if (q.Barrier.Active && q.Mode == GoalMode.Predicate && w.StageSalePoint is Facility post &&
+                        post.y - a.Motor.Y > w.Paths.FlatFallbackNav * WorldConstants.NavCellMeters)
+                    {
+                        int x = 0, y = 0;
+                        if (Colony.TryShaftLeg(a, post.x, post.y, ref x, ref y))
+                        {
+                            SubmitNodePath(a, x, y);
+                            return;
+                        }
+                    }
+                    if (!q.Barrier.Active) RegisterFailure(a);
                     SetState(a, WorkerState.Stuck);
                     a.DecisionTimer = 3f;
                     return;
@@ -1740,7 +2097,7 @@ namespace DeepMine
             a.Failures = 0;
             a.FirstFailureAt = -1;
             SetState(a, WorkerState.Selling);
-            a.UnloadTimer = a.Backpack.IsEmpty ? 0.05f : w.Defs.Balance.unloadSeconds;
+            a.UnloadTimer = a.Backpack.IsEmpty ? 0.05f : w.CrewUnloadSeconds(a);
         }
 
         private void FinishSelling(WorkerAgent a)
@@ -1766,7 +2123,7 @@ namespace DeepMine
             }
             a.LastReturnTime = w.Clock.SimTime;
             a.JustArrivedFromSale = true;
-            if (a.OrderStopped)
+            if (a.OrderStopped || w.ReturningToPost)
             {
                 SetState(a, WorkerState.Stopped);
                 return;
@@ -1777,8 +2134,9 @@ namespace DeepMine
                 return;
             }
             a.LastJoinNy = int.MaxValue;
+            if (a.IsCartDriver && StartCartLeg(a)) return;
             if (Colony.TryJoin(a, a.HasWorkSpot ? a.WorkNy : a.Motor.Ny) ||
-                (a.HasWorkSpot && w.Nav.IsValidNode(a.WorkNx, a.WorkNy)))
+                (a.HasWorkSpot && w.Nav.IsValidNode(a.WorkNx, a.WorkNy) && !SignAtNode(a.WorkNx,a.WorkNy)))
             {
                 SetState(a, WorkerState.ReturningToWork);
                 a.StatRouteCat = 0;
@@ -1797,6 +2155,7 @@ namespace DeepMine
         /// </summary>
         public void SendToWork(WorkerAgent a, int nx, int ny)
         {
+            if (SignAtNode(nx,ny)) return;
             CancelQuery(a);
             ReleaseTile(a);
             a.HasWorkSpot = true;
@@ -1868,6 +2227,7 @@ namespace DeepMine
         private void RegisterFailure(WorkerAgent a)
         {
             a.Failures++;
+            if (w.ReturningToPost) return;
             if (a.FirstFailureAt < 0)
             {
                 a.FirstFailureAt = w.Clock.SimTime;

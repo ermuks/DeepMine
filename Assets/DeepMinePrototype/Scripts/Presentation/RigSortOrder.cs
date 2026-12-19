@@ -11,8 +11,6 @@ namespace DeepMine
     {
         public const int OutlineEdge = -10010;
         public const int Outline = -10000;
-        /// <summary>The bright line where ground hides the figure: after every part, so their stencil marks are there.</summary>
-        public const int CoverRing = 20000;
         /// <summary>Hauled back over the shoulder the tool passes behind the head and the body.</summary>
         public const int ToolBehindHead = 100;
         /// <summary>Seen from behind (ladder) the arms reach away to the frame, behind the head, body and pack.</summary>

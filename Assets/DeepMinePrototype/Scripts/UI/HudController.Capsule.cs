@@ -6,39 +6,29 @@ using UnityEngine.UI;
 namespace DeepMine
 {
     /// <summary>
-    /// My miner, bottom-left: portrait (click = find me; its tooltip says what my miner is doing), stamina and cargo as
+    /// My miner, bottom-left: portrait (click = find me; its tooltip says what my miner is doing), charge and cargo as
     /// two bars, and three buttons: walk and sell (it carries what the pack is worth), instant return (always there, a
-    /// labelled chip until it is bought), details. Numbers are in the tooltip of the bars; tool and depths in the details
+    /// labelled chip until it is bought), details. The bars show both current values and limits; tool and depths in the details
     /// panel above. Only something wrong (blocked, trapped, a pack too small) is said on the screen, in a small chip
     /// above the capsule.
     /// </summary>
     public sealed partial class HudController
     {
-        /// <summary>
-        /// The bottom row is one height (critique round 2, H12): capsule, tool switch and time dock are 56 high with
-        /// their icons on one centre line; the portrait and the buttons are 40. The width is what the parts need
-        /// (critique round 3, E4): 8 | portrait 40 | 12 | icon 16 + 2 + bars 160 | 12 | sell up to 86 | 4 | return (40,
-        /// or its chip while locked) | 4 | details 40 | 8.
-        /// </summary>
         private const float CapsuleHeight = 64f;
-        private const float CapsuleButton = 40f;
+        private const float CapsuleButton = ActionHeight;
         private const float CapsuleInset = (CapsuleHeight - CapsuleButton) * 0.5f;
-        private const float PortraitSize = 40f;
+        private const float PortraitSize = CapsuleButton;
         private const float BarsX = CapsuleInset + PortraitSize + Theme.S12;
-        private const float BarWidth = 220f;
-        private const float SellMaxWidth = 112f;
-        /// <summary>The sell button grows to the left from here; the return and the details follow it.</summary>
-        private const float SellRight = BarsX + 18f + BarWidth + Theme.S12 + SellMaxWidth;
-        private const float RecallX = SellRight + 4f;
-        /// <summary>The return's glyph, 10 px in from its left edge: the same place in the chip and in the bought button.</summary>
-        private const float RecallGlyphX = 10f;
+        private const float BarWidth = 320f;
+        // A changing quote must never move the hit area under a stationary pointer.
+        private const float SellWidth = 112f;
+        private const float SellX = BarsX + BarWidth + Theme.S12;
+        private const float RecallX = SellX + SellWidth + Theme.S8;
+        // The glyph stays centered when the purchase chip collapses into a square.
+        private const float RecallGlyphX = (CapsuleButton - Theme.IconInline) * .5f;
         private const float DetailRow = 28f;
         /// <summary>The details panel keeps one width whatever the capsule's.</summary>
         private const float DetailWidth = 420f;
-        private const float RescueIn = 0.12f;
-        /// <summary>The rescue button leaves in 90 ms, shrinking to 0.92 and fading on its one group, slow at first (E12).</summary>
-        private const float RescueOut = 0.09f;
-        private const float RescueOutScale = 0.92f;
         /// <summary>The return bought: the chip becomes the button and the capsule takes its new width over 160 ms (E10).</summary>
         private const float CapsuleReflow = 0.16f;
         /// <summary>The chip's words go in 40 ms; then the details button and the capsule's end slide over where they were.</summary>
@@ -50,10 +40,7 @@ namespace DeepMine
         private const float StateChipRise = 4f;
         /// <summary>From this fill on the pack asks to be sold: the bar flashes once and the sell button turns amber.</summary>
         private const float PackAlmostFull = 0.9f;
-        /// <summary>
-        /// The sell button turning into the amber main action (critique round 4, H7: it went solid in one frame): its fill
-        /// comes up from nothing and its words and glyph change colour over 160 ms while it swells 0.92 -> 1.04 -> 1.
-        /// </summary>
+        /// <summary>Pulse the sell button when the pack reaches the warning threshold.</summary>
         private const float SellTurn = 0.16f;
         private const float SellTurnFrom = 0.92f;
         /// <summary>The return just bought, the first time only: it swells to 1.12 and back in 300 ms, a Positive ring fades in 400 ms (M15).</summary>
@@ -61,14 +48,10 @@ namespace DeepMine
         private const float RecallPopScale = 0.12f;
         private const float RecallRingTime = 0.4f;
         // G on the bought return plays the button's own press (critique round 3, C8): 0.92 in 60 ms, back with the usual
-        // release, and a Bone flash of its fill fading in 120 ms.
+        // release, and a warm flash of its fill fading in 120 ms.
         private const float RecallEchoDown = 0.06f;
         private const float RecallEchoScale = 0.92f;
         private const float RecallEchoFlash = 0.12f;
-        private static readonly Color RecallFlash = Theme.Seen(Theme.Bone, 0.4f);
-        // The locked return's glyph at 45 % (65 % under the pointer), as on every locked control (A2).
-        private static readonly Color RecallGlyphOff = Theme.Seen(Theme.Bone, 0.45f);
-        private static readonly Color RecallGlyphOffHover = Theme.Seen(Theme.Bone, 0.65f);
 
         private float capsuleWidth = 420f;
         private float recallChipWidth;
@@ -79,8 +62,11 @@ namespace DeepMine
         private UiTip portraitTip;
         private UiKit.Bar staminaBar;
         private UiKit.Bar cargoBar;
-        private Text energyValue, loadValue;
-        private int energyShown = -1, loadShown = -1;
+        private Image actionGlyph, packGlyph;
+        private Text energyValue, energyLimit, loadValue, loadLimit;
+        private float energyShown = -1f, energyMaxShown = -1f;
+        private long loadShown = -1, loadMaxShown = -1;
+        private float gaugeWidth;
         private UiTip barsTip;
         private UiKit.UiButton sellButton;
         private UiTip sellTip;
@@ -99,12 +85,6 @@ namespace DeepMine
         private int recallAffordShown = -1;
         private Action hideRecallRing;
         private UiKit.UiButton detailButton;
-        private RectTransform rescueRoot;
-        private CanvasGroup rescueGroup;
-        private UiKit.UiButton rescueButton;
-        private readonly UiMotion.Nudge rescueNudge = new UiMotion.Nudge();
-        private float rescueWidth;
-        private Action hideRescue;
         private Action openRecallUpgrade;
         private Action openAutoSellUpgrade;
         private RectTransform stateChip;
@@ -128,16 +108,16 @@ namespace DeepMine
         private int lastPackFull = -1;
         private int lastSellState = -1;
         private long sellGrams = -1;
+        private decimal sellRate;
         private string sellQuote;
         private static readonly string SellNothing = UiFmt.Money(0);
-        private float sellWidth = -1f;
-        private int lastRescue = -1;
         private long portraitTipKey = long.MinValue;
-        private int tipStamina = -1;
-        private int tipMaxStamina = -1;
+        private float tipStamina = -1f;
+        private float tipMaxStamina = -1f;
         private long tipBagGrams = -1;
         private long tipBagCapacity = -1;
         private long tipQuoteGrams = -1;
+        private decimal tipBarsRate, tipQuoteRate;
         private ToolDef lastDetailTool;
         private int lastDetailRange = -1;
         private int lastDetailPower = -1;
@@ -157,19 +137,24 @@ namespace DeepMine
             UiKit.Place(capsule, Vector2.zero, Vector2.zero, Vector2.zero, new Vector2(Theme.Edge, Theme.Edge), new Vector2(capsuleWidth, CapsuleHeight));
             // Own canvas: the bars move several times a second.
             capsuleCanvas = UiKit.OwnCanvas(capsule, true);
-            // The HUD edge and highlight (H4): on the night sky the Hairline alone left no shape.
-            capsuleFrame = UiKit.MakeFrame(capsule, 8, Theme.Ink800, Theme.Clear, false, Theme.Clear);
-            MineArt.Trim(capsule);
+            // The stage capsule has no paid recall or width transition. Keep the
+            // original animated frame only for the legacy buy-and-shrink variant.
+            if (w.StageRules) MineArt.ShiftPlate(capsule);
+            else
+            {
+                capsuleFrame = UiKit.MakeFrame(capsule, 8, Theme.Ink800, Theme.Clear, false, Theme.Clear);
+                MineArt.Trim(capsule);
+            }
             // The return's chip: glyph, "귀환" and the price (A2); its words measured before anything is placed.
-            recallWord = UiKit.Lift(UiKit.Line(capsule, loc.T("hud.recall_word"), Theme.F13, Theme.Mid, TextAnchor.MiddleLeft));
-            recallPrice = UiKit.Lift(UiKit.Bold(capsule, UiFmt.Money(w.Upgrades.NextCost(w.Defs.GetUpgrade("player.recall"))), Theme.F15, Theme.Amber, TextAnchor.MiddleLeft));
+            recallWord = UiKit.Lift(UiKit.Line(capsule, loc.T("hud.recall_word"), Theme.F15, UiKit.ActionInk, TextAnchor.MiddleLeft));
+            recallPrice = UiKit.Lift(UiKit.Bold(capsule, UiFmt.Money(w.Upgrades.NextCost(w.Defs.GetUpgrade("player.recall"))), Theme.F15, UiKit.ActionInk, TextAnchor.MiddleLeft));
             recallPrice.horizontalOverflow = HorizontalWrapMode.Overflow;
             recallChipWidth = RecallGlyphX + Theme.IconInline + Theme.S12 + TextWidth(recallWord) + 6f + TextWidth(recallPrice) + Theme.S12;
             // Portrait in a disc: the button that brings the view back to my miner.
             portraitButton = UiKit.Blank(capsule, ButtonKind.Secondary, () => host.CameraCtl.ReturnToPlayer());
-            portraitButton.Bg.sprite = MineArt.Key;
+            MineArt.ShiftButton(portraitButton);
             UiKit.TopLeft(portraitButton.Rt, CapsuleInset, CapsuleInset, PortraitSize, PortraitSize);
-            MinerPortrait.Place(portraitButton.Rt, 0, new Vector2(.5f, 0), new Vector2(0, 3), 1, 33);
+            MinerPortrait.Place(portraitButton.Rt, 0, new Vector2(.5f, 0), new Vector2(0, 7), 1, 33);
             // What the portrait does is said by its tooltip ("내 광부에게 카메라 이동 V") and a light wash over the disc under the
             // pointer (critique round 4, H2: the crosshair badge at its corner read as a "+").
             Image wash = UiKit.Pill("Hover", portraitButton.Rt, Color.white);
@@ -182,41 +167,47 @@ namespace DeepMine
             portraitTip = portraitButton.Tip(loc.T("tip.locate"), GameKeys.LabelOf(GameAction.FocusPlayer)).At(TipSide.Above).Against(TipAnchor(portraitButton.Rt, CapsuleInset));
             portraitTip.Provider = this;
             // Bar icons: the 16 px tier, centred on their bars; the two rows centred in the capsule.
-            Image heart = UiKit.Icon(capsule, UiKit.Ic("heart"), Theme.IconSmall, Theme.Positive);
-            UiKit.TopLeft(heart.rectTransform, BarsX, 12f, Theme.IconSmall, Theme.IconSmall);
+            actionGlyph = UiKit.Icon(capsule, UiKit.Ic(w.ContinuousMining ? "dynamite" : "heart"), Theme.IconSmall, Color.white);
+            UiKit.TopLeft(actionGlyph.rectTransform, BarsX, 12f, Theme.IconSmall, Theme.IconSmall);
             staminaBar = UiKit.MakeBar(capsule, Theme.Positive);
-            UiKit.TopLeft(UiKit.BarRect(staminaBar), BarsX + 22f, 14f, BarWidth - 64f, 12f);
+            MineArt.ShiftGauge(staminaBar);
             energyValue = UiKit.Line(capsule, "", Theme.F18, Theme.Bone, TextAnchor.MiddleRight);
-            UiKit.TopLeft(energyValue.rectTransform, BarsX + BarWidth - 42f, 9f, 60f, 22f);
+            energyLimit = UiKit.Line(capsule, "", Theme.F18, Theme.Mid, TextAnchor.MiddleLeft);
+            energyValue.name = w.ContinuousMining ? "AutoMiningMode" : "StaminaValue";
+            energyLimit.name = w.ContinuousMining ? "AutoMiningValue" : "StaminaLimit";
             // The backpack in Mid: Amber is money (I4), and a bag in Amber beside "$" read as a money bag.
-            Image pack = UiKit.Icon(capsule, UiKit.Ic("backpack"), Theme.IconSmall, Theme.Mid);
-            UiKit.TopLeft(pack.rectTransform, BarsX, 36f, Theme.IconSmall, Theme.IconSmall);
+            packGlyph = UiKit.Icon(capsule, UiKit.Ic("backpack"), Theme.IconSmall, Theme.Mid);
             // White fill tinted through its renderer, so the "almost full" flash can go brighter than amber.
             cargoBar = UiKit.MakeBar(capsule, Color.white);
-            UiKit.TopLeft(UiKit.BarRect(cargoBar), BarsX + 22f, 38f, BarWidth - 64f, 12f);
+            MineArt.ShiftGauge(cargoBar);
             loadValue = UiKit.Line(capsule, "", Theme.F18, Theme.Bone, TextAnchor.MiddleRight);
-            UiKit.TopLeft(loadValue.rectTransform, BarsX + BarWidth - 42f, 33f, 60f, 22f);
+            loadLimit = UiKit.Line(capsule, "", Theme.F18, Theme.Mid, TextAnchor.MiddleLeft);
+            loadValue.name = "PackValue";
+            loadLimit.name = "PackLimit";
+            UpdateGaugeValues(w.Player);
             cargoBar.FillImage.canvasRenderer.SetColor(Theme.Amber);
             // The numbers behind the bars: one tooltip over the whole block.
             Image bars = UiKit.Flat("BarsHit", capsule, Theme.Clear);
-            UiKit.TopLeft(bars.rectTransform, BarsX - 4f, 4f, BarWidth + 26f, CapsuleHeight - 8f);
+            UiKit.TopLeft(bars.rectTransform, BarsX - 4f, 4f, BarWidth + 8f, CapsuleHeight - 8f);
             barsTip = UiTip.Set(bars.gameObject, loc.T("hud.my_miner")).At(TipSide.Above).Against(TipAnchor(bars.rectTransform, 4f));
             barsTip.Provider = this;
             BuildRecall();
-            detailButton = CapsuleIcon("chevron_down", RecallX + recallChipWidth + 4f, TogglePlayerDetail);
+            detailButton = CapsuleIcon("chevron_down", RecallX + recallChipWidth + Theme.S8, TogglePlayerDetail);
+            MineArt.ShiftButton(detailButton);
+            detailButton.SetSelectedColors(Theme.Amber, Theme.OnAmber);
             detailButton.Tip(loc.T("tip.detail"), null, loc.T("tip.detail_desc")).At(TipSide.Above).Against(TipAnchor(detailButton.Rt, CapsuleInset));
-            // Selling is the core of the loop: with ore in the pack the button says what it will bring ("$46"), and
-            // from 90 % on it is the amber main action. Empty, it is a dim glyph with "$0" in Low. It grows to the left; the
-            // bars end before it.
-            sellButton = UiKit.Button(capsule, UiKit.Ic("sell"), "", Theme.F18, ButtonKind.Ghost, () => w.Player.IssueSell(w, null));
+            // Show the quote in the same slot for an empty, partially filled or full backpack.
+            sellButton = UiKit.Button(capsule, UiKit.Ic("sell"), "", Theme.F18, ButtonKind.Secondary, () => w.Player.IssueSell(w, null));
+            MineArt.ShiftButton(sellButton);
+            sellButton.Label.name = "PackQuote";
             HorizontalLayoutGroup sellRow = sellButton.Rt.GetComponent<HorizontalLayoutGroup>();
             sellRow.padding = new RectOffset(8, 8, 0, 0);
             sellRow.spacing = 6;
             sellButton.Label.fontStyle = FontStyle.Bold;
-            UiKit.TopLeft(sellButton.Rt, SellRight - CapsuleButton, CapsuleInset, CapsuleButton, CapsuleButton);
-            sellTip = sellButton.Tip(loc.T("tip.sell"), null, loc.T("tip.sell_desc")).At(TipSide.Above).Against(TipAnchor(sellButton.Rt, CapsuleInset));
+            UiKit.TopLeft(sellButton.Rt, SellX, CapsuleInset, SellWidth, CapsuleButton);
+            sellTip = sellButton.Tip(loc.T(w.StageRules ? "tip.field_sell" : "tip.sell"), null,
+                loc.T(w.StageRules ? "tip.field_sell_desc" : "tip.sell_desc")).At(TipSide.Above).Against(TipAnchor(sellButton.Rt, CapsuleInset));
             sellTip.Provider = this;
-            BuildRescue();
             BuildStateChip();
             // The width of the state it starts in, at once.
             // Stage rules have no paid return: the capsule takes its narrow form and the button is not there.
@@ -229,11 +220,7 @@ namespace DeepMine
         }
 
         /// <summary>
-        /// The instant return, always on the capsule. Until it is bought it is a chip that says what it is and costs
-        /// (critique round 3, A2): its glyph at 45 % with the lock at the glyph's corner, "귀환" 13 Mid and "$1,200" 15
-        /// bold Amber; a click leads to the upgrade row that sells it, and a 6 px Amber dot says when it can be paid. Its
-        /// tooltip says it is bought once, free after, with no waiting time. Bought: the plain icon button (G), announced
-        /// once (M15) while the chip shrinks into it (E10).
+        /// Before purchase this control opens the upgrade row. After purchase it calls the miner home.
         /// </summary>
         private void BuildRecall()
         {
@@ -246,7 +233,7 @@ namespace DeepMine
             recallFaceGroup.interactable = false;
             recallFace = UiKit.MakeFrame(faceRoot, 8, Theme.ControlFill, false, false);
             recallFace.SetSize(new Vector2(recallChipWidth, CapsuleButton), 0f);
-            recallButton = UiKit.IconButton(capsule, UiKit.Ic("recall"), CapsuleButton, Theme.IconInline, ButtonKind.Ghost, RecallClicked);
+            recallButton = UiKit.IconButton(capsule, UiKit.Ic("recall"), CapsuleButton, Theme.IconInline, ButtonKind.Secondary, RecallClicked);
             UiKit.TopLeft(recallButton.Rt, RecallX, CapsuleInset, CapsuleButton, CapsuleButton);
             UiKit.Place(recallButton.Icon.rectTransform, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(RecallGlyphX + Theme.IconInline * 0.5f, 0f), new Vector2(Theme.IconInline, Theme.IconInline));
             recallTip = recallButton.Tip(loc.T("up.player.recall"), "G", loc.T("tip.recall_desc")).At(TipSide.Above).Against(TipAnchor(recallButton.Rt, CapsuleInset));
@@ -287,7 +274,7 @@ namespace DeepMine
                 recallRing.type = Image.Type.Simple;
             }
             recallRing.raycastTarget = false;
-            UiKit.Place(recallRing.rectTransform, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0.5f, 0.5f), new Vector2(RecallX + CapsuleButton * 0.5f, -CapsuleHeight * 0.5f), new Vector2(44f, 44f));
+            UiKit.Place(recallRing.rectTransform, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0.5f, 0.5f), new Vector2(RecallX + CapsuleButton * 0.5f, -CapsuleHeight * 0.5f), Vector2.one * (CapsuleButton + 4f));
             recallRing.gameObject.SetActive(false);
             hideRecallRing = HideRecallRing;
         }
@@ -310,8 +297,9 @@ namespace DeepMine
             if (recallClickFrame == Time.frameCount || !recallButton.Rt.gameObject.activeInHierarchy)
             { return; }
             recallEchoAt = UiTime.Now;
-            recallButton.Bg.canvasRenderer.SetColor(RecallFlash);
-            UiMotion.Tint(recallButton.Bg.canvasRenderer, Theme.Alpha(Theme.HoverFill, 0f), RecallEchoFlash, Ease.OutCubic);
+            CanvasRenderer face = recallButton.Bg.canvasRenderer;
+            face.SetColor(new Color(1f, .92f, .75f));
+            UiMotion.Tint(face, Color.white, RecallEchoFlash, Ease.OutCubic);
             UiMotion.SnapScaleCentred(recallButton.Rt, recallButton.Nudge, 1f);
         }
 
@@ -324,21 +312,13 @@ namespace DeepMine
         private void ShowRecallState(bool locked, bool bought)
         {
             float width = locked ? recallChipWidth : CapsuleButton;
-            recallButton.SetKind(locked ? ButtonKind.Secondary : ButtonKind.Ghost);
-            if (locked)
-            {
-                recallButton.SetFg(RecallGlyphOff, RecallGlyphOffHover);
-            }
-            else
-            {
-                recallButton.ClearFg();
-            }
             // The look changes at once: for the move the chip's own face takes over its picture.
             recallButton.Apply();
             UiKit.TopLeft(recallButton.Rt, RecallX, CapsuleInset, width, CapsuleButton);
             UiMotion.Alpha(recallLockedGroup, locked ? 1f : 0f, bought ? RecallWordsOut : 0f, Ease.OutCubic);
             recallAffordShown = -1;
-            LayoutCapsule(RecallX + width + 4f + CapsuleButton + Theme.S8, bought ? CapsuleReflow : 0f, bought ? RecallWordsOut : 0f);
+            float recallSpace = w.StageRules ? 0f : width + Theme.S8;
+            LayoutCapsule(RecallX + recallSpace + CapsuleButton + Theme.S8, bought ? CapsuleReflow : 0f, bought ? RecallWordsOut : 0f);
             if (locked)
             {
                 recallFace.SetSize(new Vector2(recallChipWidth, CapsuleButton), 0f);
@@ -371,7 +351,9 @@ namespace DeepMine
         private void LayoutCapsule(float width, float time, float delay)
         {
             capsuleWidth = width;
-            capsuleFrame.SetSize(new Vector2(width, CapsuleHeight), time, Ease.OutCubic, delay);
+            var size = new Vector2(width, CapsuleHeight);
+            if (capsuleFrame != null) capsuleFrame.SetSize(size, time, Ease.OutCubic, delay);
+            else capsule.sizeDelta = size;
             UiMotion.Pos(detailButton.Rt, new Vector2(width - Theme.S8 - CapsuleButton, -CapsuleInset), time, Ease.OutCubic, delay);
             // The hint line may use what is left between the capsule and its mirror image on the right.
             hintMaxWidth = Mathf.Max(320f, LogicalSize.x - 2f * (Theme.Edge + capsuleWidth + Theme.S16));
@@ -437,39 +419,10 @@ namespace DeepMine
             UiMotion.SnapScaleCentred(recallButton.Rt, recallButton.Nudge, scale);
         }
 
-        /// <summary>
-        /// Only while my miner cannot walk out: a red button right above the capsule (above the details when those are
-        /// open; they make room for it). "구조 요청", not another kind of "귀환": the bought return is a different thing.
-        /// Its own canvas: it fades in and out.
-        /// </summary>
-        private void BuildRescue()
-        {
-            rescueRoot = UiKit.Rect("Rescue", chrome);
-            UiKit.OwnCanvas(rescueRoot, true);
-            rescueGroup = rescueRoot.gameObject.AddComponent<CanvasGroup>();
-            rescueGroup.alpha = 0f;
-            rescueGroup.blocksRaycasts = false;
-            hideRescue = HideRescue;
-            rescueButton = UiKit.Button(rescueRoot, UiKit.Ic("warning"), loc.T("hud.rescue"), Theme.F15, ButtonKind.DangerFill, () => host.EmergencyReturnPlayer());
-            UiKit.Stretch(rescueButton.Rt, 0, 0, 0, 0);
-            rescueWidth = Theme.S12 + Theme.IconInline + Theme.S8 + TextWidth(rescueButton.Label) + Theme.S12;
-            UiKit.Place(rescueRoot, new Vector2(0f, 0f), new Vector2(0f, 0f), new Vector2(0f, 0f), new Vector2(Theme.Edge, Theme.Edge + CapsuleHeight + Theme.S8), new Vector2(rescueWidth, ChipHeight));
-            rescueButton.Tip(loc.T("hud.rescue"), null, loc.T("tip.rescue_desc")).At(TipSide.Above);
-            rescueRoot.gameObject.SetActive(false);
-        }
-
-        private void HideRescue()
-        {
-            if (lastRescue != 1)
-            {
-                rescueRoot.gameObject.SetActive(false);
-                UiMotion.SnapScaleCentred(rescueRoot, rescueNudge, 1f);
-            }
-        }
 
         /// <summary>
         /// What is wrong with my miner, only then (E1): a warning glyph and a 13 px word in a 24 px chip, 6 px above the
-        /// capsule and level with the bars (beside the rescue button while that is up). Its own canvas: it fades.
+        /// capsule and level with the bars.
         /// </summary>
         private void BuildStateChip()
         {
@@ -490,11 +443,9 @@ namespace DeepMine
             stateChip.gameObject.SetActive(false);
         }
 
-        /// <summary>Where the chip rests: over the bars, or right of the rescue button and level with its middle.</summary>
+        /// <summary>The chip rests over the bars.</summary>
         private Vector2 StateChipRest()
         {
-            if (lastRescue == 1)
-            { return new Vector2(Theme.Edge + rescueWidth + Theme.S8, Theme.Edge + CapsuleHeight + Theme.S8 + (ChipHeight - StateChipHeight) * 0.5f); }
             return new Vector2(Theme.Edge + BarsX, Theme.Edge + CapsuleHeight + StateChipGap);
         }
 
@@ -504,7 +455,6 @@ namespace DeepMine
             Vector2 rest = StateChipRest();
             if (trouble == 0)
             {
-                // It sinks where it is: it does not slide over the rescue button that leaves with it.
                 if (stateChip.gameObject.activeSelf)
                 {
                     UiMotion.Alpha(stateGroup, 0f, StateChipTime, Ease.OutCubic, 0f, hideStateChip);
@@ -537,7 +487,7 @@ namespace DeepMine
 
         private UiKit.UiButton CapsuleIcon(string icon, float x, UnityEngine.Events.UnityAction onClick)
         {
-            UiKit.UiButton b = UiKit.IconButton(capsule, UiKit.Ic(icon), CapsuleButton, Theme.IconInline, ButtonKind.Ghost, onClick);
+            UiKit.UiButton b = UiKit.IconButton(capsule, UiKit.Ic(icon), CapsuleButton, Theme.IconInline, ButtonKind.Secondary, onClick);
             UiKit.TopLeft(b.Rt, x, CapsuleInset, CapsuleButton, CapsuleButton);
             return b;
         }
@@ -553,6 +503,7 @@ namespace DeepMine
             float y = Theme.S12 + 24f + Theme.S8;
             // Every row the same way: what it is in Mid on the left, its value in bold Bone on the right edge.
             detailToolName = DetailLine(p, y, "pickaxe", "", out detailToolSpec);
+            detailToolSpec.name = "ToolSpec";
             y += DetailRow;
             // "현재 깊이" is my depth: the one "me" diamond of the world, the map and the depth chip (H1), not the old glyph.
             DetailLine(p, y, "depth", loc.T("detail.depth_now"), out detailDepth);
@@ -561,12 +512,19 @@ namespace DeepMine
             y += DetailRow;
             DetailLine(p, y, "goal", loc.T("detail.depth_max"), out detailReached);
             y += DetailRow + Theme.S8;
+            // Old mines may still own the switch. Do not advertise a retired purchase.
+            var auto = w.Defs.GetUpgrade("player.autoReturn");
+            if (w.StageRules || (!w.Player.AutoReturnUnlocked && (auto == null || auto.retired)))
+            {
+                p.sizeDelta = new Vector2(DetailWidth, y + Theme.S4);
+                return;
+            }
             Image line = UiKit.Flat("Divider", p, Theme.Hairline);
             line.raycastTarget = false;
             UiKit.TopLeft(line.rectTransform, PopoverPad, y, DetailWidth - 2f * PopoverPad, 1f);
             y += 1f + Theme.S4;
             // Auto sell: a switch once it is bought, a locked row with its price until then.
-            autoSellButton = UiKit.Button(p, UiKit.Ic("auto_sell"), loc.T("tip.auto_sell"), Theme.F15, ButtonKind.Ghost, () =>
+            autoSellButton = UiKit.Button(p, UiKit.Ic("auto_sell"), loc.T("tip.auto_sell"), Theme.F15, ButtonKind.Secondary, () =>
             {
                 w.Player.AutoReturnEnabled = !w.Player.AutoReturnEnabled;
                 MineAudio.Cue("toggle");
@@ -575,7 +533,7 @@ namespace DeepMine
             HorizontalLayoutGroup row = autoSellButton.Rt.GetComponent<HorizontalLayoutGroup>();
             row.childAlignment = TextAnchor.MiddleLeft;
             row.padding = new RectOffset(8, 8, 0, 0);
-            UiKit.TopLeft(autoSellButton.Rt, PopoverPad - 8f, y, DetailWidth - 2f * PopoverPad + 16f, Theme.ControlH);
+            UiKit.TopLeft(autoSellButton.Rt, PopoverPad - 8f, y, DetailWidth - 2f * PopoverPad + 16f, ActionHeight);
             autoSellTip = autoSellButton.Tip(loc.T("tip.auto_sell"), null, loc.T("tip.auto_sell_desc")).At(TipSide.Above);
             openAutoSellUpgrade = OpenAutoSellUpgrade;
             autoSellButton.LockedClick = openAutoSellUpgrade;
@@ -583,12 +541,12 @@ namespace DeepMine
             autoSwitch = UiKit.MakeToggleView(autoSellButton.Rt);
             autoSwitch.Rt.gameObject.AddComponent<LayoutElement>().ignoreLayout = true;
             UiKit.Place(autoSwitch.Rt, new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), new Vector2(-8f, 0f), new Vector2(36f, 20f));
-            autoSellPrice = UiKit.Lift(UiKit.Bold(autoSellButton.Rt, "", Theme.F15, Theme.Amber, TextAnchor.MiddleRight));
+            autoSellPrice = UiKit.Lift(UiKit.Bold(autoSellButton.Rt, "", Theme.F15, UiKit.MutedInk, TextAnchor.MiddleRight));
             autoSellPrice.horizontalOverflow = HorizontalWrapMode.Overflow;
             autoSellPrice.gameObject.AddComponent<LayoutElement>().ignoreLayout = true;
             UiKit.Place(autoSellPrice.rectTransform, new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), new Vector2(-8f, 0f), new Vector2(120f, 20f));
             autoSellPrice.gameObject.SetActive(false);
-            p.sizeDelta = new Vector2(DetailWidth, y + Theme.ControlH + Theme.S8);
+            p.sizeDelta = new Vector2(DetailWidth, y + ActionHeight + Theme.S8);
         }
 
         /// <summary>One detail row: icon 20 ("depth": the caller places the diamond), label on the left, value on the right. Returns the label, hands out the value.</summary>
@@ -607,17 +565,16 @@ namespace DeepMine
             return name;
         }
 
-        /// <summary>The details open 8 px above the capsule, or above the rescue button or the state chip when one is up.</summary>
+        /// <summary>Leave room above the capsule for the state chip.</summary>
         private float DetailGap()
         {
-            if (lastRescue == 1)
-            { return Theme.S8 + ChipHeight + Theme.S8; }
             return Theme.S8 + (stateTrouble > 0 ? StateChipHeight + StateChipGap : 0f);
         }
 
         /// <summary>Opens or closes the details above the capsule (tool, depths, auto sell).</summary>
         public void TogglePlayerDetail()
         {
+            if (w.ContinuousMining && (w.DispatchOnly || w.Player.StageHidden)) return;
             if (detailPop.IsOpen)
             {
                 detailPop.Close();
@@ -659,25 +616,99 @@ namespace DeepMine
 
         // ------------------------------------------------------------------ update
 
+        private void UpdateGaugeValues(PlayerAgent p)
+        {
+            var bag = p.Backpack;
+            // Keep the bag centred until the player actually owns the skill.
+            // Continuous play never shows the old stamina row or a locked meter.
+            bool continuous = w.ContinuousMining;
+            bool visible = !continuous || w.AutoDynamiteUnlocked;
+            bool active = continuous && w.AutoMiningTimeLeft > 0f;
+            float limit = !continuous ? p.MaxStamina : !visible ? 0 :
+                active ? GameWorld.AutoMiningWindowSeconds : GameWorld.AutoMiningChargeHits;
+            float value = !continuous ? p.Stamina : active ? Mathf.Ceil(w.AutoMiningTimeLeft) : w.AutoMiningCharge;
+            bool limitsChanged = energyMaxShown != limit || loadMaxShown != bag.CapacityGrams;
+            if (limitsChanged)
+            {
+                energyMaxShown = limit;
+                loadMaxShown = bag.CapacityGrams;
+                if (continuous)
+                {
+                    actionGlyph.gameObject.SetActive(visible);
+                    UiKit.BarRect(staminaBar).gameObject.SetActive(visible);
+                    energyValue.gameObject.SetActive(visible);
+                    energyLimit.gameObject.SetActive(visible);
+                    energyValue.text = loc.T(active ? "stage.auto.running" : "stage.auto.charge");
+                    energyValue.color = active ? Theme.Positive : Theme.Mid;
+                    energyLimit.color = Theme.Bone;
+                    staminaBar.FillImage.color = active ? Theme.Positive : Theme.Info;
+                }
+                else energyLimit.text = "/ " + UiFmt.Stamina(energyMaxShown);
+                loadLimit.text = "/ " + UiFmt.PackLimit(loadMaxShown);
+            }
+            if (energyShown != value || limitsChanged)
+            {
+                energyShown = value;
+                if (continuous)
+                    energyLimit.text = active ? loc.F("fmt.span_s", (int)value) :
+                        (int)value + " / " + GameWorld.AutoMiningChargeHits;
+                else energyValue.text = UiFmt.Stamina(energyShown);
+            }
+            if (!limitsChanged && loadShown == bag.MassGrams) return;
+            loadShown = bag.MassGrams;
+            loadValue.text = UiFmt.PackKilograms(loadShown, loadMaxShown);
+            loadValue.color = loadShown > loadMaxShown ? Theme.Amber : Theme.Bone;
+
+            // Align both slashes. Reserve four digits and hundredths for the current
+            // load. On an unusually close last strike borrow space from both bars.
+            float limitWidth = Mathf.Max(80f, Mathf.Max(TextWidth(energyLimit), TextWidth(loadLimit)));
+            float valueWidth = Mathf.Max(84f, TextWidth(loadValue));
+            if (continuous && visible)
+                valueWidth = Mathf.Max(valueWidth, Mathf.Max(96f, TextWidth(energyValue)));
+            float width = Mathf.Max(0f, BarWidth - 22f - Theme.S12 - valueWidth - Theme.S8 - limitWidth);
+            if (!limitsChanged && width == gaugeWidth) return;
+            gaugeWidth = width;
+            float valueX = BarsX + 22f + width + Theme.S12;
+            float limitX = BarsX + BarWidth - limitWidth;
+            float offset = visible ? 0f : -12f;
+            UiKit.TopLeft(packGlyph.rectTransform, BarsX, 36f + offset, Theme.IconSmall, Theme.IconSmall);
+            UiKit.TopLeft(UiKit.BarRect(staminaBar), BarsX + 22f, 13f, width, 14f);
+            UiKit.TopLeft(UiKit.BarRect(cargoBar), BarsX + 22f, 37f + offset, width, 14f);
+            UiKit.TopLeft(energyValue.rectTransform, valueX, 9f, valueWidth, 22f);
+            UiKit.TopLeft(loadValue.rectTransform, valueX, 33f + offset, valueWidth, 22f);
+            UiKit.TopLeft(energyLimit.rectTransform, limitX, 9f, limitWidth, 22f);
+            UiKit.TopLeft(loadLimit.rectTransform, limitX, 33f + offset, limitWidth, 22f);
+        }
+
         /// <summary>Ten times a second. Bars move by anchors; a text is written only when what it says changed.</summary>
         private void UpdateCapsule()
         {
             PlayerAgent p = w.Player;
-            staminaBar.Set(p.StaminaFraction);
+            // The office normally fades the chrome canvas as a group. The
+            // player's own controls must also leave the active hierarchy
+            // while the camera is following the crew without a player.
+            bool present = !w.ContinuousMining || (!w.DispatchOnly && !p.StageHidden && w.StagePhase == StagePhase.Running);
+            if (capsule.gameObject.activeSelf != present) capsule.gameObject.SetActive(present);
+            if (!present)
+            {
+                if (detailPop.IsOpen) detailPop.Close();
+                return;
+            }
+            if (w.ContinuousMining)
+            {
+                staminaBar.Set(w.AutoMiningTimeLeft > 0f ? w.AutoMiningTimeLeft / GameWorld.AutoMiningWindowSeconds
+                    : (float)w.AutoMiningCharge / GameWorld.AutoMiningChargeHits);
+            }
+            else
+            {
+                staminaBar.Set(p.StaminaFraction);
+                bool tired = p.StaminaFraction <= .1f;
+                staminaBar.FillImage.color = tired ? Theme.Danger : Theme.Positive;
+                energyValue.color = tired ? Theme.Danger : Theme.Bone;
+            }
             float fill = p.Backpack.Fill01;
             cargoBar.Set(fill);
-            int energy = Mathf.CeilToInt(p.StaminaFraction * 100f);
-            int load = Mathf.FloorToInt(fill * 100f);
-            if (energy != energyShown)
-            {
-                energyShown = energy;
-                energyValue.text = energy + "%";
-            }
-            if (load != loadShown)
-            {
-                loadShown = load;
-                loadValue.text = load + "%";
-            }
+            UpdateGaugeValues(p);
             int full = fill >= PackAlmostFull ? 1 : 0;
             if (full != lastPackFull)
             {
@@ -697,17 +728,10 @@ namespace DeepMine
             }
             bool tooSmall = TooSmallPack(p);
             bool noPath = NoPath(p);
-            // Only what is wrong shows on the screen (E1); what my miner is doing is in the portrait's tooltip. The new
-            // trouble is known before the rescue button moves the chip beside it (or lets it sink where it is).
+            // The portrait holds activity details. Only show warnings over the bars.
             int trouble = tooSmall ? 1 : (noPath ? 2 : (p.Motor.Isolated ? 3 : 0));
             bool troubleChanged = trouble != stateTrouble;
             stateTrouble = trouble;
-            int rescue = p.Motor.Isolated || noPath ? 1 : 0;
-            if (rescue != lastRescue)
-            {
-                lastRescue = rescue;
-                ShowRescue(rescue == 1);
-            }
             if (troubleChanged)
             {
                 ShowStateChip(trouble);
@@ -733,32 +757,30 @@ namespace DeepMine
         }
 
         /// <summary>
-        /// The sell button: nothing to sell (dim glyph and "$0" in Low: it always shows its value, E5), something to sell
-        /// (glyph and what it will bring, in Amber), or a pack that asks to be sold (the amber main action). The estimate is
-        /// worked out when the pack's weight changed.
+        /// Recompute the estimate only when the load or sale multiplier changes.
+        /// The button is disabled when empty and marked as the primary action near capacity.
         /// </summary>
         private void UpdateSell(PlayerAgent p, bool full)
         {
             long grams = p.Backpack.MassGrams;
             int state = grams <= 0 ? 0 : (full ? 2 : 1);
-            bool layout = false;
-            if (grams != sellGrams)
+            var rate = w.SellMultiplierPermille;
+            if (grams != sellGrams || rate != sellRate)
             {
                 sellGrams = grams;
+                sellRate = rate;
                 if (grams <= 0 && sellQuote != SellNothing)
                 {
                     sellQuote = SellNothing;
                     sellButton.SetText(SellNothing);
-                    layout = true;
                 }
                 if (grams > 0)
                 {
-                    string quote = UiFmt.MoneyRough(w.Sales.Quote(p.Backpack, w.SellMultiplierPermille));
+                    string quote = UiFmt.MoneyRough(w.Sales.Quote(p.Backpack, rate));
                     if (quote != sellQuote)
                     {
                         sellQuote = quote;
                         sellButton.SetText(quote);
-                        layout = true;
                     }
                 }
             }
@@ -766,96 +788,27 @@ namespace DeepMine
             {
                 bool turning = state == 2 && lastSellState >= 0;
                 lastSellState = state;
-                layout = true;
                 sellButton.SetInteractable(state != 0);
-                sellButton.SetKind(state == 2 ? ButtonKind.Primary : ButtonKind.Ghost);
+                sellButton.SetKind(state == 2 ? ButtonKind.Primary : ButtonKind.Secondary);
                 // The price is bold in every state (SetKind sets the weight by kind).
                 sellButton.Label.fontStyle = FontStyle.Bold;
-                if (state == 1)
-                {
-                    sellButton.SetFg(Theme.Amber, Theme.Amber);
-                }
-                else
-                {
-                    sellButton.ClearFg();
-                }
                 if (turning)
                 {
                     TurnSellAmber();
                 }
                 tipQuoteGrams = -1;
             }
-            if (!layout)
-            { return; }
-            float width = Mathf.Clamp(8f + Theme.IconInline + 6f + TextWidth(sellButton.Label) + 10f, CapsuleButton, SellMaxWidth);
-            if (width == sellWidth)
-            { return; }
-            sellWidth = width;
-            UiKit.TopLeft(sellButton.Rt, SellRight - width, CapsuleInset, width, CapsuleButton);
         }
 
         /// <summary>
-        /// H7: the look of the main action is in place (set at once by ClearFg); it is played in from the quiet one. The fill
-        /// comes up from nothing, the words and the glyph turn from Amber to their dark ink, all over 160 ms, while the
-        /// button swells 0.92 -> 1.04 -> 1 about its middle. Clicks are taken throughout (the raycast keeps its rest size).
+        /// Keep the quote legible throughout the pulse and let the shared skin handle the colour change.
         /// </summary>
         private void TurnSellAmber()
         {
-            CanvasRenderer bg = sellButton.Bg.canvasRenderer;
-            Color fill = bg.GetColor();
-            bg.SetColor(Theme.Alpha(fill, 0f));
-            UiMotion.Tint(bg, fill, SellTurn, Ease.OutCubic);
-            CanvasRenderer word = sellButton.Label.canvasRenderer;
-            Color ink = word.GetColor();
-            word.SetColor(Theme.Amber);
-            UiMotion.Tint(word, ink, SellTurn, Ease.OutCubic);
-            if (sellButton.Icon != null)
-            {
-                CanvasRenderer glyph = sellButton.Icon.canvasRenderer;
-                Color glyphInk = glyph.GetColor();
-                glyph.SetColor(Theme.Amber);
-                UiMotion.Tint(glyph, glyphInk, SellTurn, Ease.OutCubic);
-            }
             UiMotion.SnapScaleCentred(sellButton.Rt, sellButton.Nudge, SellTurnFrom);
             UiMotion.ScaleCentred(sellButton.Rt, sellButton.Nudge, 1f, SellTurn, Ease.Swell);
         }
 
-        /// <summary>
-        /// The rescue button comes with a fade and an 8 px rise; it leaves shrinking to 0.92 and fading on its one group,
-        /// slow at first, in 90 ms (E12: a fast start left a dim red shell). It takes clicks only while it is wanted. The
-        /// state chip moves beside it while it is up.
-        /// </summary>
-        private void ShowRescue(bool on)
-        {
-            rescueGroup.blocksRaycasts = on;
-            Vector2 rest = new Vector2(Theme.Edge, Theme.Edge + CapsuleHeight + Theme.S8);
-            if (on)
-            {
-                if (!rescueRoot.gameObject.activeSelf)
-                {
-                    rescueRoot.gameObject.SetActive(true);
-                    rescueGroup.alpha = 0f;
-                    rescueRoot.anchoredPosition = rest - new Vector2(0f, 8f);
-                }
-                UiMotion.SnapScaleCentred(rescueRoot, rescueNudge, 1f);
-                UiMotion.Alpha(rescueGroup, 1f, RescueIn, Ease.OutCubic);
-                UiMotion.Pos(rescueRoot, rest, RescueIn, Ease.OutCubic);
-            }
-            else if (rescueRoot.gameObject.activeSelf)
-            {
-                UiMotion.Alpha(rescueGroup, 0f, RescueOut, Ease.InCubic, 0f, hideRescue);
-                UiMotion.ScaleCentred(rescueRoot, rescueNudge, RescueOutScale, RescueOut, Ease.InCubic);
-            }
-            if (stateTrouble > 0)
-            {
-                UiMotion.Pos(stateChip, StateChipRest(), StateChipTime, Ease.OutCubic);
-            }
-            if (detailPop.IsOpen)
-            {
-                // The details step up or down so that the button and the panel never cover each other.
-                detailPop.Show(capsule, TipSide.Above, DetailGap());
-            }
-        }
 
         /// <summary>The lines of the details panel: put together when the tool, its numbers or a depth (to 10 cm) changed.</summary>
         private void UpdateDetail()
@@ -868,8 +821,9 @@ namespace DeepMine
                 lastDetailRange = p.RangeLevel;
                 lastDetailPower = p.Power;
                 lastDetailRate = p.MineRate;
-                int size = MiningTargeting.ToolSize(tool, p.RangeLevel);
-                MiningShapeType shape = tool != null ? MiningTargeting.ShapeOf(tool) : MiningShapeType.Square;
+                MiningShape strike = MiningTargeting.BuildShape(w, p, tool, 0, 0);
+                int size = strike.Size;
+                MiningShapeType shape = strike.Type;
                 string sizeText = shape == MiningShapeType.Square ? size + "×" + size + " cm" : (shape == MiningShapeType.Circle ? "r " + size + " cm" : size + " cm");
                 detailToolName.text = loc.T("tool.short." + (tool != null ? tool.id : "pickaxe"));
                 detailToolSpec.text = loc.F("detail.tool_spec", sizeText, p.Power, p.MineRate.ToString("0.##", CultureInfo.InvariantCulture));
@@ -883,6 +837,7 @@ namespace DeepMine
                 detailDepth.text = UiFmt.Length(depth / 10.0);
                 detailReached.text = UiFmt.Length(reached / 10.0);
             }
+            if (autoSellButton == null) return;
             int autoState = !p.AutoReturnUnlocked ? -1 : (p.AutoReturnEnabled ? 1 : 0);
             if (autoState == lastAutoState)
             { return; }
@@ -907,7 +862,7 @@ namespace DeepMine
         /// <summary>The pack cannot hold even the lightest ore: nothing can be dug.</summary>
         private bool TooSmallPack(PlayerAgent p)
         {
-            return p.Backpack.CapacityGrams < w.Defs.Materials.LightestMassGrams;
+            return !w.StageRules && p.Backpack.CapacityGrams < w.Defs.Materials.LightestMassGrams;
         }
 
         /// <summary>The last order failed for want of a path, a moment ago, below the surface.</summary>
@@ -999,43 +954,45 @@ namespace DeepMine
         private void FillBarsTip()
         {
             PlayerAgent p = w.Player;
-            int stamina = Mathf.FloorToInt(p.Stamina);
-            int maxStamina = Mathf.RoundToInt(p.MaxStamina);
             long grams = p.Backpack.MassGrams;
             long capacity = p.Backpack.CapacityGrams;
-            if (stamina == tipStamina && maxStamina == tipMaxStamina && grams == tipBagGrams && capacity == tipBagCapacity)
+            var rate = w.SellMultiplierPermille;
+            int next = w.ContinuousMining && w.AutoMiningTimeLeft > 0f &&
+                w.DynamiteRemainingSeconds <= w.AutoMiningTimeLeft ? Mathf.CeilToInt(w.DynamiteRemainingSeconds) : -1;
+            float tipValue = w.ContinuousMining ? next : p.Stamina;
+            float tipLimit = w.ContinuousMining ? (w.AutoDynamiteUnlocked ? 1 : 0) : p.MaxStamina;
+            if (tipValue == tipStamina && tipLimit == tipMaxStamina && grams == tipBagGrams && capacity == tipBagCapacity && rate == tipBarsRate)
             { return; }
-            tipStamina = stamina;
-            tipMaxStamina = maxStamina;
+            tipStamina = tipValue;
+            tipMaxStamina = tipLimit;
             tipBagGrams = grams;
             tipBagCapacity = capacity;
-            string text = loc.F("tip.bars_stamina", stamina, maxStamina) + " · " + loc.F("tip.bars_pack", PackAmount(grams, capacity), UiFmt.Mass(capacity));
+            tipBarsRate = rate;
+            string text = loc.F("tip.bars_pack", UiFmt.PackKilograms(grams, capacity), UiFmt.PackLimit(capacity));
+            if (!w.ContinuousMining)
+                text = loc.F("tip.bars_stamina", UiFmt.Stamina(p.Stamina), UiFmt.Stamina(p.MaxStamina)) + " · " + text;
+            else if (w.AutoDynamiteUnlocked)
+                text = (next >= 0 ? loc.F("stage.auto.next", next) :
+                    loc.F("stage.auto.tip", GameWorld.AutoMiningChargeHits, GameWorld.AutoMiningWindowSeconds)) + "\n" + text;
             if (grams > 0)
             {
-                text += " · " + loc.F("tip.sell_quote", UiFmt.Money(w.Sales.Quote(p.Backpack, w.SellMultiplierPermille)));
+                text += " · " + loc.F("tip.sell_quote", UiFmt.Money(w.Sales.Quote(p.Backpack, rate)));
             }
             barsTip.Desc = text;
-        }
-
-        /// <summary>"2.3" of "배낭 2.3 / 5 kg": the unit once when both weights are in it (H8), "150 g" otherwise.</summary>
-        private static string PackAmount(long grams, long capacity)
-        {
-            string s = UiFmt.Mass(grams);
-            if (grams < 1000 || capacity < 1000 || capacity >= 1000000 || grams >= 1000000)
-            { return s; }
-            return s.Substring(0, s.Length - 3);
         }
 
         private void FillSellTip()
         {
             PlayerAgent p = w.Player;
             long grams = p.Backpack.MassGrams;
-            if (grams == tipQuoteGrams)
+            var rate = w.SellMultiplierPermille;
+            if (grams == tipQuoteGrams && rate == tipQuoteRate)
             { return; }
             tipQuoteGrams = grams;
+            tipQuoteRate = rate;
             if (grams > 0)
             {
-                sellTip.SetStatus(UiKit.Ic("coin"), loc.F("tip.sell_quote", UiFmt.Money(w.Sales.Quote(p.Backpack, w.SellMultiplierPermille))), Theme.Amber);
+                sellTip.SetStatus(UiKit.Ic("coin"), loc.F("tip.sell_quote", UiFmt.Money(w.Sales.Quote(p.Backpack, rate))), Theme.Amber);
             }
             else
             {

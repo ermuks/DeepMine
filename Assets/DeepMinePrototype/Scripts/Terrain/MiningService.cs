@@ -218,9 +218,16 @@ namespace DeepMine
         public int LevelBlocked;
         public int CapacityBlocked;
         public long MassAdded;
+        // Counts describe what broke. A paid discovery never goes into inventory.
+        internal bool PendingFind;
+        public bool InstantPaid { get; internal set; }
+        public System.Numerics.BigInteger InstantCents { get; internal set; }
         public readonly long[] ByMaterial;
         public long MinCellY = long.MaxValue;
         public byte BestMaterial;
+        // Material actually removed at the point of contact. Secondary cuts,
+        // sales and the surrounding rubble must not change the sound of the hit.
+        public byte ImpactMaterial { get; internal set; }
 
         public StrikeResult(int materialCount)
         {
@@ -234,8 +241,11 @@ namespace DeepMine
             LevelBlocked = 0;
             CapacityBlocked = 0;
             MassAdded = 0;
+            PendingFind = InstantPaid = false;
+            InstantCents = 0;
             MinCellY = long.MaxValue;
             BestMaterial = 0;
+            ImpactMaterial = WorldConstants.Air;
             Array.Clear(ByMaterial, 0, ByMaterial.Length);
         }
     }
@@ -247,6 +257,9 @@ namespace DeepMine
         /// <summary>Who struck, copied at the impact: every cell of the job is checked against it when it is removed.</summary>
         public MineGate Gate;
         public Backpack Backpack;
+        internal bool FullReward;
+        internal bool DirectPick;
+        internal RelicProbe RelicProbe;
         public StrikeResult Result;
         public readonly List<ChunkCoord> Chunks = new List<ChunkCoord>();
         public int ChunkIndex;
@@ -272,6 +285,9 @@ namespace DeepMine
         private readonly TerrainStore terrain;
         private readonly MaterialDatabase materials;
         private readonly MiningRights rights;
+        internal RelicState[] Relics;
+        internal GameWorld.PassageProbe Passages;
+        internal Func<MiningShape, Backpack, bool> IsDirectFind;
         private readonly List<long> offsets = new List<long>(4096);
         private readonly List<double> keys = new List<double>(4096);
         private readonly Dictionary<long, long[]> offsetCache = new Dictionary<long, long[]>();
@@ -375,7 +391,8 @@ namespace DeepMine
             return Sweep(minX, minY, maxX, maxY, MineGate.Player(power), backpack);
         }
 
-        public int Sweep(long minX, long minY, long maxX, long maxY, MineGate gate, Backpack backpack)
+        public int Sweep(long minX, long minY, long maxX, long maxY, MineGate gate, Backpack backpack, bool committed = false,
+            bool directPickaxe = false, StrikeResult payout = null, byte preserveMelt = WorldConstants.Air)
         {
             int thin = SweepThinCells;
             if (thin <= 0)
@@ -533,6 +550,8 @@ namespace DeepMine
             if (marked == 0)
             { return 0; }
             int removed = 0;
+            var probe = new RelicProbe(backpack == null && payout == null ? null : Relics, directPickaxe && gate.IsPlayer, x0, y0, x0 + w - 1, y0 + h - 1);
+            var openings = directPickaxe && gate.IsPlayer ? Passages?.Begin(x0, y0, x0 + w - 1, y0 + h - 1) : null;
             terrain.BeginBatch();
             try
             {
@@ -553,17 +572,32 @@ namespace DeepMine
                         { continue; }
                         if (IsProtected(cx, cy))
                         { continue; }
-                        if (backpack != null && !backpack.CanFit(def.MassGrams))
+                        // The loose edge pass extends beyond the actual pick.
+                        // A crew cut must not clean away the last cell of a seal.
+                        if (preserveMelt != WorldConstants.Air &&
+                            (mat == preserveMelt || terrain.GetMaterial(cx - 1, cy) == preserveMelt ||
+                             terrain.GetMaterial(cx + 1, cy) == preserveMelt ||
+                             terrain.GetMaterial(cx, cy - 1) == preserveMelt ||
+                             terrain.GetMaterial(cx, cy + 1) == preserveMelt)) continue;
+                        if (backpack != null && !committed && !backpack.CanFit(def.MassGrams))
                         {
                             // No room: it stays in the ground for the next trip rather than being lost.
                             continue;
                         }
                         if (terrain.RemoveCell(cx, cy) != mat)
                         { continue; }
+                        openings?.Removed(cx, cy);
+                        if (probe.Active) probe.Removed(cx, cy);
                         removed++;
                         if (backpack != null)
                         {
                             backpack.Add(mat, 1, def.MassGrams);
+                        }
+                        else if (payout != null)
+                        {
+                            payout.ByMaterial[mat]++;
+                            payout.MassAdded += def.MassGrams;
+                            payout.Removed++;
                         }
                         else
                         {
@@ -577,6 +611,7 @@ namespace DeepMine
                 terrain.EndBatch();
             }
             TotalCellsSwept += removed;
+            openings?.Finish();
             return removed;
         }
 
@@ -592,7 +627,7 @@ namespace DeepMine
         /// </summary>
         public MiningShape FitToRoom(MiningShape shape, Backpack backpack)
         {
-            if (backpack == null || shape.Type == MiningShapeType.Line || !NeedsJob(shape))
+            if (rights.FloorCellY != long.MinValue || backpack == null || shape.Type == MiningShapeType.Line || !NeedsJob(shape))
             { return shape; }
             MaterialDef hit = materials.Get(terrain.GetMaterial(shape.CenterX, shape.CenterY));
             long mass = hit != null && hit.MassGrams > 0 ? hit.MassGrams : materials.LightestMassGrams;
@@ -637,17 +672,47 @@ namespace DeepMine
             return cached;
         }
 
-        /// <summary>Synchronous strike for small/medium footprints. Removes only cells that fit in the backpack.</summary>
+        // In stages capacity gates an action once. A swing or throw already committed keeps its
+        // reward even if a different action fills the pack before impact or between job slices.
+        private bool FullReward(Backpack backpack, bool committed)
+        {
+            // A committed stage payout can collect into StrikeResult.ByMaterial alone.
+            // Reject missing inventory before any terrain mutation in all other cases.
+            if (backpack == null && (!committed || rights.FloorCellY == long.MinValue))
+                throw new ArgumentNullException(nameof(backpack));
+            return rights.FloorCellY != long.MinValue && (committed || !backpack.IsFull);
+        }
+
+        // Use the impact's material counts as the only destination for a
+        // planned discovery. In particular a sliced job cannot transiently
+        // overfill the player's bag or change movement between updates.
+        private Backpack Destination(MiningShape shape, MineGate gate, Backpack bag, StrikeResult result, bool direct, bool fullReward)
+        {
+            if (direct && fullReward && gate.IsPlayer && IsDirectFind?.Invoke(shape, bag) == true)
+            {
+                result.PendingFind = true;
+                return null;
+            }
+            return bag;
+        }
+
+        /// <summary>Synchronous strike for small/medium footprints.</summary>
         public StrikeResult Strike(MiningShape shape, int power, Backpack backpack, StrikeResult result)
         {
             return Strike(shape, MineGate.Player(power), backpack, result);
         }
 
-        public StrikeResult Strike(MiningShape shape, MineGate gate, Backpack backpack, StrikeResult result)
+        public StrikeResult Strike(MiningShape shape, MineGate gate, Backpack backpack, StrikeResult result, bool committed = false,
+            bool directPickaxe = false)
         {
             result.Reset();
             TotalStrikes++;
+            bool fullReward = FullReward(backpack, committed);
+            backpack = Destination(shape, gate, backpack, result, directPickaxe, fullReward);
             long[] offs = GetOffsets(shape);
+            shape.Bounds(out long minX, out long minY, out long maxX, out long maxY);
+            var probe = new RelicProbe(Relics, directPickaxe && gate.IsPlayer, minX, minY, maxX, maxY);
+            var openings = directPickaxe && gate.IsPlayer ? Passages?.Begin(minX, minY, maxX, maxY) : null;
             terrain.BeginBatch();
             try
             {
@@ -655,8 +720,12 @@ namespace DeepMine
                 {
                     long x = shape.CenterX + DMath.UnpackX(offs[i]);
                     long y = shape.CenterY + DMath.UnpackY(offs[i]);
-                    TryTakeCell(x, y, gate, backpack, result);
-                    if (backpack.FreeGrams < materials.LightestMassGrams)
+                    if (TryTakeCell(x, y, gate, backpack, result, fullReward, x == shape.CenterX && y == shape.CenterY))
+                    {
+                        openings?.Removed(x, y);
+                        if (probe.Active) probe.Removed(x, y);
+                    }
+                    if (!fullReward && backpack.FreeGrams < materials.LightestMassGrams)
                     {
                         CountRemainingAsCapacityBlocked(shape, offs, i + 1, result);
                         break;
@@ -668,6 +737,7 @@ namespace DeepMine
                 terrain.EndBatch();
             }
             TotalCellsMined += result.Removed;
+            openings?.Finish();
             return result;
         }
 
@@ -684,7 +754,7 @@ namespace DeepMine
             }
         }
 
-        private bool TryTakeCell(long x, long y, MineGate gate, Backpack backpack, StrikeResult result)
+        private bool TryTakeCell(long x, long y, MineGate gate, Backpack backpack, StrikeResult result, bool fullReward, bool contact)
         {
             byte mat = terrain.GetMaterial(x, y);
             if (mat == WorldConstants.Air)
@@ -702,7 +772,7 @@ namespace DeepMine
                 result.HardBlocked++;
                 return false;
             }
-            if (!backpack.CanFit(def.MassGrams))
+            if (!fullReward && !backpack.CanFit(def.MassGrams))
             {
                 result.CapacityBlocked++;
                 return false;
@@ -710,7 +780,8 @@ namespace DeepMine
             byte removed = terrain.RemoveCell(x, y);
             if (removed != mat)
             { return false; }
-            backpack.Add(mat, 1, def.MassGrams);
+            if (contact) result.ImpactMaterial = mat;
+            backpack?.Add(mat, 1, def.MassGrams);
             result.Removed++;
             result.MassAdded += def.MassGrams;
             result.ByMaterial[mat]++;
@@ -732,20 +803,24 @@ namespace DeepMine
             return BeginJob(shape, MineGate.Player(power), backpack, result);
         }
 
-        public MiningJob BeginJob(MiningShape shape, MineGate gate, Backpack backpack, StrikeResult result)
+        public MiningJob BeginJob(MiningShape shape, MineGate gate, Backpack backpack, StrikeResult result, bool committed = false,
+            bool directPickaxe = false)
         {
             result.Reset();
             TotalStrikes++;
             MiningJob job = new MiningJob();
             job.Shape = shape;
             job.Gate = gate;
-            job.Backpack = backpack;
+            job.DirectPick = directPickaxe && gate.IsPlayer;
+            job.FullReward = FullReward(backpack, committed);
+            job.Backpack = Destination(shape, gate, backpack, result, directPickaxe, job.FullReward);
             job.Result = result;
             long minX;
             long minY;
             long maxX;
             long maxY;
             shape.Bounds(out minX, out minY, out maxX, out maxY);
+            job.RelicProbe = new RelicProbe(Relics, directPickaxe && gate.IsPlayer, minX, minY, maxX, maxY);
             int cx0 = (int)(minX >> WorldConstants.ChunkShift);
             int cx1 = (int)(maxX >> WorldConstants.ChunkShift);
             int cy0 = (int)(minY >> WorldConstants.ChunkShift);
@@ -792,12 +867,14 @@ namespace DeepMine
             long maxY;
             job.Shape.Bounds(out minX, out minY, out maxX, out maxY);
             int budget = cellBudget;
+            // Independent slices: never include another agent's edits between steps.
+            var openings = job.DirectPick ? Passages?.Begin(minX, minY, maxX, maxY) : null;
             terrain.BeginBatch();
             try
             {
                 while (budget > 0 && job.ChunkIndex < job.Chunks.Count)
                 {
-                    if (job.Backpack.FreeGrams < materials.LightestMassGrams)
+                    if (!job.FullReward && job.Backpack.FreeGrams < materials.LightestMassGrams)
                     {
                         job.ChunkIndex = job.Chunks.Count;
                         break;
@@ -810,7 +887,7 @@ namespace DeepMine
                         job.CursorY = long.MinValue;
                         continue;
                     }
-                    if (job.CursorY == long.MinValue && ChunkFullyInside(job.Shape, c) && TryTakeWholeChunk(ch, job))
+                    if (job.CursorY == long.MinValue && ChunkFullyInside(job.Shape, c) && TryTakeWholeChunk(ch, job, openings))
                     {
                         budget -= 512;
                         job.ChunkIndex++;
@@ -831,7 +908,12 @@ namespace DeepMine
                         {
                             if (job.Shape.Contains(x, y))
                             {
-                                TryTakeCell(x, y, job.Gate, job.Backpack, job.Result);
+                                if (TryTakeCell(x, y, job.Gate, job.Backpack, job.Result, job.FullReward,
+                                    x == job.Shape.CenterX && y == job.Shape.CenterY))
+                                {
+                                    openings?.Removed(x, y);
+                                    if (job.RelicProbe.Active) job.RelicProbe.Removed(x, y);
+                                }
                             }
                         }
                         budget -= (int)(sx1 - sx0 + 1);
@@ -849,6 +931,7 @@ namespace DeepMine
             {
                 terrain.EndBatch();
             }
+            openings?.Finish();
             if (job.ChunkIndex >= job.Chunks.Count)
             {
                 job.Done = true;
@@ -858,7 +941,7 @@ namespace DeepMine
         }
 
         /// <summary>Histogram fast path: a chunk fully inside the footprint is removed at once if everything fits.</summary>
-        private bool TryTakeWholeChunk(TerrainChunk ch, MiningJob job)
+        private bool TryTakeWholeChunk(TerrainChunk ch, MiningJob job, GameWorld.PassageProbe openings)
         {
             MineGate g = job.Gate;
             if (!g.IsPlayer && g.Tier < rights.MaxStratumTier)
@@ -883,7 +966,7 @@ namespace DeepMine
                 { return false; }
                 mass += count * def.MassGrams;
             }
-            if (!job.Backpack.CanFit(mass))
+            if (!job.FullReward && !job.Backpack.CanFit(mass))
             { return false; }
             for (int m = 1; m < ch.Histogram.Length; m++)
             {
@@ -891,7 +974,7 @@ namespace DeepMine
                 if (count == 0)
                 { continue; }
                 MaterialDef def = materials.Get((byte)m);
-                job.Backpack.Add((byte)m, count, def.MassGrams);
+                job.Backpack?.Add((byte)m, count, def.MassGrams);
                 job.Result.ByMaterial[m] += count;
                 job.Result.Removed += count;
                 job.Result.MassAdded += count * def.MassGrams;
@@ -904,6 +987,24 @@ namespace DeepMine
             {
                 job.Result.MinCellY = ch.Coord.OriginCellY;
             }
+            // This entire chunk is committed. Inspect only non-air cells in the ordinary job's row order
+            // before ClearChunk returns the buffer to the pool.
+            if (job.RelicProbe.Active)
+            {
+                for (int i = 0; i < WorldConstants.ChunkCellCount && job.RelicProbe.Active; ++i)
+                {
+                    if (ch.Cells[i] == WorldConstants.Air) continue;
+                    job.RelicProbe.Removed(ch.Coord.OriginCellX + (i & WorldConstants.ChunkMask),
+                        ch.Coord.OriginCellY + (i >> WorldConstants.ChunkShift));
+                }
+            }
+            if (openings != null)
+                for (int i = 0; i < WorldConstants.ChunkCellCount; i++)
+                    if (ch.Cells[i] != WorldConstants.Air)
+                        openings.Removed(ch.Coord.OriginCellX + (i & WorldConstants.ChunkMask),
+                            ch.Coord.OriginCellY + (i >> WorldConstants.ChunkShift));
+            if (ch.Coord.Equals(ChunkCoord.FromCell(job.Shape.CenterX, job.Shape.CenterY)))
+                job.Result.ImpactMaterial = terrain.GetMaterial(job.Shape.CenterX, job.Shape.CenterY);
             terrain.ClearChunk(ch);
             return true;
         }

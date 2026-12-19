@@ -396,14 +396,6 @@ namespace DeepMine
                     }
                     Button.SetInteractable(s == 0);
                     track.gameObject.SetActive(s == 1);
-                    if (s == 1)
-                    {
-                        Button.SetOffFg(Theme.Mid);
-                    }
-                    else
-                    {
-                        Button.ClearOffFg();
-                    }
                 }
                 bool changed = false;
                 if (lockShown != locked)
@@ -517,15 +509,15 @@ namespace DeepMine
         {
             UiButton b = Blank(parent, ButtonKind.Ghost, onClick);
             b.Rt.sizeDelta = new Vector2(32f, 32f);
-            Image ring = Sliced("Ring", b.Rt, R4Ring != null ? R4Ring : R4, Theme.Low);
+            Image ring = Sliced("Ring", b.Rt, R4Ring != null ? R4Ring : R4, ActionInk);
             ring.raycastTarget = false;
             Center(ring.rectTransform, 0f, 0f, 18f, 18f);
-            Image box = Sliced("Box", b.Rt, R4, Theme.Bone);
+            Image box = Sliced("Box", b.Rt, R4, ActionInk);
             box.raycastTarget = false;
             Center(box.rectTransform, 0f, 0f, 18f, 18f);
-            Image tick = Icon(b.Rt, Ic("check"), Theme.IconSmall, Theme.Ink900Solid);
+            Image tick = Icon(b.Rt, Ic("check"), Theme.IconSmall, Color.white);
             Center(tick.rectTransform, 0f, 0f, Theme.IconSmall, Theme.IconSmall);
-            Image dash = Flat("Dash", b.Rt, Theme.Ink900Solid);
+            Image dash = Flat("Dash", b.Rt, Theme.Bone);
             dash.raycastTarget = false;
             Center(dash.rectTransform, 0f, 0f, 10f, 2f);
             return new CheckBox(b, ring, box, tick, dash);
@@ -544,11 +536,7 @@ namespace DeepMine
             track.rectTransform.sizeDelta = new Vector2(count * itemWidth + 8f, itemHeight + 8f);
             Segmented seg = MakeSegmented(track.transform, count, itemWidth, itemHeight, 0f, onSelect);
             TopLeft(seg.Rt, 4f, 4f, seg.Rt.sizeDelta.x, itemHeight);
-            seg.ThumbImage.canvasRenderer.SetColor(Theme.ControlSelected);
-            for (int i = 0; i < count; i++)
-            {
-                seg.Items[i].SetFills(Theme.ControlFill, Theme.ControlHover);
-            }
+            seg.ThumbImage.canvasRenderer.SetColor(Theme.Amber);
             return seg;
         }
 
@@ -616,6 +604,7 @@ namespace DeepMine
 
         public void OnPointerEnter(PointerEventData eventData)
         {
+            if (!Hover && !held && !TryGetComponent<Scrollbar>(out _)) MineAudio.EnterHover(this, eventData);
             Hover = true;
             UiMotion.Tint(target.canvasRenderer, over, Theme.HoverTime);
             if (reveal != null)
@@ -626,6 +615,7 @@ namespace DeepMine
 
         public void OnPointerExit(PointerEventData eventData)
         {
+            MineAudio.ExitHover(this);
             Hover = false;
             if (held)
             { return; }
@@ -638,6 +628,7 @@ namespace DeepMine
 
         private void OnDisable()
         {
+            MineAudio.ExitHover(this);
             // A pooled or hidden row comes back at rest.
             if ((!Hover && !held) || target == null)
             { return; }

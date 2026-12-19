@@ -272,9 +272,9 @@ namespace DeepMine
             // The life story: who wants to read it opens it; it is closed by default and stays as the player left it.
             historyButton = UiKit.Blank(pane, ButtonKind.Ghost, ToggleHistory);
             UiKit.TopStrip(historyButton.Rt, -In, -In, y, FoldHeight);
-            Text fold = UiKit.Lift(UiKit.Line(historyButton.Rt, loc.T("recruit.history"), Theme.F15, Theme.Mid, TextAnchor.MiddleLeft));
+            Text fold = UiKit.Lift(UiKit.Line(historyButton.Rt, loc.T("recruit.history"), Theme.F15, UiKit.ActionInk, TextAnchor.MiddleLeft));
             UiKit.Stretch(fold.rectTransform, In, 0, 0, 0);
-            historyChevron = UiKit.Icon(historyButton.Rt, UiKit.Ic("chevron_down"), Theme.IconSmall, Theme.Mid);
+            historyChevron = UiKit.Icon(historyButton.Rt, UiKit.Ic("chevron_down"), Theme.IconSmall, UiKit.ActionInk);
             UiKit.Place(historyChevron.rectTransform, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(In + Mathf.Ceil(fold.preferredWidth) + Theme.S8 + Theme.IconSmall * 0.5f, 0f), new Vector2(Theme.IconSmall, Theme.IconSmall));
             historyBlock = UiKit.Rect("History", pane);
             historyGroup = historyBlock.gameObject.AddComponent<CanvasGroup>();
@@ -406,7 +406,7 @@ namespace DeepMine
             });
             UiKit.TopStrip(c.Button.Rt, 0f, 0f, index * CardStep, CardHeight);
             // The chosen applicant is the raised row of the list, with the bar of a selection on its left edge.
-            c.Button.SetSelectedColors(Theme.ControlSelected, Theme.Bone);
+            c.Button.SetSelectedColors(Theme.Amber, UiKit.ActionInk);
             c.Button.SetAccent(true, Theme.Bone);
             Image disc = UiKit.Pill("Disc", c.Button.Rt, Theme.ControlFill);
             disc.sprite = UiKit.CircleSprite;
@@ -415,21 +415,21 @@ namespace DeepMine
             UiKit.TopLeft(disc.rectTransform, In, Theme.S12, 48f, 48f);
             c.Shoulders = UiKit.Shoulders(disc.transform, 48f);
             c.Face = MinerPortrait.Badge(disc.transform, 48f);
-            c.Name = UiKit.Bold(c.Button.Rt, "", Theme.F18, Theme.Bone, TextAnchor.MiddleLeft);
+            c.Name = UiKit.Bold(c.Button.Rt, "", Theme.F18, UiKit.ActionInk, TextAnchor.MiddleLeft);
             c.Name.horizontalOverflow = HorizontalWrapMode.Overflow;
             UiKit.TopStrip(c.Name.rectTransform, In + 48f + Theme.S12, CardLevelWidth, 12f, 26f);
             // The price where the two work stats were (Q-M5): Amber, as every price. The stats are on the resume.
-            c.Sub = UiKit.Bold(c.Button.Rt, "", Theme.F15, Theme.Amber, TextAnchor.MiddleLeft);
+            c.Sub = UiKit.Bold(c.Button.Rt, "", Theme.F15, UiKit.ActionGain, TextAnchor.MiddleLeft);
             c.Sub.horizontalOverflow = HorizontalWrapMode.Overflow;
             UiKit.TopStrip(c.Sub.rectTransform, In + 48f + Theme.S12, In + 24f, 40f, 20f);
-            c.Level = UiKit.Bold(c.Button.Rt, "", Theme.F18, Theme.Bone, TextAnchor.MiddleRight);
+            c.Level = UiKit.Bold(c.Button.Rt, "", Theme.F18, UiKit.ActionInk, TextAnchor.MiddleRight);
             c.Level.horizontalOverflow = HorizontalWrapMode.Overflow;
             UiKit.Place(c.Level.rectTransform, new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(-In, -12f), new Vector2(36f, 26f));
             c.Ore = UiKit.Icon(c.Button.Rt, null, Theme.IconInline, Color.white);
             UiKit.Place(c.Ore.rectTransform, new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(-(In + 36f + Theme.S4), -15f), new Vector2(Theme.IconInline, Theme.IconInline));
-            c.Held = UiKit.Icon(c.Button.Rt, UiKit.Ic("hold"), 16f, Theme.Mid);
+            c.Held = UiKit.Icon(c.Button.Rt, UiKit.Ic("hold"), 16f, UiKit.ActionDetail);
             UiKit.Place(c.Held.rectTransform, new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(-In, -42f), new Vector2(16f, 16f));
-            c.Unseen = UiKit.Pill("New", c.Button.Rt, Theme.Bone);
+            c.Unseen = UiKit.Pill("New", c.Button.Rt, UiKit.ActionInk);
             c.Unseen.sprite = UiKit.CircleSprite;
             c.Unseen.type = Image.Type.Simple;
             c.Unseen.raycastTarget = false;
@@ -842,18 +842,18 @@ namespace DeepMine
             float stamina = 0f;
             if (cmp != null)
             {
-                rate = cmp.Resume.mineRate;
+                rate = cmp.MineRate;
                 speed = cmp.WalkSpeed * 3.6f;
-                stamina = cmp.Resume.maxStamina;
+                stamina = cmp.MaxStamina;
             }
             else if (n > 0)
             {
                 for (int i = 0; i < n; i++)
                 {
-                    Resume o = w.Crew.Workers[i].Resume;
-                    rate += o.mineRate;
-                    speed += w.Crew.Workers[i].WalkSpeed * 3.6f;
-                    stamina += o.maxStamina;
+                    var worker = w.Crew.Workers[i];
+                    rate += worker.MineRate;
+                    speed += worker.WalkSpeed * 3.6f;
+                    stamina += worker.MaxStamina;
                 }
                 rate /= n;
                 speed /= n;
@@ -864,19 +864,20 @@ namespace DeepMine
             compareButton.Rt.sizeDelta = new Vector2(Mathf.Ceil(compareButton.Label.preferredWidth) + 12f + 4f + 16f + 8f, 32f);
             compareButton.Rt.gameObject.SetActive(n > 0);
             replaceTip.SetLocked(cmp != null ? null : loc.T("recruit.replace_pick"));
-            statValues[0].text = Num(r.mineRate, "0.00") + loc.T("unit.per_sec");
-            float speedKmh = w.PreviewHire(r).WalkSpeedMps * 3.6f;
+            HirePreview offer = w.PreviewHire(r);
+            statValues[0].text = Num(offer.MineRate, "0.00") + loc.T("unit.per_sec");
+            float speedKmh = offer.WalkSpeedMps * 3.6f;
             statValues[1].text = Num(speedKmh, "0.0") + " km/h";
-            statValues[2].text = Num(r.maxStamina, "0");
+            statValues[2].text = Num(offer.MaxStamina, "0.##");
             for (int i = 0; i < statValues.Length; i++)
             {
                 // The change reads with its value: 8 px left of the value's first digit, not at a column 70-130 px away (S4).
                 float valueWidth = Mathf.Ceil(statValues[i].preferredWidth);
                 statDeltas[i].rectTransform.anchoredPosition = new Vector2(-(valueWidth + Theme.S8), 0f);
             }
-            SetDelta(statDeltas[0], r.mineRate - rate, has, "0.00");
+            SetDelta(statDeltas[0], offer.MineRate - rate, has, "0.00");
             SetDelta(statDeltas[1], speedKmh - speed, has, "0.0");
-            SetDelta(statDeltas[2], r.maxStamina - stamina, has, "0");
+            SetDelta(statDeltas[2], offer.MaxStamina - stamina, has, "0.##");
         }
 
         // ------------------------------------------------------------------ overhaul v5: chips, seen, hold
