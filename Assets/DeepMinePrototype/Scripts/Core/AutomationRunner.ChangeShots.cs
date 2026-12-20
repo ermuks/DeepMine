@@ -104,6 +104,22 @@ namespace DeepMine
                 if (front.MenuAudioOpen) front.ToggleMenuAudio();
                 yield return WaitReal(.7f);
                 host.CloseMainMenu();
+            }
+            // Both the settings review and the sound review exercise the player's field controls.
+            if (review)
+            {
+                if (w.StagePhase == StagePhase.Hub)
+                {
+                    yield return StageWaitHub(w, front, 6f);
+                    front.StageHubPress(1);
+                    yield return StageWaitDig(w, front, 6f);
+                }
+                Check(log, "player joins the field before the HUD review",
+                    w.StagePhase == StagePhase.Running && !w.DispatchOnly && !w.Player.StageHidden &&
+                    !front.StageFading && !front.StageHubOpen, w.StagePhase.ToString());
+            }
+            if (audio != null)
+            {
                 audio.Note("walk");
                 double px = w.Player.Motor.X, py = w.Player.Motor.Y;
                 PixelPlacePlayer(w, 13, 0);
@@ -198,14 +214,14 @@ namespace DeepMine
             yield return WaitReal(1.0f);
             Check(log, "office upgrade shortens the next regular guarantee", w.DrawGuarantee(0)<DrawCatalog.Guarantee(0),w.DrawGuarantee(0).ToString());
             int crew = w.Crew.Workers.Count;
-            var beforeDraw=w.Wallet.BalanceCents;
-            long packCost=w.DrawCost(0,10);
+            var drawDebit = WatchPurchase(w, SpendKind.Other, "draw.ten");
+            long packCost = w.DrawCost(0, 10);
             yield return UiBClick(front.DrawTenRect);
             yield return WaitReal(.42f);
             yield return UiBShot(outDir, "c06_opening");
             yield return WaitReal(2.7f);
-            Check(log, "one purchase grants ten results and the first worker", front.DrawFinished && w.DrawCount==10 &&
-                w.DrawHires>0 && w.Crew.Count==crew+w.DrawHires && w.Wallet.BalanceCents==beforeDraw-packCost, crew + " -> " + w.Crew.Count);
+            Check(log, "one purchase grants ten results and the first worker", front.DrawFinished && w.DrawCount == 10 &&
+                w.DrawHires > 0 && w.Crew.Count == crew + w.DrawHires && drawDebit(packCost), crew + " -> " + w.Crew.Count);
             yield return UiBShot(outDir, "c07_results");
             front.StageBack();
             front.StageBack();

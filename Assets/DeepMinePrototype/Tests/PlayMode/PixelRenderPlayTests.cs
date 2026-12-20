@@ -171,8 +171,21 @@ namespace DeepMine.Tests
                 yield return Boot();
                 var host = GameBootstrap.Instance;
                 host.CloseMainMenu();
+                if (host.IsPaused) host.TogglePause();
+                if (host.World.StagePhase == StagePhase.Hub) host.World.StartStage();
                 yield return null;
-                var rig = host.Characters.GetComponentInChildren<CharacterVisualRig>();
+                yield return StagePlayWait.AfterDeparture(host);
+
+                // The starter worker can be the first visible rig and has a different scale.
+                var player = host.World.Player;
+                Assert.IsFalse(player.StageHidden);
+                Assert.IsTrue(host.Characters.TryGetHand(player.Id, out var hand));
+                Assert.IsTrue(host.Characters.TryGetRig(player.Id, out var playerRoot, out _, out _));
+                var matches = System.Array.FindAll(host.Characters.GetComponentsInChildren<CharacterVisualRig>(),
+                    candidate => candidate.transform.position == playerRoot &&
+                    candidate.Joint(RigJoint.NearHand).position == hand);
+                Assert.AreEqual(1, matches.Length, "Expected a unique rig matching the player's root and hand");
+                var rig = matches[0];
                 Assert.IsNotNull(rig);
                 rig.ResetPose();
                 rig.SetTool(null);

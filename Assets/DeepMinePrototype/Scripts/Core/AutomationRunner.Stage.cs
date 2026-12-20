@@ -136,13 +136,37 @@ namespace DeepMine
             yield return WaitReal(0.6f);
         }
 
+        // Workers keep selling ore and incurring upkeep while the UI processes the click.
+        // Check the exact category charge, total spending and net balance independently.
+        private static System.Func<long, bool> WatchPurchase(GameWorld world, SpendKind kind, string label)
+        {
+            var wallet = world.Wallet;
+            var balance = wallet.BalanceCents;
+            var earned = wallet.LifetimeEarnedCents;
+            var spent = wallet.LifetimeSpentCents;
+            var category = wallet.SpentBy[(int)kind];
+            var upkeep = wallet.SpentBy[(int)SpendKind.Upkeep];
+            return price =>
+            {
+                var charge = wallet.SpentBy[(int)kind] - category;
+                var runningCosts = wallet.SpentBy[(int)SpendKind.Upkeep] - upkeep;
+                var income = wallet.LifetimeEarnedCents - earned;
+                var delta = wallet.BalanceCents - balance;
+                Debug.Log("[DeepMine][Purchase] " + label + " price=" + price + " charge=" + charge +
+                    " income=" + income + " upkeep=" + runningCosts + " balanceDelta=" + delta);
+                return price > 0 && charge == price && income >= 0 && runningCosts >= 0 &&
+                       wallet.LifetimeSpentCents - spent == price + runningCosts &&
+                       delta == income - price - runningCosts;
+            };
+        }
+
         // Exercise the same category buttons, individual stamps, and management
         // handoff in the windowed stage run and the offscreen screenshot checks.
         private IEnumerator BuyNotebookNode(StringBuilder log, FrontEnd front, PlayerNode node)
         {
             var w = host.World;
             long price = w.TrainingCost(node);
-            var before = w.Wallet.BalanceCents;
+            var debit = WatchPurchase(w, SpendKind.Upgrade, node.Id);
             var tile = front.TrainingNodeRect(node);
             Check(log, "the next notebook stamp can be selected", tile != null && w.TrainingOpen(node), node.Id);
             yield return UiBClick(tile);
@@ -152,7 +176,7 @@ namespace DeepMine
             yield return UiBClick(front.TrainingBuyRect);
             yield return WaitReal(.55f);
             Check(log, "one notebook price buys exactly one rank",
-                price > 0 && w.Wallet.BalanceCents == before - price && w.TrainingLevel(node.Skill) == node.Level,
+                debit(price) && w.TrainingLevel(node.Skill) == node.Level,
                 node.Id + " " + node.Level + " for " + price);
         }
 
@@ -216,7 +240,7 @@ namespace DeepMine
         private IEnumerator BuyOfficeRecruitment(StringBuilder log, FrontEnd front, string burstDir)
         {
             var w = host.World;
-            var cash = w.Wallet.BalanceCents;
+            var debit = WatchPurchase(w, SpendKind.Upgrade, "crew.recruit");
             long price = w.Upgrades.NextCost(w.Defs.GetUpgrade("crew.recruit"));
             yield return UiBClick(front.SkillNodeRect("crew.recruit"));
             yield return WaitReal(.35f);
@@ -225,7 +249,7 @@ namespace DeepMine
             if (burstDir != null) yield return StageAppearBurst(front, burstDir);
             yield return WaitReal(.45f);
             Check(log, "hiring unlocks at the quoted price", w.Upgrades.Level("crew.recruit") == 1 &&
-                price > 0 && cash - price == w.Wallet.BalanceCents, price.ToString(CultureInfo.InvariantCulture));
+                debit(price), price.ToString(CultureInfo.InvariantCulture));
         }
 
         /// <summary>Capture the two management branches revealed when hiring opens.</summary>

@@ -45,6 +45,10 @@ namespace DeepMine.Tests
                 var w = host.World;
                 w.RestoreStage(2, false, 540, -300, 0);
                 w.StartStage();
+                // Let the HUD process the departure before positioning the camera and mouse.
+                yield return null;
+                yield return StagePlayWait.AfterDeparture(host);
+                Assert.IsFalse(host.Hud.Front.StageHubOpen || w.Player.StageHidden, "Player must be in the mine");
                 DebugWorldTools.Carve(w, 37, -9, 43, -1);
                 var m = w.Player.Motor;
                 mouse = InputSystem.AddDevice<Mouse>(AutomationInput.InjectedPrefix + "Ceiling");
