@@ -192,6 +192,11 @@ namespace DeepMine
         public CrewBarrier Barrier;
         internal bool FrameDescent;
         internal bool ShaftReturn;
+        // An exhausted loaded sale search may hand the caller a verified prefix.
+        // Never put a prefix into Steps or publish it as a successful sale route.
+        internal bool AllowHaulPrefix;
+        internal int HaulX, HaulY, BestHaul, BestHaulDistance;
+        internal PathQuery HaulPrefix;
         public QueryStatus Status = QueryStatus.Queued;
         public string FailReason;
         public int StartNx;
@@ -487,6 +492,9 @@ namespace DeepMine
             SearchState s = statePool.Count > 0 ? statePool.Pop() : new SearchState();
             s.Reset();
             q.Search = s;
+            q.HaulPrefix = null;
+            q.BestHaul = -1;
+            q.BestHaulDistance = int.MaxValue;
             q.Status = QueryStatus.Running;
             q.Expanded = 0;
             long startKey = GroundKey(q.StartNx, q.StartNy);
@@ -559,6 +567,17 @@ namespace DeepMine
                     Reconstruct(q, s, idx);
                     return used;
                 }
+                if (q.AllowHaulPrefix && !q.NoAllowance && !q.JoinStage && canStop &&
+                    ny >= q.StartNy + WorldConstants.NavChunkSize && ny <= q.HaulY)
+                {
+                    int distance = Math.Abs(nx - q.HaulX) + q.HaulY - ny;
+                    if (distance < q.BestHaulDistance &&
+                        distance < Math.Abs(q.StartNx - q.HaulX) + q.HaulY - q.StartNy)
+                    {
+                        q.BestHaul = idx;
+                        q.BestHaulDistance = distance;
+                    }
+                }
                 bool timed = false;
                 if (canStop && q.Mode == GoalMode.Evaluator)
                 {
@@ -624,6 +643,13 @@ namespace DeepMine
             {
                 // An evaluator that threw its own result away at the end has said why (ISearchFinish).
                 q.FailReason = s.Heap.Count == 0 ? "unreachable" : "search_limit";
+                if (q.AllowHaulPrefix && q.Mode == GoalMode.Predicate && !q.NoAllowance && !q.JoinStage &&
+                    q.FailReason == "search_limit" && q.BestHaul >= 0)
+                {
+                    var leg = new PathQuery { StartNx = q.StartNx, StartNy = q.StartNy, Barrier = q.Barrier };
+                    Fill(leg, s, q.BestHaul);
+                    if (!leg.Barrier.BlocksRoute(nav, leg)) q.HaulPrefix = leg;
+                }
             }
         }
 

@@ -2037,6 +2037,12 @@ namespace DeepMine
             if (a.IsCartDriver && !a.Backpack.IsEmpty && a.CartDeparture < 0)
                 a.CartDeparture = a.Motor.DistanceTravelled;
             q.FreshRoute = a.IsCartDriver;
+            if (w.ContinuousMining && !a.Backpack.IsEmpty && !a.Dismissing && !q.Barrier.Active &&
+                w.StageSalePoint is Facility target && target.y > a.Motor.Y)
+            {
+                q.AllowHaulPrefix = true;
+                w.Nav.NodeOfFoot(target.x, target.y, out q.HaulX, out q.HaulY);
+            }
             q.MaxNodes = w.Defs.Balance.workerPathMaxNodes;
             a.Query = q;
             SetState(a, WorkerState.ReturningToCamp);
@@ -2057,6 +2063,15 @@ namespace DeepMine
                 a.Query = null;
                 if (q.Status != QueryStatus.Succeeded)
                 {
+                    // Keep the sale goal pending. This is real travel, never a sale or an arrival.
+                    if (q.Status == QueryStatus.Failed && q.HaulPrefix != null && q.FailReason == "search_limit" &&
+                        q.HaulPrefix.StartNx == a.Motor.Nx && q.HaulPrefix.StartNy == a.Motor.Ny &&
+                        q.StartNx == a.Motor.Nx && q.StartNy == a.Motor.Ny &&
+                        !w.CrewBarrier.WithCrewHeat(w).BlocksRoute(w.Nav, q.HaulPrefix))
+                    {
+                        a.Motor.SetPath(w, a, q.HaulPrefix.Steps);
+                        return;
+                    }
                     // A sign can deliberately close the only route to camp.
                     // Keep the load and retry instead of teleporting past it.
                     if (q.Barrier.Active && q.Mode == GoalMode.Predicate && w.StageSalePoint is Facility post &&
@@ -2069,7 +2084,18 @@ namespace DeepMine
                             return;
                         }
                     }
-                    if (!q.Barrier.Active) RegisterFailure(a);
+                    // The hierarchy searches terrain before signs and heat are applied.
+                    // An exhausted terrain component is distinct from a blocked route.
+                    bool isolated = q.Status == QueryStatus.Failed && q.Barrier.Active && w.ContinuousMining &&
+                        !a.Dismissing && !a.Backpack.IsEmpty && !w.SignPlaced &&
+                        q.StartNx == a.Motor.Nx && q.StartNy == a.Motor.Ny &&
+                        !w.CrewAlert && q.Mode == GoalMode.Predicate && q.UsedHierarchy &&
+                        q.AllowJumps && q.FailReason == "unreachable";
+                    if (!q.Barrier.Active || isolated)
+                    {
+                        RegisterFailure(a);
+                        if (isolated && a.State != WorkerState.ReturningToCamp) return;
+                    }
                     SetState(a, WorkerState.Stuck);
                     a.DecisionTimer = 3f;
                     return;
