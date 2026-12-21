@@ -168,14 +168,20 @@ namespace DeepMine
             HireLevelCostWeightPermille = hireLevelCostWeightPermille;
         }
 
-        /// <summary>Spec 4 table from the tiers: stage 1 = FirstStageLevel, stage k = its tier's levels below the next tier.</summary>
-        public static RecruitStageDef[] DefaultStages(ProgressionRules rules)
+        private static int RequiredStageCount(ProgressionRules rules)
         {
             int count = 1;
             for (int t = 1; t <= rules.MaxTier; t++)
             {
                 count = Math.Max(count, rules.RecruitStageOfTier(t));
             }
+            return count;
+        }
+
+        /// <summary>Spec 4 table from the tiers: stage 1 = FirstStageLevel, stage k = its tier's levels below the next tier.</summary>
+        public static RecruitStageDef[] DefaultStages(ProgressionRules rules)
+        {
+            int count = RequiredStageCount(rules);
             RecruitStageDef[] s = new RecruitStageDef[count];
             for (int k = 1; k <= count; k++)
             {
@@ -216,11 +222,7 @@ namespace DeepMine
             {
                 throw new InvalidDataException("Recruit stages: the table is empty.");
             }
-            int needed = 1;
-            for (int t = 1; t <= rules.MaxTier; t++)
-            {
-                needed = Math.Max(needed, rules.RecruitStageOfTier(t));
-            }
+            int needed = RequiredStageCount(rules);
             if (table.Length < needed)
             {
                 throw new InvalidDataException("Recruit stages: " + table.Length + " stages, the tiers open up to stage " + needed + ".");
@@ -294,6 +296,11 @@ namespace DeepMine
             NextResumeAt = defs.Recruitment.firstResumeImmediately ? now : now + IntervalSeconds(1f);
         }
 
+        private void ScheduleNext(double now, float rateMultiplier)
+        {
+            NextResumeAt = now + IntervalSeconds(rateMultiplier) / Math.Max(0.01f, TestTimeScale);
+        }
+
         /// <summary>
         /// At most one arrival per call, never a burst for the time the queue was stopped. A full queue pushes out the lowest
         /// seen unkept resume, or stops (no silent loss of unseen resumes, D9 N10). O(1) until an arrival is due, then O(queue).
@@ -317,7 +324,7 @@ namespace DeepMine
                 {
                     // Freed only because the player looked at a resume: it stays one more interval (critique M1).
                     SetBlocked(false, now);
-                    NextResumeAt = now + IntervalSeconds(rateMultiplier) / Math.Max(0.01f, TestTimeScale);
+                    ScheduleNext(now, rateMultiplier);
                     return;
                 }
                 SetBlocked(false, now);
@@ -337,7 +344,7 @@ namespace DeepMine
             SetBlocked(false, now);
             Resume r = Generate(++Serial, talentLevel, now, unlockedStage);
             Pending.Add(r);
-            NextResumeAt = now + IntervalSeconds(rateMultiplier) / Math.Max(0.01f, TestTimeScale);
+            ScheduleNext(now, rateMultiplier);
             if (ResumeArrived != null)
             {
                 ResumeArrived(r);
@@ -393,6 +400,10 @@ namespace DeepMine
             return rng.Range(lo, hi);
         }
 
+        // Empty lists still consume the same flavour roll as a one-entry list.
+        private static int RollText(DeterministicRandom flavor, LocList list) =>
+            flavor.Range(0, Math.Max(1, list?.Count ?? 1));
+
         /// <summary>A stage-1 resume (level 1): deterministic from (world seed, serial, talent level).</summary>
         public Resume Generate(int serial, int talentLevel, double now)
         {
@@ -416,18 +427,18 @@ namespace DeepMine
             r.moveKmh = (float)Math.Round(Shifted(rd.moveKmhMin, rd.moveKmhMax, shift, stats), 1);
             r.maxStamina = (float)Math.Round(Shifted(rd.staminaMin, rd.staminaMax, shift, stats));
             ResumeTextData t = defs.ResumeText;
-            r.surname = flavor.Range(0, Math.Max(1, t.surnames != null ? t.surnames.Count : 1));
-            r.givenName = flavor.Range(0, Math.Max(1, t.givenNames != null ? t.givenNames.Count : 1));
+            r.surname = RollText(flavor, t.surnames);
+            r.givenName = RollText(flavor, t.givenNames);
             r.age = flavor.Range(rd.ageMin, rd.ageMax + 1);
             r.variant = flavor.Range(1, 7);
             r.hue = flavor.Range(-0.08f, 0.08f);
-            r.school = flavor.Range(0, Math.Max(1, t.schools != null ? t.schools.Count : 1));
-            r.major = flavor.Range(0, Math.Max(1, t.majors != null ? t.majors.Count : 1));
-            r.hobby = flavor.Range(0, Math.Max(1, t.hobbies != null ? t.hobbies.Count : 1));
-            r.skill = flavor.Range(0, Math.Max(1, t.skills != null ? t.skills.Count : 1));
-            r.family = flavor.Range(0, Math.Max(1, t.families != null ? t.families.Count : 1));
-            r.previousJob = flavor.Range(0, Math.Max(1, t.previousJobs != null ? t.previousJobs.Count : 1));
-            r.motivation = flavor.Range(0, Math.Max(1, t.motivations != null ? t.motivations.Count : 1));
+            r.school = RollText(flavor, t.schools);
+            r.major = RollText(flavor, t.majors);
+            r.hobby = RollText(flavor, t.hobbies);
+            r.skill = RollText(flavor, t.skills);
+            r.family = RollText(flavor, t.families);
+            r.previousJob = RollText(flavor, t.previousJobs);
+            r.motivation = RollText(flavor, t.motivations);
             int k = ClampStage(stage);
             r.stage = k;
             r.level = RollLevel(serial, k);

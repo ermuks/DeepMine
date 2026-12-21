@@ -10,10 +10,11 @@ namespace DeepMine.Tests
         // completed previous floor prepared. No player swings or seeded loot.
         private static void Recruit(GameWorld w,int tier)
         {
+            Assert.AreEqual(tier,w.DrawBand);
             int start=w.Crew.ActiveCount;
-            for(int i=0;i<DrawCatalog.Guarantee(tier);i++)
+            for(int i=0;i<w.DrawGuarantee(0);i++)
             {
-                Assert.IsTrue(w.TryDraw(tier,1,w.DrawCost(tier,1),out _));
+                Assert.IsTrue(w.TryDraw(0,1,w.DrawCost(0,1),out _));
                 if (w.Crew.ActiveCount>start) return;
             }
             Assert.Fail("Missed the listed guarantee");
@@ -26,8 +27,7 @@ namespace DeepMine.Tests
             w.RestoreStage(previous,stage>1,540,-(long)(w.StageDepthOf(stage-1)*100),0);
             w.StageUnlocked=stage;
             w.Wallet.Earn(new System.Numerics.BigInteger(long.MaxValue)*100);
-            int tier=0;
-            while(tier+1<DrawCatalog.TierCount && w.DrawUnlocked(tier+1)) tier++;
+            int tier=w.DrawBand;
             int rank=stage>=11 ? 10 : stage>=7 ? 5 : 0;
             foreach(var id in new[]{"crew.range","crew.backpack","crew.moveSpeed","crew.mineRate","crew.talent"})
             {
@@ -93,7 +93,8 @@ namespace DeepMine.Tests
             Assert.Greater(atTwentyFive,atTwenty);
             Assert.Less(atTwentyFive,atTwenty*4);
             w.Recruitment.HiredCount=1000;
-            Assert.Greater(w.DrawCost(7,10),atTwentyFive);
+            Assert.Greater(w.DrawCost(0,10),atTwentyFive);
+            Assert.Greater(w.DrawUnitAfter(1),w.DrawUnitAfter(0));
         }
 
         [Test]

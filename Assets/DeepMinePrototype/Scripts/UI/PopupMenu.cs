@@ -62,12 +62,7 @@ namespace DeepMine
             }
             blocker = UiKit.Flat("MenuBlocker", layer, Theme.Clear);
             UiKit.Stretch(blocker.rectTransform, 0, 0, 0, 0);
-            Button b = blocker.gameObject.AddComponent<Button>();
-            b.transition = Selectable.Transition.None;
-            Navigation nav = b.navigation;
-            nav.mode = Navigation.Mode.None;
-            b.navigation = nav;
-            b.onClick.AddListener(Close);
+            WindowDismiss.Bind(blocker, Close);
             panel = UiKit.Rect("Menu", blocker.transform);
             panel.anchorMin = Vector2.zero;
             panel.anchorMax = Vector2.zero;

@@ -20,8 +20,7 @@ namespace DeepMine
         private Language hintedLanguage;
         private bool surveyAnnounced;
 
-        private string DigText(string ko, string en, string ja) =>
-            loc.IsKorean ? ko : loc.Current == Language.Japanese ? ja : en;
+        private string DigText(string ko, string en, string ja) => ColonyText(ko, en, ja);
 
         private string FindName(FindKind kind)
         {
@@ -47,7 +46,7 @@ namespace DeepMine
                 case FindKind.Partition: return DigText("통로 열기", "Break through", "道を開く");
                 case FindKind.Fossil:
                     return w.Exploration.Fossils > 0 ? DigText("넓게 파기", "Wide cut", "広く掘る") :
-                        DigText("유물 탐지 +22 m", "Relic signal +22 m", "遺物探知 +22 m");
+                        DigText("도감 예측 +22 m", "Relic forecast +22 m", "図鑑予測 +22 m");
                 case FindKind.Spring: return DigText("30초간 채굴 속도 +25%", "Dig speed +25% for 30s", "30秒間採掘速度 +25%");
                 case FindKind.Oil: return DigText("시료 채취", "Take sample", "試料を採取");
                 case FindKind.Crystal: return DigText("부채꼴 연쇄", "Fan out", "扇状に連鎖");
@@ -106,9 +105,9 @@ namespace DeepMine
             if (f.Kind == FindKind.Oil && !w.OilPipeInstalled)
                 reward = DigText("시료 ", "Samples ", "試料 ") + UiFmt.Count(w.Exploration.OilSamples);
             else if (f.Kind == FindKind.Fossil && w.Exploration.Fossils == 1)
-                reward = DigText("유물 탐지 +22 m", "Relic signal +22 m", "遺物探知 +22 m");
+                reward = DigText("도감 예측 +22 m", "Relic forecast +22 m", "図鑑予測 +22 m");
             else if (f.Kind == FindKind.Crystal && w.Exploration.Crystals == 1)
-                reward = DigText("유물 탐지 +9 m", "Relic signal +9 m", "遺物探知 +9 m");
+                reward = DigText("도감 예측 +9 m", "Relic forecast +9 m", "図鑑予測 +9 m");
             else if (f.Kind == FindKind.Crystal || f.Kind == FindKind.Cavern)
                 reward = DigText("발광균 주변 연쇄 +1", "Glowcaps · Chain +1", "光る菌の周囲で連鎖 +1");
             else if (f.Kind == FindKind.Spring) reward = FindAction(f.Kind);
@@ -174,6 +173,7 @@ namespace DeepMine
                 return;
             }
             decimal rate = w.SellMultiplierPermille;
+            if (w.ContinuousMining) rate *= w.Market.Rate(m) / (decimal)OreMarket.Par;
             if (m == hintedMat && kind == hintedKind && rate == hintedRate && hintedLanguage == loc.Current) return;
             hintedMat = m;
             hintedKind = kind;
@@ -188,9 +188,40 @@ namespace DeepMine
             // Ordinary rock stays quiet. Put a comparable sale value on an
             // exposed mineral, next to the aim circle rather than on a panel.
             if (d.IsRock || m == w.Generator.MagmaMaterial) { hintedMat = 0; return; }
-            var price = SaleService.PriceOf(d, 1000L * Mathf.Max(1, Fmt.MassDivisor), rate) / d.MassGrams;
+            var price = w.ContinuousMining ? w.MarketUnitPrice(m) :
+                SaleService.PriceOf(d, 1000L * Mathf.Max(1, Fmt.MassDivisor), rate) / d.MassGrams;
             string name = loc.Has("material." + d.Key) ? loc.T("material." + d.Key) : d.Name(loc.IsKorean);
             ShowFindHint(FindKind.Vein, name + "  ·  " + UiFmt.Money(price) + "/kg", Theme.Amber);
+        }
+
+        // Use the same intact, revealed rock that carries the black drop. An
+        // unseen player's position (especially while watching) is not a target.
+        private void TryShowOilTrace()
+        {
+            if (surveyAnnounced || w.DispatchOnly || w.OilFieldReached || w.OilPipeInstalled ||
+                w.OilSamplesUsed >= GameWorld.SurveyLimit || ColonyMapOpen || w.ReturningToPost ||
+                host.IsPaused || UiTime.Now < findUntil || UiTime.Now < paidHintUntil ||
+                findShown != w.FindSerial || !(host is GameBootstrap game) || game.AimNearMagma ||
+                game.TerrainView == null) return;
+            var area = hud.LogicalSize;
+            for (int i = 0; i < w.LocalFinds.Count; ++i)
+            {
+                var drop = w.LocalFinds[i];
+                if (drop.Kind != FindKind.Oil || !game.TerrainView.CanShowClue(drop.X, drop.Y) ||
+                    !w.Terrain.IsSolid(drop.X, drop.Y)) continue;
+                var at = FindPoint(drop.X, drop.Y);
+                if (at.x < 24 || at.x > area.x - 24 || at.y < 100 || at.y > area.y - 138) continue;
+                hintedX = drop.X;
+                hintedY = drop.Y;
+                hintedMat = 0;
+                surveyAnnounced = true;
+                findUntil = UiTime.Now + 3f;
+                ShowFindHint(FindKind.Oil,
+                    DigText("검은 방울을 캐서 원유 시료 채취",
+                        "Mine black drops for oil samples", "黒いしずくを掘って原油を採取"),
+                    Theme.Amber);
+                break;
+            }
         }
 
         private void TickExplorationView(float dt)
@@ -205,18 +236,7 @@ namespace DeepMine
             if (findLayer == null) BuildFindLayer();
             if (!findLayer.gameObject.activeSelf) findLayer.gameObject.SetActive(true);
             if (w.StageBaseDepth < 600) surveyAnnounced = false;
-            else if (!surveyAnnounced && !w.OilPipeInstalled)
-            {
-                surveyAnnounced = true;
-                hintedX = DMath.CellOfMeters(w.Player.Motor.X);
-                hintedY = DMath.CellOfMeters(w.Player.Motor.Y);
-                hintedMat = 0;
-                findUntil = UiTime.Now + 3f;
-                ShowFindHint(FindKind.Oil,
-                    DigText("검은 방울을 캐서 원유 시료 채취",
-                        "Mine black drops for oil samples", "黒いしずくを掘って原油を採取"),
-                    Theme.Amber);
-            }
+            else TryShowOilTrace();
             Vector2 size = hud.LogicalSize;
             if (findShown != w.FindSerial)
             {

@@ -77,7 +77,7 @@ namespace DeepMine.Tests
                 Assert.IsNotNull(front.ColonyButtonRect);
                 var labelText = front.ColonyButtonRect.GetComponentInChildren<Text>();
                 var loc = w.Defs.Loc;
-                Assert.AreEqual(loc.IsKorean ? "갱도 지도" : loc.Current == Language.Japanese ? "坑道地図" : "Mine map",
+                Assert.AreEqual(loc.IsKorean ? "지도" : loc.Current == Language.Japanese ? "地図" : "Map",
                     labelText.text.Replace('\u00a0', ' '));
                 Assert.LessOrEqual(labelText.preferredWidth, labelText.rectTransform.rect.width + 1, labelText.text);
                 int zoom = host.CameraCtl.ZoomIndex;

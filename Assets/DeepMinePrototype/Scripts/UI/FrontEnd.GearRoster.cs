@@ -10,6 +10,7 @@ namespace DeepMine
         {
             internal RectTransform Line;
             internal Text Name, Grade;
+            internal RankStars Stars;
             internal MinerPortrait Portrait;
             internal WorkerAgent Worker;
             internal readonly Image[] Art=new Image[3], Ready=new Image[3];
@@ -73,7 +74,7 @@ namespace DeepMine
         {
             gearRoster=UiKit.Rect("Equipment roster",frame);
             UiKit.TopLeft(gearRoster,0,0,1168,534);
-            FieldText(gearRoster,ColonyText("인부","Worker","作業員"),42,20,236,48,Theme.F18,Theme.Bone);
+            FieldText(gearRoster,ColonyText("– 미제작","– Unmade","– 未製作"),34,20,106,48,Theme.F15,Theme.Mid);
             previousKitPage=StaffArrow(gearRoster,"Gear page back",true,144,19,()=>{kitPage--;RefreshWorkshop();});
             kitPageLabel=FieldText(gearRoster,"",199,19,104,50,Theme.F18,Theme.Bone,TextAnchor.MiddleCenter);
             nextKitPage=StaffArrow(gearRoster,"Gear page forward",false,308,19,()=>{kitPage++;RefreshWorkshop();});
@@ -94,7 +95,8 @@ namespace DeepMine
                 UiKit.TopLeft(owner.Rt,0,0,340,68);
                 row.Portrait=MinerPortrait.Place(owner.Rt,0,Vector2.zero,new Vector2(43,6),1,56);
                 row.Name=FieldText(owner.Rt,"",92,4,232,34,Theme.F18,UiKit.ActionInk);
-                row.Grade=FieldText(owner.Rt,"",92,36,232,26,Theme.F15,UiKit.ActionDetail);
+                row.Stars=RankStars.Add(owner.Rt,1,92,41,80,16);
+                row.Grade=FieldText(owner.Rt,"",182,36,142,26,Theme.F15,UiKit.ActionDetail);
                 row.Name.supportRichText=false;
                 for(int j=0;j<3;j++)
                 {
@@ -124,6 +126,9 @@ namespace DeepMine
         {
             int pages=Mathf.Max(1,(count+GearPageSize-1)/GearPageSize);
             kitPage=Mathf.Clamp(kitPage,0,pages-1);
+            kitPageLabel.gameObject.SetActive(pages>1);
+            previousKitPage.Rt.gameObject.SetActive(pages>1);
+            nextKitPage.Rt.gameObject.SetActive(pages>1);
             previousKitPage.SetInteractable(kitPage>0);
             nextKitPage.SetInteractable(kitPage<pages-1);
             kitPageLabel.text=(kitPage+1)+" / "+pages;
@@ -137,7 +142,8 @@ namespace DeepMine
                 if(row.Worker!=a || row.Portrait.Stars!=a.Stars) row.Portrait.Show(a.Variant,a.Stars);
                 row.Worker=a;
                 row.Name.text=a.Name(loc.IsKorean);
-                row.Grade.text=StaffGrade(a);
+                row.Stars.Set(a.Stars);
+                row.Grade.text=GradeFraction(a);
                 for(int j=0;j<3;j++)
                 {
                     var tool=StaffTools[j];
@@ -147,8 +153,8 @@ namespace DeepMine
                     row.Rank[j].text=rank==0 ? "–" : "+"+rank;
                     row.Rank[j].color=rank==0 ? UiKit.ActionDetail : UiKit.ActionInk;
                     row.Ready[j].gameObject.SetActive(rank>0 && w.CanMakeGear(a,tool));
-                    row.State[j].text=rank==0 ? ToolGrade(0) : equipped ?
-                        ColonyText("착용 중","Equipped","装備中") : ColonyText("보관 중","Stored","保管中");
+                    row.State[j].text=rank==0 ? "" : equipped ?
+                        ColonyText("착용","Equipped","装備中") : ColonyText("보관","Stored","保管中");
                     row.State[j].color=equipped ? UiKit.ActionGain : UiKit.ActionDetail;
                 }
                 if(n==GearPageSize) break;

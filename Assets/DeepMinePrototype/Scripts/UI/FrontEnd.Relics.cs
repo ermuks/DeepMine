@@ -19,6 +19,7 @@ namespace DeepMine
         private RectTransform relicHud, relicNotice, relicBook;
         private UiKit.UiButton relicClose;
         private Text relicHudCount, hubRelicCount, relicBookCount, relicBookHint;
+        private UiKit.Bar relicProgress;
         private Text relicName, relicGrade, relicDepth, relicEffect, relicStatus, relicNote;
         private Text relicNoticeTitle, relicNoticeName, relicNoticeEffect, relicNoticeChange;
         private RectTransform relicApplied;
@@ -35,7 +36,6 @@ namespace DeepMine
         public RectTransform RelicSlotRect(int id) => VisibleRelicRect(relicSlots[id]?.Button.Rt);
         private static RectTransform VisibleRelicRect(RectTransform rt) => rt != null && rt.gameObject.activeInHierarchy ? rt : null;
 
-        private string RelicLanguage => loc.Current == Language.Korean ? "ko" : loc.Current == Language.Japanese ? "ja" : "en";
         private string RelicTotal => w.RelicCount + " / " + RelicCatalog.Count;
         private static Sprite RelicSprite(int id) => UiKit.Ic("relic_" + id);
 
@@ -50,31 +50,33 @@ namespace DeepMine
             UiKit.TopLeft(UiKit.Icon(key.Rt, icon, 32, Color.white).rectTransform, 12, (height-32)*.5f, 32, 32);
         }
 
-        private void PlaceRelicNotice(bool signVisible,bool placing)
-        {
-            float top=BookHeight+MapHeight+2*QuickGap+(signVisible ? MapHeight+QuickGap : 0)+(placing ? 74 : 0);
-            relicNotice.anchoredPosition=new Vector2(-Theme.Edge,-Theme.Edge-top);
-        }
-
         private void BuildRelicHud()
         {
             var book = UiKit.Blank(layer, ButtonKind.Secondary, OpenRelicBook);
             relicHud = book.Rt;
             relicHud.name = "RelicBookButton";
             ReferenceButton(book,UiKit.Ic("relic_book"),0,BookHeight);
-            var title = UiKit.Line(relicHud, loc.T("relic.title"), Theme.F18, UiKit.ActionInk, TextAnchor.MiddleLeft);
-            UiKit.TopLeft(title.rectTransform, 52, 5, QuickWidth-60, 28);
-            relicHudCount = UiKit.Line(relicHud, "", Theme.F15, UiKit.ActionDetail, TextAnchor.MiddleLeft);
-            UiKit.TopLeft(relicHudCount.rectTransform, 52, 31, QuickWidth-60, 22);
+            FieldText(relicHud, ColonyText("유물", "Relics", "遺物"), 52, 5, 58, 28,
+                Theme.F18, UiKit.ActionInk).name = "Relic title";
+            relicHudCount = FieldText(relicHud, "", 112, 5, 70, 28, Theme.F18, UiKit.ActionInk, TextAnchor.MiddleRight);
+            relicHudCount.name = "Relic count";
+            relicProgress = UiKit.MakeBar(relicHud, Theme.Amber);
+            MineArt.ShiftGauge(relicProgress);
+            UiKit.BarRect(relicProgress).name = "Relic progress";
+            UiKit.TopLeft(UiKit.BarRect(relicProgress), 52, 37, 130, 10);
+            book.Tip(loc.T("relic.title"), null, loc.T("relic.hint"));
             RefreshRelicCounts();
 
             relicNotice = UiKit.Rect("Relic discovery", layer);
             UiKit.Place(relicNotice, Vector2.one, Vector2.one, Vector2.one,
                 new Vector2(-Theme.Edge, -Theme.Edge - BookHeight - MapHeight - 2*QuickGap), new Vector2(322, 82));
             MineArt.ShiftPlate(relicNotice);
-            relicNotice.gameObject.AddComponent<CanvasGroup>().blocksRaycasts = false;
+            BuildPickupLight();
             relicNoticeIcon = UiKit.Icon(relicNotice, null, 48, Color.white);
-            UiKit.TopLeft(relicNoticeIcon.rectTransform, 17, 17, 48, 48);
+            UiKit.Place(relicNoticeIcon.rectTransform, Vector2.up, Vector2.up, new Vector2(.5f,.5f),
+                new Vector2(41,-41),new Vector2(48,48));
+            pickupGlint = UiKit.Icon(relicNotice,UiKit.Ic("relic_glint"),32,Color.white);
+            UiKit.TopLeft(pickupGlint.rectTransform,46,4,32,32);
             relicNoticeTitle = UiKit.Line(relicNotice, "", Theme.F15, Theme.Amber, TextAnchor.MiddleLeft);
             relicNoticeTitle.name = "RelicNoticeTitle";
             UiKit.TopLeft(relicNoticeTitle.rectTransform, 78, 9, 230, 26);
@@ -91,10 +93,12 @@ namespace DeepMine
         {
             string total = RelicTotal;
             if (relicHudCount != null) relicHudCount.text = total;
+            relicProgress?.Set((float)w.RelicCount / RelicCatalog.Count);
             if (hubRelicCount != null) hubRelicCount.text = total;
             if (relicBookCount != null)
             {
                 relicBookCount.text = total;
+                relicBookHint.gameObject.SetActive(w.RelicCount == 0 || w.RelicCount == RelicCatalog.Count);
                 relicBookHint.text = loc.T(w.RelicCount == RelicCatalog.Count ? "relic.complete" : "relic.hint");
             }
         }
@@ -123,20 +127,18 @@ namespace DeepMine
                 if (RelicBookOpen) RefreshRelicBook();
             }
 
-            if (w.StagePhase != StagePhase.Running)
+            if (host.MenuOpen)
             {
-                // A shift that ends on the discovery tick still has its full
-                // receipt in the book and the title's reward presentation.
-                noticeTime = 0;
                 queuedFinds = 0;
+                noticeTime = 0;
             }
-            else if (visible)
+            else
             {
-                noticeTime -= dt;
-                if (noticeTime <= 0 && queuedFinds != 0)
+                noticeTime -= UiTime.Delta;
+                if (queuedFinds != 0)
                 {
                     int last = -1, count = 0;
-                    for (int i = 0; i < w.Relics.Length; i++)
+                    for (int i = 0; i < w.Relics.Length; ++i)
                     {
                         if ((queuedFinds & owned & (1 << i)) == 0) continue;
                         if (last < 0 || w.Relics[i].PendingOrder > w.Relics[last].PendingOrder) last = i;
@@ -146,29 +148,34 @@ namespace DeepMine
                     if (last >= 0) ShowRelicNotice(last, count);
                 }
             }
-            bool notice = visible && noticeTime > 0;
+            bool notice = noticeTime > 0f;
             if (notice != relicNotice.gameObject.activeSelf) relicNotice.gameObject.SetActive(notice);
+            if (notice)
+            {
+                PlaceRelicNotice(SignFieldReady,PlacingCrewSign);
+                AnimatePickup();
+            }
         }
 
         private void ShowRelicNotice(int id, int count)
         {
-            selectedRelic = id;
-            noticeTime = 3.5f;
+            if (!RelicBookOpen) selectedRelic = id;
+            noticeTime = PickupDuration;
+            pickupLight.Tint = RelicColors[RelicCatalog.Grade(id)];
             MineAudio.Cue("relic");
             relicNoticeIcon.sprite = RelicSprite(id);
             relicNoticeTitle.text = loc.T("relic.got") + (count > 1 ? "  ×" + count : "");
             relicNoticeTitle.color = Theme.Positive;
-            relicNoticeName.text = RelicCatalog.Name(id, RelicLanguage);
+            relicNoticeName.text = RelicCatalog.Name(id, CatalogLanguage);
             string pending = PendingRelicBonus(id);
             string detail = pending ?? RelicDelta(w.Relics[id]);
-            relicNoticeChange.gameObject.SetActive(detail != null);
+            relicNoticeChange.text = detail ?? "";
             float width = Mathf.Max(322, 98 + Mathf.Ceil(relicNoticeName.preferredWidth));
-            relicNoticeEffect.text = RelicCatalog.Effect(id, RelicLanguage);
+            relicNoticeEffect.text = RelicCatalog.Effect(id, CatalogLanguage);
             relicNoticeEffect.color = pending == null ? Theme.Positive : Theme.Bone;
             width = Mathf.Max(width, Mathf.Min(444, 40 + Mathf.Ceil(relicNoticeEffect.preferredWidth)));
             if (detail != null)
             {
-                relicNoticeChange.text = detail;
                 relicNoticeChange.color = pending == null ? Theme.Bone : Theme.Amber;
                 width = Mathf.Max(width, 40 + Mathf.Ceil(relicNoticeChange.preferredWidth));
             }
@@ -181,17 +188,20 @@ namespace DeepMine
                 UiKit.TopLeft(relicNoticeChange.rectTransform, 20, height - 12, width - 40, 28);
                 height += 32;
             }
+            fullNoticeWidth = width;
+            fullNoticeHeight = height;
             relicNotice.sizeDelta = new Vector2(width, height);
         }
 
         private string PendingRelicBonus(int id)
         {
-            string TextFor(string ko, string en, string ja) => loc.IsKorean ? ko : loc.Current == Language.Japanese ? ja : en;
             if (w.Crew.Count == 0 && id is RelicCatalog.Pinwheel or RelicCatalog.Satchel or
                     RelicCatalog.Star or RelicCatalog.Lunch or RelicCatalog.Boots)
-                return TextFor("인부가 합류하면 적용", "Applies when a worker joins", "作業員の加入後に発動");
-            if ((id == RelicCatalog.Glass || id == RelicCatalog.Ember) && !w.AutoDynamiteUnlocked)
-                return TextFor("자동 투척 해금 시 적용", "Unlock auto throw to activate", "自動投下の解放後に発動");
+                return ColonyText("인부가 합류하면 적용", "Applies when a worker joins", "作業員の加入後に発動");
+            if (id == RelicCatalog.Glass && !w.AutoDynamiteUnlocked)
+                return ColonyText("투척 대기 감소는 해금 후 적용", "Cooldown bonus requires auto throw", "投下短縮は自動投下の解放後");
+            if (id == RelicCatalog.Ember && !w.AutoDynamiteUnlocked)
+                return ColonyText("자동 투척 해금 시 적용", "Unlock auto throw to activate", "自動投下の解放後に発動");
             return null;
         }
 
@@ -229,12 +239,10 @@ namespace DeepMine
             relicBook = UiKit.Rect("RelicBook", layer);
             UiKit.Stretch(relicBook, 0, 0, 0, 0);
             UiKit.OwnCanvas(relicBook, true);
-            var shade = UiKit.Flat("Shade", relicBook, Theme.Scrim);
-            shade.raycastTarget = true;
-            UiKit.Stretch(shade.rectTransform, 0, 0, 0, 0);
+            var shade = UiKit.WindowShade("Shade", relicBook);
             var board = UiKit.Rect("Display case", relicBook);
             UiKit.Center(board, 0, 0, 1160, 710);
-            MineArt.ShiftPlate(board, true);
+            MineArt.WindowPlate(board, 95).raycastTarget = true;
             for (int i = 0; i < 4; i++) MineArt.Rivet(board, 12 + i % 2 * 1130, 12 + i / 2 * 680);
 
             UiKit.TopLeft(UiKit.Icon(board, UiKit.Ic("relic_book"), 48, Color.white).rectTransform, 34, 26, 48, 48);
@@ -242,11 +250,9 @@ namespace DeepMine
             UiKit.TopLeft(title.rectTransform, 98, 22, 400, 56);
             relicBookCount = UiKit.Line(board, "", Theme.F24, Theme.Amber, TextAnchor.MiddleRight);
             UiKit.TopLeft(relicBookCount.rectTransform, 886, 22, 162, 56);
-            relicClose = UiKit.IconButton(board, UiKit.Ic("close"), 48, ButtonKind.Secondary, () => StageBack());
+            relicClose = WindowClose(board, shade, 48, () => StageBack(), "Esc");
             MineArt.ShiftButton(relicClose);
             UiKit.TopLeft(relicClose.Rt, 1080, 26, 48, 48);
-            relicClose.Tip(loc.T("tip.close"), "Esc", null);
-            UiKit.TopStrip(UiKit.Divider(board).rectTransform, 30, 30, 93, 2);
 
             for (int grade = 0; grade < RelicColors.Length; grade++)
             {
@@ -292,11 +298,9 @@ namespace DeepMine
             relicDepth.name = "RelicDepth";
             UiKit.TopStrip(relicDepth.rectTransform, 14, 14, 265, 32);
             UiKit.TopStrip(UiKit.Divider(detail).rectTransform, 24, 24, 308, 2);
-            var bonus = UiKit.Line(detail, loc.T("relic.effect"), Theme.F15, Theme.Low, TextAnchor.MiddleCenter);
-            UiKit.TopStrip(bonus.rectTransform, 24, 24, 325, 28);
             relicEffect = UiKit.Label(detail, "", Theme.F18, Theme.Bone, TextAnchor.MiddleCenter);
             relicEffect.name = "RelicEffect";
-            UiKit.TopStrip(relicEffect.rectTransform, 26, 26, 354, 72);
+            UiKit.TopStrip(relicEffect.rectTransform, 26, 26, 319, 104);
             relicNote = UiKit.Label(detail, "", Theme.F15, Theme.Low, TextAnchor.MiddleCenter);
             UiKit.TopStrip(relicNote.rectTransform, 20, 20, 440, 54);
             var applied = UiKit.Flat("Applied bonus", detail, MineArt.Paint(0x382439));
@@ -334,16 +338,18 @@ namespace DeepMine
             relicGrade.color = RelicColors[RelicCatalog.Grade(id)];
             relicStatus.text = loc.T(r.Owned ? "relic.owned" : "relic.hidden");
             relicStatus.color = r.Owned ? Theme.Positive : Theme.Mid;
-            relicName.text = RelicCatalog.Name(id, RelicLanguage);
+            relicName.text = RelicCatalog.Name(id, CatalogLanguage);
             UiKit.TopStrip(relicName.rectTransform, 14, 14, r.Owned ? 222 : 243, 44);
             relicDepth.gameObject.SetActive(r.Owned);
-            // Record the exposed cell, which can differ from the original buried site.
+            // Only an acquired relic shows its actual discovery depth.
             relicDepth.text = r.Owned ? loc.F("relic.depth",
                 (-r.Y * WorldConstants.CellSize).ToString("0.##", CultureInfo.InvariantCulture) + UiFmt.Nb + "m") : "";
-            relicEffect.text = RelicCatalog.Effect(id, RelicLanguage);
+            relicEffect.text = RelicCatalog.Effect(id, CatalogLanguage);
             string pending = r.Owned ? PendingRelicBonus(id) : null;
             relicEffect.color = r.Owned && pending == null ? Theme.Positive : Theme.Bone;
-            relicNote.text = loc.T("relic.find");
+            relicNote.text = w.NextRelicSignal(out int metres)
+                ? ColonyText($"다음 유물까지 {metres} m 이내", $"Next relic within {metres} m", $"次の遺物まで{metres} m以内")
+                : loc.T("relic.find");
             relicNote.color = Theme.Mid;
             relicNote.gameObject.SetActive(!r.Owned);
             relicApplied.gameObject.SetActive(r.Owned);

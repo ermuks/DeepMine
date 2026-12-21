@@ -11,7 +11,8 @@ namespace DeepMine
         private sealed class Parcel
         {
             public DrawReward[] Cards;
-            public int Selected, Born, FinishedAt, Contacts;
+            public int Selected, Born, FinishedAt, Contacts, Rolls;
+            public UiKit.UiButton Watch, Bag;
             public long Paid;
             public float Age;
             public bool Open, Finished;
@@ -34,7 +35,7 @@ namespace DeepMine
             var d=depot;
             if (Time.unscaledTime-lastReceiptClosed<.22f || d==null || d.Page!=DepotPage.Counter || DrawShowing || host.MenuOpen || SystemOpen) return;
             long cost=count==1 ? d.OneCost : d.TenCost;
-            if (!w.TryDraw(drawTier,count,cost,out var rewards))
+            if (d.Stage!=w.StageNumber || !w.TryDraw(0,count,cost,out var rewards))
             {
                 RefreshRegister();
                 RefreshCounter();
@@ -42,7 +43,7 @@ namespace DeepMine
                 return;
             }
 
-            var p=parcel=new Parcel { Cards=rewards, Paid=cost, Born=Time.frameCount };
+            var p=parcel=new Parcel { Cards=GroupRewards(rewards), Rolls=count, Paid=cost, Born=Time.frameCount };
             SaveWorkshop();
             RefreshRegister();
             d.Shop.gameObject.SetActive(false);
@@ -51,7 +52,7 @@ namespace DeepMine
             UiKit.Stretch(p.Root,0,0,0,0);
             p.Opening=UiKit.Rect("Parcel opening",p.Root);
             UiKit.Stretch(p.Opening,0,0,0,0);
-            FieldText(p.Opening,DrawCatalog.Name(drawTier,DepotLanguage),232,14,760,58,Theme.F32,Theme.Amber,TextAnchor.MiddleCenter);
+            FieldText(p.Opening,OrderTitle,232,14,760,58,Theme.F32,Theme.Amber,TextAnchor.MiddleCenter);
             var skip=UiKit.Button(p.Opening,null,ColonyText("건너뛰기  [Space]","Skip  [Space]","スキップ  [Space]"),
                 Theme.F18,ButtonKind.Secondary,FinishDraw,false);
             p.Skip=skip.Rt;
@@ -67,13 +68,12 @@ namespace DeepMine
                 p.Stars[i]=glow.rectTransform;
             }
             p.Glints.gameObject.SetActive(false);
-            // Spotlight the same newcomer as the receipt, keeping the ten
-            // cards in draw order. The preview never shows unawarded items.
+            // Spotlight the same newcomer as the receipt.
             p.Preview=UiKit.Rect("Featured reward",p.Opening);
             p.PreviewAlpha=p.Preview.gameObject.AddComponent<CanvasGroup>();
             p.PreviewAlpha.alpha=0;
-            p.Selected=HighlightParcel(rewards);
-            var first=rewards[p.Selected];
+            p.Selected=HighlightParcel(p.Cards);
+            var first=p.Cards[p.Selected];
             var mark=UiKit.Icon(p.Preview,ParcelSprite(first),120,Color.white);
             UiKit.Stretch(mark.rectTransform,0,0,0,0);
             RankStars.Add(p.Preview,first.Stars,10,-25,100,20,true);
@@ -84,7 +84,23 @@ namespace DeepMine
             else MineAudio.Cue("paper",.8f);
         }
 
-        // Keep the actual order. Select the highest rank among new workers
+        // Preserve first appearance and individual hires. Only the receipt
+        // folds identical supplies; never mutate the paid rewards or stock.
+        internal static DrawReward[] GroupRewards(DrawReward[] cards)
+        {
+            if(cards.Length<2) return cards;
+            var rows=new System.Collections.Generic.List<DrawReward>(cards.Length);
+            foreach(var card in cards)
+            {
+                if(card.IsWorker) { rows.Add(card); continue; }
+                var item=rows.Find(r=>r.Item==card.Item && !r.IsWorker);
+                if(item==null) rows.Add(new DrawReward { Item=card.Item, Quantity=card.Quantity });
+                else item.Quantity+=card.Quantity;
+            }
+            return rows.ToArray();
+        }
+
+        // Select the highest rank among new workers
         // first, or among the items if no worker has arrived.
         private static int HighlightParcel(DrawReward[] cards)
         {
@@ -104,7 +120,7 @@ namespace DeepMine
             ? MinerPortrait.Standing(r.Worker.Variant,r.Stars) : MineArt.DrawItem(r.Item,r.Stars);
 
         private string ParcelName(DrawReward r) =>
-            r.IsWorker ? r.Worker.Name(loc.IsKorean) : SupplyCatalog.Name(r.Item,DepotLanguage);
+            r.IsWorker ? r.Worker.Name(loc.IsKorean) : SupplyCatalog.Name(r.Item,CatalogLanguage);
 
         private string ParcelType(DrawReward r) => r.IsWorker ?
             (r.Guaranteed ? ColonyText("인부 확정","Guaranteed","確定加入") :
@@ -126,11 +142,65 @@ namespace DeepMine
 
         private string ParcelEffect(DrawReward r)
         {
-            if (!r.IsWorker) return SupplyCatalog.Effect(r.Item,DepotLanguage);
+            if (!r.IsWorker) return SupplyYield(r);
             var a=r.Worker;
             return ColonyText("채굴 위력 ","Mining power ","採掘力 ")+w.StaffValue(a,StaffStat.Stamina).ToString("0")+
                    ColonyText("   ·   채굴 속도 ","   ·   Mining ","   ·   採掘速度 ")+
-                   w.StaffValue(a,StaffStat.Mining).ToString("0.##")+loc.T("unit.per_sec");
+                   w.StaffSwingRate(w.StaffValue(a,StaffStat.Mining),a.MaxStamina).ToString("0.##")+loc.T("unit.per_sec");
+        }
+
+        private string SupplyYield(DrawReward r,bool compact=false)
+        {
+            if(SupplyCatalog.IsFood(r.Item))
+                return "+"+(r.Quantity*SupplyCatalog.FoodXp(r.Item))+" XP";
+            string value="";
+            for(int part=0;part<3;part++)
+            {
+                int n=SupplyCatalog.Part(r.Item,part)*r.Quantity;
+                if(n==0) continue;
+                if(value.Length>0) value+="  ";
+                value+=(part==0 ? ColonyText("철재","Iron","鉄材") :
+                    part==1 ? ColonyText("구리","Copper","銅") : ColonyText("수정","Crystal","水晶"))+
+                    (compact ? "+" : " +")+n;
+            }
+            return value;
+        }
+
+        private string ParcelSummary(DrawReward[] rows)
+        {
+            int xp=0;
+            var parts=new int[3];
+            foreach(var r in rows)
+            {
+                if(r.IsWorker) continue;
+                xp+=SupplyCatalog.FoodXp(r.Item)*r.Quantity;
+                for(int i=0;i<parts.Length;i++) parts[i]+=SupplyCatalog.Part(r.Item,i)*r.Quantity;
+            }
+            string line=xp>0 ? ColonyText("음식 ","Food ","食料 ")+xp+" XP" : "";
+            if(parts[0]+parts[1]+parts[2]>0)
+            {
+                if(line.Length>0) line+="     ·     ";
+                line+=ColonyText("가공 시","If processed","加工後");
+                for(int i=0;i<3;i++)
+                    if(parts[i]>0) line+="   "+(i==0 ? ColonyText("철재","Iron","鉄材") :
+                        i==1 ? ColonyText("구리","Copper","銅") : ColonyText("수정","Crystal","水晶"))+" +"+parts[i];
+            }
+            return line;
+        }
+
+        private static DrawReward BagSelection(Parcel p)
+        {
+            var card=p.Cards[p.Selected];
+            return card.IsWorker ? System.Array.Find(p.Cards,r=>!r.IsWorker) : card;
+        }
+
+        private string BagAction(Parcel p)
+        {
+            var card=BagSelection(p);
+            if(card==null) return "";
+            return SupplyCatalog.IsFood(card.Item)
+                ? ColonyText("보관함 · 인부 훈련","Inventory · Train","保管庫・訓練")
+                : ColonyText("보관함 · 재료 가공","Inventory · Process","保管庫・加工");
         }
 
         private void BuildReceipt(Parcel p)
@@ -144,28 +214,53 @@ namespace DeepMine
                 hires==1 ? "1 new worker" : hires+" new workers","新しい作業員 "+hires+"人") :
                 ColonyText("보급품 도착","Supplies received","補給品到着");
             FieldText(p.Goods,title,305,16,614,58,Theme.F32,Theme.Amber,TextAnchor.MiddleCenter);
-            FieldText(p.Goods,DrawCatalog.Name(drawTier,DepotLanguage)+"  ×"+p.Cards.Length,
-                36,21,258,46,Theme.F18,Theme.Mid);
-            var price=DepotPrice(p.Paid);
-            FieldText(p.Goods,"−"+(price.Length>20 ? UiFmt.Money(p.Paid) : price),
+            UiKit.TopLeft(UiKit.Icon(p.Goods,MineArt.DrawCrate(0,false),48,Color.white).rectTransform,36,25,56,42);
+            FieldText(p.Goods,"×"+p.Rolls,104,21,140,46,Theme.F18,Theme.Mid);
+            var price=UiFmt.Money(p.Paid);
+            FieldText(p.Goods,"−"+price,
                 923,21,265,46,Theme.F18,Theme.Mid,TextAnchor.MiddleRight);
             if (single) SingleParcel(p);
             else ParcelGrid(p);
             p.Controls=UiKit.Rect("Receipt actions",p.Goods);
             UiKit.Stretch(p.Controls,0,0,0,0);
-            var bag=UiKit.Button(p.Controls,UiKit.Ic("backpack"),ColonyText("보관함","Inventory","保管庫"),
+            var bag=p.Bag=UiKit.Button(p.Controls,UiKit.Ic("backpack"),BagAction(p),
                 Theme.F18,ButtonKind.Secondary,()=>DismissDraw(true));
             bag.Rt.name="Draw loot bag";
-            UiKit.TopLeft(bag.Rt,302,580,300,70);
+            bool watch=w.ContinuousMining && w.DispatchOnly && hires>0;
+            UiKit.TopLeft(bag.Rt,watch ? 142 : 302,580,300,70);
             MineArt.ShiftButton(bag);
             bool bagUseful=hires<p.Cards.Length;
             bag.Rt.gameObject.SetActive(bagUseful);
-            var done=UiKit.Button(p.Controls,UiKit.Ic("check"),ColonyText("확인","Done","確認"),
-                Theme.F18,ButtonKind.Light,()=>DismissDraw(false));
+            bag.SetKind(watch ? ButtonKind.Secondary : ButtonKind.Light);
+            var done=UiKit.Button(p.Controls,UiKit.Ic("check"),ColonyText("보급소로","Back to depot","補給所へ"),
+                Theme.F18,watch || bagUseful ? ButtonKind.Secondary : ButtonKind.Light,()=>DismissDraw(false));
             done.Rt.name="Draw done";
-            UiKit.TopLeft(done.Rt,bagUseful ? 622 : 462,580,300,70);
+            UiKit.TopLeft(done.Rt,watch && bagUseful ? 782 : bagUseful || watch ? 622 : 462,580,300,70);
             MineArt.ShiftButton(done);
+            if(watch)
+            {
+                p.Watch=UiKit.Button(p.Controls,UiKit.Ic("helmet"),ColonyText("신입 관찰","Watch new hire","新人を追う"),
+                    Theme.F18,ButtonKind.Light,()=>WatchNewHire(p));
+                p.Watch.Rt.name="Watch new hire";
+                UiKit.TopLeft(p.Watch.Rt,bagUseful ? 462 : 302,580,300,70);
+                MineArt.ShiftButton(p.Watch);
+            }
             p.Goods.gameObject.SetActive(false);
+        }
+
+        private WorkerAgent FeaturedHire(Parcel p)
+        {
+            var selected=p.Cards[p.Selected];
+            return selected.IsWorker ? selected.Worker : p.Cards[HighlightParcel(p.Cards)].Worker;
+        }
+
+        private void WatchNewHire(Parcel p)
+        {
+            if(parcel!=p || !p.Finished || w.ReturningToPost || stageBusy || host.MenuOpen || SystemOpen || ConfirmOpen) return;
+            var hire=FeaturedHire(p);
+            if(!CanWatchWorker(hire) || w.Crew.Get(hire.Id)!=hire) return;
+            CloseResumes();
+            WatchHaul(hire.Id);
         }
 
         private void SingleParcel(Parcel p)
@@ -175,7 +270,7 @@ namespace DeepMine
             // item's benefit, or the new employee's individual stats.
             var art=p.SingleBay=FieldFrame(p.Goods,"Parcel bay",42,92,588,444);
             UiKit.TopLeft(UiKit.Icon(art,MineArt.DrawDepot(),432,Color.white).rectTransform,6,6,576,432);
-            UiKit.TopLeft(UiKit.Icon(art,MineArt.DrawCrate(drawTier,true),288,Color.white).rectTransform,150,150,288,216);
+            UiKit.TopLeft(UiKit.Icon(art,MineArt.DrawCrate(0,true),288,Color.white).rectTransform,150,150,288,216);
             UiKit.TopLeft(UiKit.Icon(art,ParcelSprite(card),144,Color.white).rectTransform,222,30,144,144);
 
             var info=FieldFrame(p.Goods,"Supply details",650,92,532,444);
@@ -188,28 +283,61 @@ namespace DeepMine
             Row(ParcelType(card),18,42,Theme.F18,Theme.Mid);
             RankStars.Add(info,card.Stars,191,67,150,30,true);
             Row(ParcelName(card),106,58,Theme.F32,Theme.Bone);
-            Row(card.IsWorker ? GradeTrack(card.Worker) : ParcelAmount(card),167,43,Theme.F24,Theme.Amber);
+            Row(card.IsWorker ? JobTitle(card.Stars)+"   "+GradeFraction(card.Worker) : ParcelAmount(card),167,43,Theme.F24,Theme.Amber);
             string benefit=ParcelEffect(card);
+            if(!card.IsWorker && !SupplyCatalog.IsFood(card.Item))
+                benefit=ColonyText("가공 시   ","If processed   ","加工後   ")+benefit;
             Row(benefit,215,52,Theme.F18,Theme.Positive);
             if (card.IsWorker)
             {
                 Row(InductionResult(card.Worker),280,40,Theme.F15,Theme.Amber);
-                Row(ColonyText("사무실에서 인부를 눌러 장비를 골라 보세요.","Choose their gear at the office.","事務所で作業員の装備を決めましょう。"),
+                Row(CrewTraitLabel(card.Worker.Resume),
                     338,48,Theme.F18,Theme.Bone);
             }
             else
             {
-                Row(ColonyText("보유 수량  ","In stock  ","所持数  ")+UiFmt.Count(w.SupplyCount(card.Item)),312,42,Theme.F18,Theme.Bone);
-                Row(SupplyCatalog.IsFood(card.Item)
-                    ? ColonyText("보관함에서 경험치를 받을 인부를 선택하세요.","Choose a worker in Inventory to give them XP.","保管庫で経験値を渡す作業員を選びます。")
-                    : ColonyText("보관함에서 공방 재료로 가공할 수 있어요.","Process into workshop parts in Inventory.","保管庫で工房の素材に加工できます。"),
-                    355,48,Theme.F15,Theme.Mid);
+                Row(ColonyText("보유  ","In stock  ","所持  ")+UiFmt.Count(w.SupplyCount(card.Item)),312,42,Theme.F18,Theme.Bone);
+            }
+        }
+
+        private static void PositionReward(Parcel p,int i,float offset=0)
+        {
+            int count=p.Cards.Length;
+            int perRow=count<=5 ? count : (count+1)/2;
+            int row=i/perRow;
+            int width=Mathf.Min(perRow,count-row*perRow);
+            UiKit.TopLeft(p.Slots[i].Rt,612-117*width+9+(i%perRow)*234,
+                (count<=5 ? 188 : 110+row*176)+offset,216,166);
+        }
+
+        // Only the three-part recipes need icons. Keep their order identical
+        // to the names in the shipment total and the selected item's detail.
+        private void ParcelBenefit(RectTransform slot,DrawReward reward)
+        {
+            int count=0;
+            for(int i=0;i<3;++i) if(SupplyCatalog.Part(reward.Item,i)>0) ++count;
+            if(count<3)
+            {
+                string value=reward.IsWorker ? CrewTraitLabel(reward.Worker.Resume) : SupplyYield(reward,count==2);
+                FitStaffLine(FieldText(slot,value,9,127,198,29,Theme.F15,UiKit.ActionGain,TextAnchor.MiddleCenter));
+                return;
+            }
+            for(int i=0;i<3;++i)
+            {
+                int amount=SupplyCatalog.Part(reward.Item,i)*reward.Quantity;
+                int left=9+66*i;
+                var icon=UiKit.Icon(slot,MineArt.WorkshopGood(i),24,Color.white);
+                UiKit.TopLeft(icon.rectTransform,left,129,24,24);
+                FieldText(slot,"+"+amount,left+25,127,40,29,Theme.F15,UiKit.ActionGain);
             }
         }
 
         private void ParcelGrid(Parcel p)
         {
             int count=p.Cards.Length;
+            var summary=FitStaffLine(FieldText(p.Goods,ParcelSummary(p.Cards),40,63,1144,40,
+                Theme.F18,Theme.Positive,TextAnchor.MiddleCenter));
+            summary.name="Shipment total";
             p.Slots=new UiKit.UiButton[count];
             p.Faces=new CanvasGroup[count];
             p.Amounts=new Text[count];
@@ -219,15 +347,15 @@ namespace DeepMine
                 var reward=p.Cards[i];
                 var slot=p.Slots[i]=UiKit.Blank(p.Goods,ButtonKind.Secondary,()=>FocusParcel(p,index));
                 slot.Rt.name="Draw card "+i;
-                UiKit.TopLeft(slot.Rt,36+(i%5)*234,82+(i/5)*190,216,178);
+                PositionReward(p,i);
                 MineArt.ShiftButton(slot);
                 p.Faces[i]=slot.Rt.gameObject.AddComponent<CanvasGroup>();
                 p.Faces[i].alpha=0;
                 p.Faces[i].blocksRaycasts=false;
 
-                var image=UiKit.Icon(slot.Rt,ParcelSprite(reward),96,Color.white);
-                UiKit.TopLeft(image.rectTransform,60,35,96,96);
-                RankStars.Add(slot.Rt,reward.Stars,12,12,80,16);
+                var image=UiKit.Icon(slot.Rt,ParcelSprite(reward),72,Color.white);
+                UiKit.TopLeft(image.rectTransform,72,29,72,72);
+                if(reward.IsWorker) RankStars.Add(slot.Rt,reward.Stars,12,12,80,16);
                 p.Amounts[i]=FieldText(slot.Rt,ParcelAmount(reward),96,5,108,30,Theme.F15,UiKit.ActionDetail,TextAnchor.MiddleRight);
                 if (reward.IsWorker)
                 {
@@ -235,7 +363,8 @@ namespace DeepMine
                     accent.canvasRenderer.SetColor(UiKit.ActionInk);
                     UiKit.TopLeft(accent.rectTransform,158,42,24,24);
                 }
-                slot.Label=FieldText(slot.Rt,ParcelName(reward),10,130,196,36,Theme.F18,Color.white,TextAnchor.MiddleCenter);
+                ParcelBenefit(slot.Rt,reward);
+                slot.Label=FitStaffLine(FieldText(slot.Rt,ParcelName(reward),10,95,196,36,Theme.F18,Color.white,TextAnchor.MiddleCenter));
                 slot.Label.supportRichText=false;
                 slot.Apply();
             }
@@ -252,6 +381,7 @@ namespace DeepMine
             if (p!=parcel) return;
             var r=p.Cards[index];
             p.Selected=index;
+            p.Bag?.SetText(BagAction(p));
             for(int i=0;i<p.Slots.Length;i++)
             {
                 var b=p.Slots[i];
@@ -259,8 +389,11 @@ namespace DeepMine
                 p.Amounts[i].color=p.Cards[i].IsWorker ? UiKit.ActionGain :
                     i==index ? UiKit.ActionInk : UiKit.ActionDetail;
             }
-            p.Type.text=ParcelType(r)+"   ·   "+ParcelName(r)+(r.IsWorker ? "   ·   "+GradeTrack(r.Worker) : "  "+ParcelAmount(r));
-            p.Details.text=ParcelEffect(r);
+            p.Type.text=(r.IsWorker && r.Guaranteed ? ParcelType(r)+"   ·   " : "")+ParcelName(r)+
+                (r.IsWorker ? "   ·   "+GradeFraction(r.Worker) : "  "+ParcelAmount(r));
+            p.Details.text=r.IsWorker ? ParcelEffect(r) :
+                (r.Quantity>1 ? ColonyText("개당 ","Each  ","1個あたり  ") : "")+SupplyCatalog.Effect(r.Item,CatalogLanguage)+
+                ColonyText("    ·    보유 ","    ·    In stock ","    ·    所持 ")+UiFmt.Count(w.SupplyCount(r.Item));
             if(r.IsWorker)
             {
                 string course=InductionResult(r.Worker);
@@ -294,6 +427,12 @@ namespace DeepMine
                 kb?.numpadEnterKey.wasPressedThisFrame==true || Gamepad.current?.buttonSouth.wasPressedThisFrame==true;
             if (p.Finished)
             {
+                if(p.Watch!=null)
+                {
+                    var hire=FeaturedHire(p);
+                    bool ready=CanWatchWorker(hire) && !w.ReturningToPost && w.Crew.Get(hire.Id)==hire;
+                    if(p.Watch.Button.interactable!=ready) p.Watch.SetInteractable(ready);
+                }
                 if (accept && p.FinishedAt!=Time.frameCount) DismissDraw(false);
                 return;
             }
@@ -342,19 +481,17 @@ namespace DeepMine
             {
                 float progress=Mathf.Clamp01((age-CardsStart-CardSpacing*i)/.18f);
                 p.Faces[i].alpha=progress;
-                var pos=p.Slots[i].Rt.anchoredPosition;
                 float lift=p.Cards[i].IsWorker ? 8*Mathf.Sin(progress*Mathf.PI) : 0;
-                pos.y=-82-i/5*190+Mathf.Round(lift-24*(1-progress)*(1-progress));
-                p.Slots[i].Rt.anchoredPosition=pos;
+                PositionReward(p,i,Mathf.Round(24*(1-progress)*(1-progress)-lift));
             }
-            if (age>=1.78f) FinishDraw();
+            if (age>=CardsStart+CardSpacing*(p.Faces.Length-1)+.18f) FinishDraw();
         }
 
         private void OpenParcel(Parcel p)
         {
             p.Open=true;
             p.Glints.gameObject.SetActive(true);
-            depot.Crate.sprite=MineArt.DrawCrate(drawTier,true);
+            depot.Crate.sprite=MineArt.DrawCrate(0,true);
             MineAudio.Cue("open",.54f);
         }
 
@@ -387,7 +524,7 @@ namespace DeepMine
                 {
                     p.Faces[i].alpha=1;
                     p.Faces[i].blocksRaycasts=true;
-                    UiKit.TopLeft(p.Slots[i].Rt,36+i%5*234,82+i/5*190,216,178);
+                    PositionReward(p,i);
                 }
             }
             if(System.Array.Exists(p.Cards,r=>r.IsWorker)) MineAudio.Cue("hire",.84f);
@@ -399,20 +536,16 @@ namespace DeepMine
             var p=parcel;
             if (p==null || !p.Finished) return;
             lastReceiptClosed=Time.unscaledTime;
-            var selection=p.Cards[p.Selected];
+            var selection=supplies ? BagSelection(p) : null;
             p.Root.gameObject.SetActive(false);
             Object.Destroy(p.Root.gameObject);
             parcel=null;
             var d=depot;
             UiKit.TopLeft(d.Bay,282,78,588,444);
             d.Crate.rectTransform.anchoredPosition=new Vector2(150,-150);
-            d.Crate.sprite=MineArt.DrawCrate(drawTier,false);
+            d.Crate.sprite=MineArt.DrawCrate(0,false);
             SelectDepot(supplies ? DepotPage.Supplies : DepotPage.Counter);
-            if (supplies)
-            {
-                if (selection.IsWorker) selection=System.Array.Find(p.Cards,r=>!r.IsWorker);
-                if (selection!=null) SelectSupply(selection.Item);
-            }
+            if (selection!=null) SelectSupply(selection.Item);
         }
     }
 }

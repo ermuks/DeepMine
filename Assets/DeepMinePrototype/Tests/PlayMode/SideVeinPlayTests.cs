@@ -141,6 +141,62 @@ namespace DeepMine.Tests
         }
 
         [UnityTest]
+        public IEnumerator OilHintWaitsForARevealedDropAfterJoining()
+        {
+            bool prior = GameBootstrap.TestMode;
+            GameBootstrap.TestMode = true;
+            try
+            {
+                SceneManager.LoadScene("Assets/DeepMinePrototype/Scenes/Main.unity");
+                for (int i = 0; i < 24; ++i) yield return null;
+                var host = GameBootstrap.Instance;
+                host.CloseMainMenu();
+                host.EndTutorial();
+                host.SetLanguage(Language.Korean);
+                if (host.IsPaused) host.TogglePause();
+                var w = host.World;
+                w.RestoreStage(11, false, 800, -60000, 0);
+                w.ResumeCargoRun(null);
+                yield return new WaitForSecondsRealtime(1.1f);
+                GameObject.Find("Observe mine").GetComponent<Button>().onClick.Invoke();
+                yield return StagePlayWait.AfterDeparture(host);
+                Assert.False(host.Hud.Front.StageHubOpen);
+                Assert.NotNull(GameObject.Find("Watching crew"));
+                host.SetSpeed(.1f);
+                var scan = (System.Collections.Generic.List<DigFind>)w.LocalFinds;
+                // Synthetic scan results on the same revealed rock as the dot test.
+                // Keep this independent of procedural oil placement and camera zoom.
+                const int x = 1203, y = -17;
+                bool OilVisible()
+                {
+                    var detail = GameObject.Find("Rock detail");
+                    return detail != null && detail.GetComponentInChildren<Text>().text.Contains("검은 방울");
+                }
+                host.CameraCtl.LookAt(12, -.15);
+                yield return Frame("survey-watch");
+                Assert.True(w.DispatchOnly && w.StageBaseDepth >= 600);
+                Assert.IsFalse(OilVisible());
+                GameObject.Find("Join field").GetComponent<Button>().onClick.Invoke();
+                host.CameraCtl.LookAt(12, -.15);
+                yield return Frame("survey-empty");
+                Assert.False(w.DispatchOnly);
+                Assert.True(host.TerrainView.CanShowClue(x, y) && w.Terrain.IsSolid(x, y));
+                Assert.False(OilVisible());
+                for (int i = 0; i < 12 && !OilVisible(); ++i)
+                {
+                    scan.Clear();
+                    scan.Add(new DigFind(x, y, FindKind.Oil));
+                    yield return null;
+                }
+                Assert.True(OilVisible(), "A revealed, intact drop in the joined field needs an actionable label");
+                Assert.Zero(w.OilSamplesUsed);
+                Assert.AreEqual(-1, host.TutorialStep);
+                yield return Frame("survey-drop");
+            }
+            finally { GameBootstrap.TestMode = prior; }
+        }
+
+        [UnityTest]
         public IEnumerator FindsMatchWorldDotsAndClearWithTheRock()
         {
             bool before = GameBootstrap.TestMode;

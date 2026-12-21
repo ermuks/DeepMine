@@ -9,9 +9,8 @@ using Vector3 = UnityEngine.Vector3;
 namespace DeepMine
 {
     /// <summary>
-    /// Top-left readouts: money (counts up when it changes) with what the sales of the last minute brought in, my
-    /// miner's depth with a line towards the next round depth, and the clock with the weather. One row of chips, no
-    /// captions: what each number is, the tooltip says.
+    /// Top-left readouts for the wallet, depth, clock and weather.
+    /// Sales appear at the point of sale and in the stage earnings total.
     /// </summary>
     public sealed partial class HudController
     {
@@ -22,7 +21,6 @@ namespace DeepMine
         private const float ChipSlide = 0.14f;
         /// <summary>The money chip changes its width in steps of this, so its neighbours move only for a real change (H13).</summary>
         private const float ChipWidthStep = 8f;
-        private const int IncomeWindow = 60;
         // Same coin and amount anchors as the office header (screen x=40 and 82).
         private const float MoneyTextX = 58f;
         /// <summary>Depths under 1 km to the tenth of a metre, each written once and kept (P9).</summary>
@@ -32,11 +30,10 @@ namespace DeepMine
         private RectTransform moneyChip;
         private RectTransform moneyFace;
         private Text moneyText;
-        private Text rateText;
         private UiTip moneyTip;
         private UiKit.UiButton depthChip;
         private Text depthText;
-        private Image depthMore;
+        private Image depthMore, depthSubject;
         private RectTransform depthTrack;
         private RectTransform depthFill;
         private UiTip depthTip;
@@ -61,13 +58,9 @@ namespace DeepMine
         private float moneyWidth;
         private float faceScaleShown = 1f;
         private readonly float[] moneyShapeWidths = new float[8];
-        private bool rateOn;
-        private float rateWidth;
         private float depthWidth;
         private float chipsWidth;
         private bool chipsPlaced;
-        private long lastRate = -1;
-        private long tipRate = -2;
         private long tipUpkeep = -1;
         private int tipMarket = -1;
         private BigInteger tipArrears = -1;
@@ -88,15 +81,6 @@ namespace DeepMine
         private static readonly string[] weatherIcons = { "sun", "moon", "cloud", "rain", "snow", "fog" };
         /// <summary>Round depths on the way to the goal: the line on the depth chip always runs to the next one.</summary>
         private static readonly double[] depthStages = { 10.0, 100.0, 1000.0, 10000.0, 100000.0 };
-        // What sales paid in each of the last 60 seconds of game time (a ring; the head is the current second).
-        private readonly double[] incomeSeconds = new double[IncomeWindow];
-        private long incomeHead = long.MinValue;
-        private double incomeTotal;
-        private int incomeSales;
-        private double incomeSince = -1.0;
-        private double nextRateAt = double.MinValue;
-
-        private Canvas moneyCanvas;
         private RectTransform moneyTop;
         private GraphicRaycaster moneyRaycaster;
         private bool systemShown;
@@ -145,6 +129,9 @@ namespace DeepMine
             }
             moneyRaycaster.enabled = !open;
             capsuleCanvas.enabled = !open;
+            // Floating ore names and speech should not compete with the settings.
+            // Let their timers run while the overlay is up so closing it cannot replay old text.
+            worldLayer.GetComponent<Canvas>().enabled = !open;
         }
 
         private void BuildChips()
@@ -159,7 +146,7 @@ namespace DeepMine
             moneyChip = UiKit.Rect("Money", chipRow);
             UiKit.TopLeft(moneyChip, 0f, 0f, 100f, ChipHeight);
             // Its own canvas: it is the one HUD piece shown over the system panel (SystemPanelShown).
-            moneyCanvas = UiKit.OwnCanvas(moneyChip, true);
+            UiKit.OwnCanvas(moneyChip, true);
             moneyRaycaster = moneyChip.GetComponent<GraphicRaycaster>();
             Image face = MineArt.ShiftPlate(moneyChip);
             face.name = "Face";
@@ -176,19 +163,17 @@ namespace DeepMine
             moneyText = UiKit.Lift(UiKit.Line(face.transform, "", Theme.F24, Theme.Amber, TextAnchor.MiddleLeft));
             moneyText.horizontalOverflow = HorizontalWrapMode.Overflow;
             UiKit.TopLeft(moneyText.rectTransform, MoneyTextX, 0f, 200f, ChipHeight);
-            rateText = UiKit.Lift(UiKit.Line(face.transform, "", Theme.F13, Theme.Positive, TextAnchor.MiddleLeft));
-            UiKit.TopLeft(rateText.rectTransform, MoneyTextX, 0f, 120f, ChipHeight);
-            rateText.gameObject.SetActive(false);
             moneyTip = UiTip.Set(moneyChip.gameObject, loc.T("hud.money"));
             moneyTip.Provider = this;
             // The number always follows my miner. The goal sheet explains the shared dig in stage mode.
             depthChip = UiKit.Blank(chipRow, ButtonKind.Chip, () => Panels.Toggle(PanelId.Goal));
             MineArt.ShiftButton(depthChip);
             UiKit.TopLeft(depthChip.Rt, 0f, 0f, 100f, ChipHeight);
-            // The chip is "my depth": its glyph is the one "me" diamond of the world and the map (critique round 3, B1).
-            Image me = UiKit.Icon(depthChip.Rt, MeMark.Ui, MeMark.Size, Color.white);
-            UiKit.TopLeft(me.rectTransform, ChipPad + (Theme.IconInline - MeMark.Size) * 0.5f, (ChipHeight - MeMark.Size) * 0.5f, MeMark.Size, MeMark.Size);
+            depthSubject = UiKit.Icon(depthChip.Rt, MeMark.Ui, MeMark.Size, Color.white);
+            UiKit.TopLeft(depthSubject.rectTransform, ChipPad + (Theme.IconInline - MeMark.Size) * 0.5f,
+                (ChipHeight - MeMark.Size) * 0.5f, MeMark.Size, MeMark.Size);
             depthText = UiKit.Lift(UiKit.Bold(depthChip.Rt, "", Theme.F18, UiKit.ActionInk, TextAnchor.MiddleLeft));
+            depthText.name = "Observed depth";
             depthText.horizontalOverflow = HorizontalWrapMode.Overflow;
             UiKit.TopLeft(depthText.rectTransform, ChipPad + Theme.IconInline + ChipGap, 0f, 160f, ChipHeight);
             depthMore = UiKit.Icon(depthChip.Rt, UiKit.Ic("chevron_right"), Theme.IconSmall, UiKit.ActionInk);
@@ -231,8 +216,7 @@ namespace DeepMine
         /// </summary>
         private void LayoutChips()
         {
-            float rate = rateOn ? ChipGap + rateWidth : 0f;
-            float need = MoneyTextX + moneyRoom + rate + ChipPad;
+            float need = MoneyTextX + moneyRoom + ChipPad;
             float width = moneyWidth;
             if (need > width || need < width - ChipWidthStep)
             {
@@ -337,7 +321,7 @@ namespace DeepMine
             }
             else
             {
-                // From a million on the width depends on the digits shown: measured when those change, not per sale.
+                // Measure variable-width formats only when their display key changes.
                 long key = UiFmt.MoneyKey(cents);
                 if (key == moneyRoomKey)
                 { return; }
@@ -350,7 +334,7 @@ namespace DeepMine
             LayoutChips();
         }
 
-        /// <summary>Width of an amount under a million: one measure per shape (number of characters), then kept.</summary>
+        /// <summary>Cache the width of amounts with a fixed digit layout.</summary>
         private float ShapeWidth(int shape, long cents)
         {
             if (moneyShapeWidths[shape] <= 0f)
@@ -375,10 +359,10 @@ namespace DeepMine
                 int shape = UiFmt.MoneyShape(cents);
                 if (shape < 0 || shape != moneyShape)
                 {
-                    // A new number of characters (or a unit): measured once; the rate stays 8 px after the amount.
+                    // Measure once for each digit count or unit.
                     moneyShape = shape;
                     moneyTextWidth = shape >= 0 ? ShapeWidth(shape, cents) : TextWidth(moneyText);
-                    PlaceMoneyTexts();
+                    PlaceMoneyText();
                     if (moneyTextWidth > moneyRoom)
                     {
                         moneyRoom = moneyTextWidth;
@@ -405,7 +389,7 @@ namespace DeepMine
             moneyKey = long.MinValue;
             moneyTextWidth = TextWidth(moneyText);
             moneyRoom = moneyTextWidth;
-            PlaceMoneyTexts();
+            PlaceMoneyText();
             LayoutChips();
         }
 
@@ -419,31 +403,35 @@ namespace DeepMine
             if (sx == faceScaleShown)
             { return; }
             faceScaleShown = sx;
-            PlaceMoneyTexts();
+            PlaceMoneyText();
         }
 
-        private void PlaceMoneyTexts()
+        private void PlaceMoneyText()
         {
             float inv = 1f / Mathf.Max(0.05f, moneyFace.localScale.x);
-            Vector3 scale = new Vector3(inv, 1f, 1f);
-            moneyText.rectTransform.localScale = scale;
+            moneyText.rectTransform.localScale = new Vector3(inv, 1f, 1f);
             moneyText.rectTransform.anchoredPosition = new Vector2(MoneyTextX * inv, 0f);
-            rateText.rectTransform.localScale = scale;
-            rateText.rectTransform.anchoredPosition = new Vector2((MoneyTextX + moneyTextWidth + ChipGap) * inv, 0f);
         }
 
         /// <summary>Ten times a second: compares numbers, and writes a text only for one that changed.</summary>
         private void UpdateChips()
         {
-            // The "+$/min" beside the money is not shown (user, 2026-12-10: noise); the money made shows at the sale points
-            // and, during a dig, as the dig's total in the stage strip.
-            PlayerAgent p = w.Player;
-            long tenths = (long)Math.Round(p.DepthMeters * 10.0);
+            // The owner is parked during observation. In free view report
+            // the camera depth, and on follow report the worker's feet.
+            var camera = w.DispatchOnly ? host.CameraCtl : null;
+            var worker = camera?.ObservedWorker;
+            double depth = camera == null ? w.Player.DepthMeters :
+                worker != null ? worker.DepthMeters : Math.Max(0, -camera.FocusY);
+            depthSubject.sprite = camera == null ? MeMark.Ui : UiKit.Ic(worker != null ? "helmet" : "map");
+            depthTip.Title = camera == null ? loc.T("tip.depth") : worker != null
+                ? (loc.IsKorean ? "인부 깊이 · 목표 보기" : loc.Current == Language.Japanese ? "作業員の深さ · 目標" : "Worker depth · Goal")
+                : (loc.IsKorean ? "관전 깊이 · 목표 보기" : loc.Current == Language.Japanese ? "画面の深さ · 目標" : "View depth · Goal");
+            long tenths = (long)Math.Round(depth * 10.0);
             if (tenths != lastDepthTenths)
             {
                 lastDepthTenths = tenths;
                 depthText.text = DepthText(tenths);
-                if (!w.StageRules) ShowDepthLine(p.DepthMeters);
+                if (!w.StageRules) ShowDepthLine(depth);
                 float width = TextWidth(depthText);
                 if (width != depthWidth)
                 {
@@ -465,7 +453,7 @@ namespace DeepMine
                 if (clockTexts[minute] == null)
                 {
                     // Each minute of the day is written once and kept: a running clock allocates nothing after its first day.
-                    clockTexts[minute] = (minute / 60).ToString("00", CultureInfo.InvariantCulture) + ":" + (minute % 60).ToString("00", CultureInfo.InvariantCulture);
+                    clockTexts[minute] = UiFmt.Clock(minute);
                 }
                 timeText.text = clockTexts[minute];
             }
@@ -519,120 +507,31 @@ namespace DeepMine
             depthFill.anchorMax = new Vector2(t, 1f);
         }
 
-        /// <summary>A sale was paid (my miner's or a worker's): it counts towards the income of this second of game time.</summary>
-        private void AddIncome(double cents)
-        {
-            double now = w.Clock.SimTime;
-            long second = (long)Math.Floor(now);
-            AdvanceIncome(second);
-            incomeSeconds[(int)(second % IncomeWindow)] += cents;
-            incomeTotal += cents;
-            incomeSales++;
-            if (incomeSince < 0.0)
-            {
-                incomeSince = now;
-            }
-        }
-
-        /// <summary>Moves the head of the ring to this second; seconds that fell out of the last minute leave the sum.</summary>
-        private void AdvanceIncome(long second)
-        {
-            if (second < 0)
-            { return; }
-            if (incomeHead == long.MinValue || second < incomeHead || second - incomeHead >= IncomeWindow)
-            {
-                // The first sale, a loaded save (time went back) or a minute with nothing: start empty.
-                for (int i = 0; i < IncomeWindow; i++)
-                {
-                    incomeSeconds[i] = 0.0;
-                }
-                incomeTotal = 0.0;
-                incomeHead = second;
-                return;
-            }
-            while (incomeHead < second)
-            {
-                incomeHead++;
-                int at = (int)(incomeHead % IncomeWindow);
-                incomeTotal -= incomeSeconds[at];
-                incomeSeconds[at] = 0.0;
-            }
-        }
-
-        /// <summary>
-        /// What sales paid over the last minute of game time, looked at once a second. Only sales count (a grant or a
-        /// refund is not income), nothing is extrapolated, and one lone sale does not make a rate: it shows after a
-        /// second sale or once income has been coming for ten seconds, and goes when a minute passed without any.
-        /// </summary>
-        private void UpdateIncomeRate()
-        {
-            double now = w.Clock.SimTime;
-            if (now < nextRateAt && now > nextRateAt - 2.0)
-            { return; }
-            nextRateAt = now + 1.0;
-            AdvanceIncome((long)Math.Floor(now));
-            if (incomeTotal < 1.0)
-            {
-                incomeTotal = 0.0;
-                incomeSales = 0;
-                incomeSince = -1.0;
-            }
-            bool on = incomeTotal >= 1.0 && (incomeSales >= 2 || now - incomeSince >= 10.0);
-            long rate = on ? (long)Math.Round(incomeTotal) : 0;
-            if (rate == lastRate)
-            { return; }
-            lastRate = rate;
-            if (on)
-            {
-                rateText.text = loc.F("hud.rate", UiFmt.MoneyRough(new BigInteger(rate)));
-            }
-            bool was = rateOn;
-            if (was != on)
-            {
-                rateOn = on;
-                rateText.gameObject.SetActive(on);
-                if (on)
-                {
-                    // It fades in while the chip's face grows to make room for it (both 120-140 ms, from this frame).
-                    UiMotion.Tint(rateText.canvasRenderer, new Color(1f, 1f, 1f, 0f), 0f);
-                    UiMotion.Tint(rateText.canvasRenderer, Color.white, 0.12f, Ease.OutCubic);
-                }
-            }
-            // In steps of 8: a digit that changes once a second does not move the chips beside it.
-            float width = on ? Mathf.Ceil(TextWidth(rateText) / 8f) * 8f : 0f;
-            if (width == rateWidth && was == on)
-            { return; }
-            rateWidth = width;
-            LayoutChips();
-        }
-
-        /// <summary>Income per minute, then (economy pass) upkeep per minute with its parts, the depth market, and what is owed.</summary>
         private void FillMoneyTip()
         {
             long upkeep = w.Upkeep.TotalPerMin;
             int market = w.Upgrades.MarketPermille;
             BigInteger arrears = w.Wallet.ArrearsCents;
-            if (lastRate == tipRate && upkeep == tipUpkeep && market == tipMarket && arrears == tipArrears)
+            if (upkeep == tipUpkeep && market == tipMarket && arrears == tipArrears)
             { return; }
-            tipRate = lastRate;
             tipUpkeep = upkeep;
             tipMarket = market;
             tipArrears = arrears;
-            string desc = lastRate >= 1 ? loc.F("tip.money_rate", UiFmt.MoneyRough(new BigInteger(lastRate))) : null;
+            string desc = null;
             if (upkeep > 0)
             {
-                string line = loc.F("tip.money_upkeep", UiFmt.MoneyRough(new BigInteger(upkeep)), w.Upkeep.Workers, UiFmt.MoneyRough(new BigInteger(w.Upkeep.WagesPerMin)), UiFmt.MoneyRough(new BigInteger(w.Upkeep.LiftsPerMin + w.Upkeep.OutpostsPerMin)));
-                desc = desc != null ? desc + "\n" + line : line;
+                desc = loc.F("tip.money_upkeep", UiFmt.Money(upkeep), w.Upkeep.Workers,
+                    UiFmt.Money(w.Upkeep.WagesPerMin), UiFmt.Money(w.Upkeep.LiftsPerMin + w.Upkeep.OutpostsPerMin));
             }
             if (market > 1000)
             {
-                string line = loc.F("tip.money_market", (market / 1000f).ToString("0.00", System.Globalization.CultureInfo.InvariantCulture));
+                string line = loc.F("tip.money_market", (market / 1000f).ToString("0.00", CultureInfo.InvariantCulture));
                 desc = desc != null ? desc + "\n" + line : line;
             }
             moneyTip.Desc = desc;
             if (arrears > 0)
             {
-                moneyTip.SetStatus(UiKit.Ic("coin"), loc.F("tip.money_arrears", UiFmt.MoneyRough(arrears)), Theme.Danger);
+                moneyTip.SetStatus(UiKit.Ic("coin"), loc.F("tip.money_arrears", UiFmt.Money(arrears)), Theme.Danger);
             }
             else
             {

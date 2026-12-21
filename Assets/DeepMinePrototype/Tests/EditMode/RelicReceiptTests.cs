@@ -95,63 +95,53 @@ namespace DeepMine.Tests
         }
 
         [Test]
-        public void SameTickDiscoveriesAndLegacyUnclaimedHeartPayOnceEvenAfterReload()
+        public void SameTickDiscoveriesAndLegacyHeartNeverPayCashOnPickupOrReload()
         {
             var w = TestWorlds.New();
-            w.Player.Backpack.Add(w.Defs.Materials.IdOf("Soil"), 1000, 150);
-            var income = w.SellBackpack(w.Player, w.StageSalePoint).TotalCents;
-            Assert.IsTrue(income > 0);
             var balance = w.Wallet.BalanceCents;
+            var rate = w.SellMultiplierPermille;
             w.Relics[RelicCatalog.Seed].Revealed = true;
             w.Relics[RelicCatalog.Heart].Revealed = true;
-            var legacy = SaveSystem.Capture(w, null);
-            int credits = 0;
-            w.RelicBonusPaid += bonus =>
-            {
-                ++credits;
-                Assert.AreEqual(income, bonus);
-            };
-            w.Tick(1f / 60f);
-            Assert.AreEqual(2, w.RelicCount);
-            Assert.AreEqual(1, w.Relics[RelicCatalog.Seed].PendingOrder);
-            Assert.AreEqual(2, w.Relics[RelicCatalog.Heart].PendingOrder);
-            w.Tick(1f / 60f);
-            Assert.AreEqual(1, credits);
-            Assert.AreEqual(balance + income, w.Wallet.BalanceCents);
-            foreach (var data in new[] { legacy, SaveSystem.Capture(w, null) })
+            var legacy = SaveSystem.Capture(w,null);
+            legacy.pendingHeartSales = "10000";
+            w.Tick(1f/60f);
+            Assert.AreEqual(2,w.RelicCount);
+            Assert.AreEqual(1,w.Relics[RelicCatalog.Seed].PendingOrder);
+            Assert.AreEqual(2,w.Relics[RelicCatalog.Heart].PendingOrder);
+            Assert.AreEqual(balance,w.Wallet.BalanceCents);
+            foreach (var data in new[] { legacy, SaveSystem.Capture(w,null) })
             {
                 var loaded = Reload(data);
-                Assert.AreEqual(2, loaded.RelicCount);
-                Assert.AreEqual(balance + income, loaded.Wallet.BalanceCents);
-                Assert.AreEqual(2, loaded.Relics[RelicCatalog.Heart].PendingOrder);
-                Assert.AreEqual(income.ToString(CultureInfo.InvariantCulture), loaded.Relics[RelicCatalog.Heart].ValueAfter);
-                var again = Reload(SaveSystem.Capture(loaded, null));
-                Assert.AreEqual(balance + income, again.Wallet.BalanceCents);
+                Assert.AreEqual(2,loaded.RelicCount);
+                Assert.AreEqual(balance,loaded.Wallet.BalanceCents);
+                Assert.AreEqual(rate * 1.2m,loaded.SellMultiplierPermille);
+                Assert.AreEqual(2,loaded.Relics[RelicCatalog.Heart].PendingOrder);
+                var again = Reload(SaveSystem.Capture(loaded,null));
+                Assert.AreEqual(balance,again.Wallet.BalanceCents);
+                Assert.AreEqual(rate * 1.2m,again.SellMultiplierPermille);
                 Assert.IsFalse(again.CollectRelic(RelicCatalog.Heart));
             }
         }
 
         [Test]
-        public void ScalesTrackTheActualContractAndHeartShowsOnlyItsOneTimeCredit()
+        public void ScalesAndHeartUseTheSameMarketBonusWithoutPickupIncome()
         {
             var w = TestWorlds.New();
-            w.Upgrades.SetLevel("economy.sell", 2);
-            var scales = Claim(w, RelicCatalog.Scales);
-            Assert.AreEqual("13", scales.ValueBefore);
-            Assert.AreEqual("15.6", scales.ValueAfter);
-            w.Player.Backpack.Add(w.Defs.Materials.IdOf("Soil"), 1000, 150);
-            var receipt = w.SellBackpack(w.Player, w.StageSalePoint);
-            Assert.Greater((long)receipt.TotalCents, 0);
+            w.Upgrades.SetLevel("economy.sell",2);
+            var rate = w.SellMultiplierPermille;
             var before = w.Wallet.BalanceCents;
-            var heart = Claim(w, RelicCatalog.Heart);
-            Assert.AreEqual("0", heart.ValueBefore);
-            Assert.AreEqual(receipt.TotalCents.ToString(CultureInfo.InvariantCulture), heart.ValueAfter);
-            var loaded = Reload(SaveSystem.Capture(w, null));
-            Assert.AreEqual(heart.ValueAfter, loaded.Relics[RelicCatalog.Heart].ValueAfter);
+            var scales = Claim(w,RelicCatalog.Scales);
+            Assert.AreEqual((double)rate,Number(scales.ValueBefore),.000001);
+            Assert.AreEqual((double)(rate*1.2m),Number(scales.ValueAfter),.000001);
+            var heart = Claim(w,RelicCatalog.Heart);
+            Assert.AreEqual(scales.ValueAfter,heart.ValueBefore);
+            Assert.AreEqual((double)(rate*1.44m),Number(heart.ValueAfter),.000001);
+            var loaded = Reload(SaveSystem.Capture(w,null));
+            Assert.AreEqual(heart.ValueAfter,loaded.Relics[RelicCatalog.Heart].ValueAfter);
             loaded.AcknowledgeRelics();
             Assert.IsFalse(loaded.CollectRelic(RelicCatalog.Heart));
-            Assert.AreEqual(before + receipt.TotalCents, loaded.Wallet.BalanceCents);
-            Assert.AreEqual(31.2m, loaded.SellMultiplierPermille);
+            Assert.AreEqual(before,loaded.Wallet.BalanceCents);
+            Assert.AreEqual(rate*1.44m,loaded.SellMultiplierPermille);
         }
 
         [Test]

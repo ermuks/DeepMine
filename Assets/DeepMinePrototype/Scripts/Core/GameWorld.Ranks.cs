@@ -16,8 +16,8 @@ namespace DeepMine
         // later hires even after the mine and its payroll have grown.
         private const long FirstPromotionCents = 50L * 100;
         private const int PromotionPriceFactor = 100;
-        private static readonly int[,] PromotionParts = {
-            {2,1,0}, {10,4,1}, {35,15,6}, {90,40,18}
+        private static readonly PartCost[] PromotionParts = {
+            new(2,1,0), new(10,4,1), new(35,15,6), new(90,40,18)
         };
 
         private static void ApplyRank(ref HirePreview stats,int stars,int grade)
@@ -36,6 +36,9 @@ namespace DeepMine
         public int Grade(WorkerAgent a) => a==null ? 0 : Math.Min(GradeCap(a),a.StarXp/XpPerGrade);
         public int GradeXp(WorkerAgent a) => a==null ? 0 : a.StarXp>=PromotionXp(a) ? XpPerGrade : a.StarXp%XpPerGrade;
         public int CarryXp(WorkerAgent a) => a!=null && a.Stars<TopStars ? Math.Max(0,a.StarXp-PromotionXp(a)) : 0;
+        private int PromotionGap(WorkerAgent a) => PromotionXp(a)-a.StarXp;
+        private int GradeGap(WorkerAgent a) => XpPerGrade-GradeXp(a);
+
         public long PromotionCost(WorkerAgent a)
         {
             if(a==null || a.Stars<1 || a.Stars>=TopStars) return -1;
@@ -43,28 +46,26 @@ namespace DeepMine
             for(int rank=1;rank<a.Stars;rank++) fee=checked(fee*PromotionPriceFactor);
             return fee;
         }
-        public int PromotionNeed(WorkerAgent a,int part) =>
-            a!=null && a.Stars>=1 && a.Stars<TopStars && (uint)part<3 ? PromotionParts[a.Stars-1,part] : 0;
+        private static PartCost PromotionRecipe(WorkerAgent a) =>
+            a!=null && a.Stars>=1 && a.Stars<TopStars ? PromotionParts[a.Stars-1] : default;
+
+        public int PromotionNeed(WorkerAgent a,int part) => PromotionRecipe(a)[part];
 
         public bool CanPromote(WorkerAgent a)
         {
             if(!InOffice(a) || a.Stars>=TopStars || a.StarXp<PromotionXp(a) ||
                 !Wallet.CanAfford(PromotionCost(a))) return false;
-            for(int i=0;i<3;i++) if(GearStock(i)<PromotionNeed(a,i)) return false;
-            return true;
+            return HasParts(PromotionRecipe(a));
         }
 
         public bool Promote(WorkerAgent a,long shownCost)
         {
             if(!CanPromote(a) || shownCost!=PromotionCost(a) ||
                 !Wallet.TrySpend(shownCost,SpendKind.Upgrade)) return false;
-            shop.iron-=PromotionNeed(a,0);
-            shop.copper-=PromotionNeed(a,1);
-            shop.crystal-=PromotionNeed(a,2);
+            SpendParts(PromotionRecipe(a));
             a.StarXp=CarryXp(a);
             a.Stars++;
-            ApplyWorkerStats(a);
-            a.Stamina=a.MaxStamina;
+            RefreshAndRefill(a);
             StatsChanged?.Invoke();
             return true;
         }
@@ -81,7 +82,7 @@ namespace DeepMine
         public int FeedLimit(WorkerAgent a,int id)
         {
             if(!InOffice(a) || !SupplyCatalog.IsFood(id)) return 0;
-            int gap=PromotionXp(a)-a.StarXp;
+            int gap=PromotionGap(a);
             if(gap<=0) return 0;
             int xp=SupplyCatalog.FoodXp(id);
             return Math.Min(SupplyCount(id),1+(gap-1)/xp);
@@ -91,7 +92,7 @@ namespace DeepMine
         {
             if(count<=0 || count>FeedLimit(a,id)) return 0;
             int gain=count*SupplyCatalog.FoodXp(id);
-            return a.Stars==TopStars ? Math.Min(gain,PromotionXp(a)-a.StarXp) : gain;
+            return a.Stars==TopStars ? Math.Min(gain,PromotionGap(a)) : gain;
         }
 
         public bool FeedWorker(WorkerAgent a,int id,int count=1)
@@ -99,19 +100,15 @@ namespace DeepMine
             int gain=PreviewFoodXp(a,id,count);
             if(gain<=0) return false;
             supplies[id]-=count;
-            ApplyMeal(a,gain);
+            ApplyStarXp(a,gain);
             return true;
         }
 
-        private void ApplyMeal(WorkerAgent a,int gain)
+        private void ApplyStarXp(WorkerAgent a,int gain)
         {
             int previous=Grade(a);
             a.StarXp+=gain;
-            if(Grade(a)!=previous)
-            {
-                ApplyWorkerStats(a);
-                a.Stamina=a.MaxStamina;
-            }
+            if(Grade(a)!=previous) RefreshAndRefill(a);
             StatsChanged?.Invoke();
         }
 
@@ -138,8 +135,9 @@ namespace DeepMine
             }
         }
 
+        private const int MealPlanMaxStars = 3;
         public static bool IsMealIngredient(int id) =>
-            SupplyCatalog.IsFood(id) && SupplyCatalog.Stars(id)<=3;
+            SupplyCatalog.IsFood(id) && SupplyCatalog.Stars(id)<=MealPlanMaxStars;
 
         // Bounded subset sum, computed only on explicit preview. Make the
         // smallest XP bundle reaching the target, preferring common food on
@@ -147,15 +145,15 @@ namespace DeepMine
         public MealPlan PlanMeal(WorkerAgent a,bool toPromotion)
         {
             if(!InOffice(a)) return null;
-            int room=PromotionXp(a)-a.StarXp;
+            int room=PromotionGap(a);
             if(room<=0) return null;
-            int goal=toPromotion ? room : XpPerGrade-GradeXp(a);
+            int goal=toPromotion ? room : GradeGap(a);
             int cap=goal+SupplyCatalog.MaxFoodXp-1;
             if(a.Stars==TopStars) cap=Math.Min(room,cap);
             var source=new byte[cap+1]; // one-based food id
             var copies=new ushort[cap+1];
             int best=0;
-            for(int stars=1;stars<=3 && source[goal]==0;stars++)
+            for(int stars=1;stars<=MealPlanMaxStars && source[goal]==0;stars++)
             for(int id=0;id<SupplyCatalog.FoodCount && source[goal]==0;id++)
             {
                 int stock=SupplyCount(id);
@@ -192,7 +190,7 @@ namespace DeepMine
             for(int i=0;i<plan.Stock.Length;i++)
                 if(supplies[i]!=plan.Stock[i]) return false;
             for(int i=0;i<plan.Stock.Length;i++) supplies[i]-=plan.Used[i];
-            ApplyMeal(a,plan.Gain);
+            ApplyStarXp(a,plan.Gain);
             return true;
         }
 

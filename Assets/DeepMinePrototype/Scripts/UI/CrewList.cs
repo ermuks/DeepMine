@@ -463,9 +463,9 @@ namespace DeepMine
             headCheck = UiKit.MakeCheckBox(head, ToggleAll);
             UiKit.TopLeft(headCheck.Button.Rt, CheckX + 12f - 16f, 0f, 32f, 32f);
             headCheck.Button.Tip(loc.T("crew.select_all_tip"));
-            HeadCaption(head, Word("crew.col_level", "Lv", "Lv"), LevelX, LevelWidth, TextAnchor.MiddleLeft);
+            HeadCaption(head, hud.Word("crew.col_level", "Lv", "Lv"), LevelX, LevelWidth, TextAnchor.MiddleLeft);
             HeadCaption(head, loc.T("crew.col_worker"), NameX, NameWidth, TextAnchor.MiddleLeft);
-            HeadCaption(head, Word("crew.col_ore", "광석", "Ore"), OreX, OreWidth + 16f, TextAnchor.MiddleLeft);
+            HeadCaption(head, hud.Word("crew.col_ore", "광석", "Ore"), OreX, OreWidth + 16f, TextAnchor.MiddleLeft);
             HeadCaption(head, loc.T("crew.col_state"), StateX, 280f, TextAnchor.MiddleLeft);
             HeadCaption(head, loc.T("crew.col_depth"), DepthEnd - 72f, 72f, TextAnchor.MiddleRight);
             HeadCaption(head, loc.T("crew.col_bars"), BarsX, 180f, TextAnchor.MiddleLeft);
@@ -474,12 +474,6 @@ namespace DeepMine
             rangeText.color = Theme.Low;
             UiKit.Place(rangeText.rectTransform, new Vector2(1f, 0f), new Vector2(1f, 1f), new Vector2(1f, 0.5f), new Vector2(-C, 0f), new Vector2(120f, 0f));
             UiKit.DividerBottom(head, C);
-        }
-
-        /// <summary>A key that may not be merged into Localization.json yet: its words until then.</summary>
-        private string Word(string key, string ko, string en)
-        {
-            return loc.Has(key) ? loc.T(key) : (loc.IsKorean ? ko : en);
         }
 
         private string SortName(int mode)
@@ -491,7 +485,7 @@ namespace DeepMine
                 string goal = (ore != null ? ore.Name(loc.IsKorean) + " " : "") + "Lv " + sorter.TargetLevel.ToString(CultureInfo.InvariantCulture);
                 return loc.Has(SortKeys[mode]) ? loc.F(SortKeys[mode], goal) : goal;
             }
-            return Word(SortKeys[mode], SortKo[mode], SortEn[mode]);
+            return hud.Word(SortKeys[mode], SortKo[mode], SortEn[mode]);
         }
 
         private static void HeadCaption(RectTransform head, string text, float x, float width, TextAnchor anchor)
@@ -1657,10 +1651,10 @@ namespace DeepMine
                 r.ShownSelected = sel;
                 r.Check.Set(sel);
             }
-            if (r.Variant != a.Variant)
+            if (r.Variant != a.Variant || r.Portrait.Stars != a.Stars)
             {
                 r.Variant = a.Variant;
-                r.Portrait.Show(a.Variant);
+                r.Portrait.Show(a.Variant,a.Stars);
                 r.Shoulders.color = UiKit.ShirtOf(a.Variant);
             }
             string reason = a.State == WorkerState.Idle ? a.NoWorkReason : null;

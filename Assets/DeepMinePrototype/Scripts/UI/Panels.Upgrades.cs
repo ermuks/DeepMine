@@ -141,15 +141,8 @@ namespace DeepMine
                 return;
             }
             upgradeTab = TabOf(category);
-            if (open == PanelId.Upgrades)
-            {
-                ShowUpgradeTab(true);
-                UpgradeTabResized();
-            }
-            else
-            {
-                Show(PanelId.Upgrades);
-            }
+            ShowUpgradeTab(true);
+            UpgradeTabResized();
             if (open != PanelId.Upgrades)
             { return; }
             UpgradeList list = upgradeLists[shownUpgradeTab];
@@ -190,65 +183,22 @@ namespace DeepMine
             return list != null && list.Rows.Count > 0 ? list.Rows[0].Buy.Button.Rt : null;
         }
 
-        private static string UpgradeIcon(string id)
+        private static string UpgradeIcon(string id) => id switch
         {
-            switch (id)
-            {
-                case "player.range":
-                case "crew.range":
-                    return "dig_range";
-                case "player.backpack":
-                case "crew.backpack":
-                    return "backpack";
-                case "player.power":
-                case "crew.power":
-                    return "dig_power";
-                case "player.mineRate":
-                case "crew.mineRate":
-                    return "dig_speed";
-                case "player.moveSpeed":
-                case "crew.moveSpeed":
-                    return "boot";
-                case "player.maxStamina":
-                    return "dig_power";
-                case "player.staminaRegen":
-                case "crew.staminaRegen":
-                    return "stamina_regen";
-                case "player.autoReturn":
-                    return "auto_sell";
-                case "player.recall":
-                    return "recall";
-                case "economy.sell":
-                    return "sell";
-                case "crew.recruit":
-                    return "recruit";
-                case "crew.resumeRate":
-                    return "clock";
-                case "crew.talent":
-                    return "talent";
-                case "lift.unlock":
-                    return "lift";
-                case "lift.speed":
-                    return "lift_speed";
-                case "lift.length":
-                    return "length";
-                case "lift.capacity":
-                    return "capacity";
-                case "build.outpost":
-                    return "outpost";
-                default:
-                    return "upgrade";
-            }
-        }
+            "crew.mineRate" => "dig_speed",
+            "player.staminaRegen" or "crew.staminaRegen" => "stamina_regen",
+            "player.autoReturn" => "auto_sell",
+            "player.recall" => "recall",
+            "crew.resumeRate" => "clock",
+            "lift.unlock" => "lift",
+            "lift.speed" => "lift_speed",
+            "lift.length" => "length",
+            "lift.capacity" => "capacity",
+            "build.outpost" => "outpost",
+            _ => MineIcons.UpgradeGlyph(id)
+        };
 
-        private static string ToolIcon(string id)
-        {
-            switch (id)
-            {
-                default:
-                    return "pickaxe";
-            }
-        }
+        private const string ToolIcon = "pickaxe";
 
         private string FormatValue(UpgradeDef d, float v)
         {
@@ -517,7 +467,7 @@ namespace DeepMine
             {
                 string id = equipTools[i].id;
                 UiKit.UiButton item = equipSwitch.Items[i];
-                equipSwitch.SetItem(i, UiKit.Ic(ToolIcon(id)), loc.T("tool.short." + id), Theme.IconSmall);
+                equipSwitch.SetItem(i, UiKit.Ic(ToolIcon), loc.T("tool.short." + id), Theme.IconSmall);
                 UiKit.Lift(item.Label);
                 Outside(item.Tip(loc.T(equipTools[i].nameKey), null, loc.T("tool.equip_tip")));
                 item.LockedClick = () => FocusUpgrade("Tools", "tool." + id);
@@ -564,7 +514,7 @@ namespace DeepMine
                     bool has = (owned & (1 << i)) != 0;
                     UiKit.UiButton item = equipSwitch.Items[i];
                     // A tool not owned shows a lock where its glyph would be (a badge on the glyph ran into the name).
-                    item.SetIcon(UiKit.Ic(has ? ToolIcon(equipTools[i].id) : "lock"));
+                    item.SetIcon(UiKit.Ic(has ? ToolIcon : "lock"));
                     item.SetInteractable(has);
                     item.Rt.GetComponent<UiTip>().SetLocked(has ? null : loc.T("tool.equip_locked"));
                 }

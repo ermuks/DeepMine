@@ -55,7 +55,11 @@ namespace DeepMine
         public static readonly Color ModeSelectQuiet = Hex(0x355777, 1f);
         public static readonly Color ModeAreaQuiet = Hex(0x634981, 1f);
         public static readonly Color Track = Ink600;
-        public static readonly Color Scrim = new Color(0f, 0f, 0f, 0.72f);
+        // Linear blending. Side menus still show the live game. Full windows
+        // mute the room, and confirmations must also subdue the controls below.
+        public static readonly Color SideScrim = new Color32(6, 10, 24, 230);
+        public static readonly Color Scrim = new Color32(6, 10, 24, 246);
+        public static readonly Color ConfirmScrim = new Color32(6, 10, 24, 249);
         public static readonly Color Shadow = new Color(0f, 0f, 0f, 0.55f);
         public static readonly Color Clear = Color.clear;
 
@@ -157,13 +161,13 @@ namespace DeepMine
 
     public enum ButtonKind
     {
-        /// <summary>Primary command with a light face and bold ink.</summary>
+        /// <summary>Primary command with a blue face, corner brackets and bold ink.</summary>
         Primary,
         /// <summary>Ordinary command. SetSelected registers a choice.</summary>
         Secondary,
         /// <summary>Compact actions, using the same contrast as ordinary buttons.</summary>
         Ghost,
-        /// <summary>Destructive action with a coral face.</summary>
+        /// <summary>Entry to a destructive action, with a muted warning face.</summary>
         Danger,
         /// <summary>Danger fill: the confirming button of a destructive dialog.</summary>
         DangerFill,
@@ -172,7 +176,9 @@ namespace DeepMine
         /// <summary>Highlighted command. Selection is independent.</summary>
         Light,
         /// <summary>A price that can be paid.</summary>
-        Buy
+        Buy,
+        /// <summary>A primary action on the pale pages of the equipment notebook.</summary>
+        PaperAction
     }
 
     /// <summary>
@@ -494,6 +500,14 @@ namespace DeepMine
             return Sliced(name, parent, null, color);
         }
 
+        internal static Image WindowShade(string name, Transform parent)
+        {
+            var shade = Flat(name, parent, Theme.Scrim);
+            shade.raycastTarget = true;
+            Stretch(shade.rectTransform, 0, 0, 0, 0);
+            return shade;
+        }
+
         /// <summary>One-pixel separator for a vertical list. Lists use these instead of a box per row.</summary>
         public static Image Divider(Transform parent)
         {
@@ -599,7 +613,7 @@ namespace DeepMine
         public static readonly Color ActionInk = new Color32(40,27,46,255);
         public static readonly Color ActionDetail = new Color32(32,51,70,255);
         public static readonly Color ActionGain = new Color32(29,64,53,255);
-        public static readonly Color MutedInk = new Color32(165,165,165,255);
+        public static readonly Color MutedInk = new Color32(174,174,174,255);
         // Opaque muted ink stays legible. Fade art against the button face
         // so that a bright coin or pickaxe cannot outshine its disabled price.
         internal static readonly Color MutedIcon = new Color(1f,1f,1f,.34f);
@@ -630,10 +644,12 @@ namespace DeepMine
             /// </summary>
             public Action PressHeld;
             private Image lockBadge;
+            private Image cardCheck;
             private Image accent;
             private Color accentColor;
             // null for a command, false/true for either state of a choice.
             internal bool? Selection { get; private set; }
+            internal bool IsListCard { get; private set; }
             private bool interactable = true;
             private bool locked;
             private bool pressedShown;
@@ -766,10 +782,24 @@ namespace DeepMine
                 SetSelection(on, instant);
             }
 
-            internal void SetSelection(bool? value, bool instant)
+            // Large cards contain their own labels and portraits. Keep the tab
+            // state model but use a fixed edge marker instead of a solid gold tile.
+            internal void SetCardSelected(bool on) => SetSelection(on, true, true);
+
+            internal void SetSelection(bool? value, bool instant, bool listCard = false)
             {
-                if (Selection == value) return;
+                if (Selection == value && IsListCard == listCard) return;
                 Selection = value;
+                IsListCard = listCard;
+                if (IsListCard && Selected && cardCheck == null)
+                {
+                    // Straddle the left rail. Leave the name, stats and favourite star free.
+                    cardCheck = UiKit.Icon(Rt, MineArt.CardCheck(), 24, Color.white);
+                    cardCheck.name = "Selected card mark";
+                    cardCheck.gameObject.AddComponent<LayoutElement>().ignoreLayout = true;
+                    var left = new Vector2(0,.4f);
+                    Place(cardCheck.rectTransform,left,left,left,new Vector2(-6,0),new Vector2(24,24));
+                }
                 if (Label != null) Label.fontStyle = LabelStyle;
                 Refresh(instant);
             }
@@ -796,7 +826,8 @@ namespace DeepMine
 
             internal static bool BoldKind(ButtonKind kind)
             {
-                return kind == ButtonKind.Primary || kind == ButtonKind.DangerFill || kind == ButtonKind.Light || kind == ButtonKind.Buy;
+                return kind == ButtonKind.Primary || kind == ButtonKind.DangerFill || kind == ButtonKind.Light ||
+                    kind == ButtonKind.Buy || kind == ButtonKind.PaperAction;
             }
 
             public void SetText(string text)
@@ -969,6 +1000,7 @@ namespace DeepMine
                 bool hover = Fx != null && Fx.Hover;
                 bool down = Fx != null && Fx.Down && PressHeld == null;
                 Bg.sprite = ClearSurface ? null : MineArt.ActionFace(this, hover, down && hover);
+                if (cardCheck != null) cardCheck.enabled = IsListCard && Selected && interactable;
                 Color fg = ResolveInk(hover);
                 float d = instant || Time.frameCount == bornFrame || !Rt.gameObject.activeInHierarchy ? 0f : Theme.HoverTime;
                 UiMotion.Tint(Bg.canvasRenderer, ClearSurface ? Color.clear : Color.white, 0f);
@@ -1347,6 +1379,44 @@ namespace DeepMine
             {
                 UnityEngine.Object.Destroy(t.GetChild(i).gameObject);
             }
+        }
+    }
+
+    // A shade is not a selectable. Some windows are children of their shade, so a
+    // bubbled click is only a dismissal if both ends actually hit the shade.
+    internal sealed class WindowDismiss : MonoBehaviour, IPointerClickHandler, IBeginDragHandler, IDragHandler
+    {
+        private UnityAction dismiss;
+
+        internal static void Bind(Graphic shade, UiKit.UiButton close)
+        {
+            Button button = close.Button;
+            Bind(shade, () =>
+            {
+                if (button != null && button.isActiveAndEnabled && button.IsInteractable())
+                    button.onClick.Invoke();
+            });
+        }
+
+        internal static void Bind(Graphic shade, UnityAction action)
+        {
+            shade.raycastTarget = true;
+            shade.gameObject.AddComponent<WindowDismiss>().dismiss = action;
+        }
+
+        // Setting a drag target lets the input module cancel even an out-and-back drag.
+        public void OnBeginDrag(PointerEventData e) => e.eligibleForClick = false;
+        public void OnDrag(PointerEventData e) { }
+
+        public void OnPointerClick(PointerEventData e)
+        {
+            if (e.button != PointerEventData.InputButton.Left || e.dragging ||
+                e.pointerPressRaycast.gameObject != gameObject || e.pointerCurrentRaycast.gameObject != gameObject)
+                return;
+            // Press and release can arrive in one frame, before OnBeginDrag.
+            int threshold = Mathf.Max(1, EventSystem.current.pixelDragThreshold);
+            if ((e.position - e.pressPosition).sqrMagnitude >= threshold * threshold) return;
+            dismiss();
         }
     }
 

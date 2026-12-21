@@ -145,6 +145,40 @@ namespace DeepMine.Tests
             Assert.IsTrue(ended.OilPipeInstalled);
         }
 
+        // Historical shifts settle remaining cargo via SettleShiftBags. Keep
+        // the one-cart assertion separate from the live office's direct sale.
+        [Test]
+        public void LastShiftReturnsTheFinalLoadInExactlyOneCart()
+        {
+            var w = LastShift();
+            Assert.IsFalse(w.ContinuousMining);
+            DebugWorldTools.Carve(w, 3, -999.9, 13, -996);
+            TestWorlds.PlaceAt(w, w.Player, 8, -999.9);
+            w.Tick(1f / 60f);
+            Assert.IsFalse(w.PlayerAtStageSalePoint || w.OilFieldReached);
+            MineOneCell(w, w.Player, 800, w.StageFloorCellY);
+            Assert.IsTrue(w.OilFieldReached && w.StageCleared);
+            Assert.IsFalse(w.CanInstallOilPipe);
+            Assert.AreEqual(1, w.LoadedBags);
+            Assert.IsFalse(w.Player.Backpack.IsEmpty);
+            Assert.Zero(w.CartLoads);
+            var quote = w.UnsoldCents;
+            Assert.IsTrue(quote.Sign > 0);
+            Assert.AreEqual(w.Sales.Quote(w.Player.Backpack, w.SellMultiplierPermille), quote);
+            var expectedBalance = w.Wallet.BalanceCents + quote;
+            var expectedIncome = w.Wallet.LifetimeEarnedCents + quote;
+            long sales = w.Sales.SalesCount;
+            w.RequestStageEnd();
+            Assert.IsTrue(TestWorlds.RunUntil(w, () => w.StagePhase == StagePhase.Hub, 30f));
+            Assert.AreEqual(StageEnd.Returned, w.LastStageEnd);
+            Assert.AreEqual(1, w.CartLoads);
+            Assert.AreEqual(sales + 1, w.Sales.SalesCount);
+            Assert.Zero(w.LoadedBags);
+            Assert.AreEqual(expectedBalance, w.Wallet.BalanceCents);
+            Assert.AreEqual(expectedIncome, w.Wallet.LifetimeEarnedCents);
+            Assert.IsTrue(w.CanInstallOilPipe);
+        }
+
         [Test]
         public void AutomaticMiningCanFindTheWellheadWithoutAPickStrike()
         {

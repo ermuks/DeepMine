@@ -3,7 +3,9 @@
 param([switch]$Verify, [string]$Unity)
 $ErrorActionPreference = 'Stop'
 $root = (Resolve-Path (Join-Path $PSScriptRoot '../..')).Path
-$inputs = @('Assets','Packages','ProjectSettings','Tools/Audio','Tools/Build','ArtSource/OfficeEyes/Frames')
+# PixelGridTests compares sale-point atlas pixels with the source PNGs in the exported project.
+$inputs = @('Assets','Packages','ProjectSettings','Tools/Audio','Tools/Build',
+    'ArtSource/OfficeEyes/Frames','ArtSource/WorldPolish')
 function Get-SourceRevision {
     $rev = git -C $root rev-parse --verify HEAD
     if ($LASTEXITCODE -ne 0 -or $rev -notmatch '^[0-9a-f]{40}$') { throw 'No Git commit found.' }
@@ -62,7 +64,7 @@ try {
         if (!$text.Contains($expected)) { throw "Missing or outdated table $($file.Name)" }
     }
     $resources = [Text.Encoding]::ASCII.GetString([IO.File]::ReadAllBytes("$data/resources.assets"))
-    $clips = Get-ChildItem -LiteralPath "$source/Resources/MineSound" -File -Filter '*.wav'
+    $clips = Get-ChildItem -LiteralPath "$source/Resources/MineSound","$source/Resources/FirstOil","$source/Resources/ShiftSound" -File -Filter '*.wav'
     foreach ($clip in $clips) {
         if (!$resources.Contains($clip.BaseName)) { throw "Missing clip $($clip.Name)" }
     }

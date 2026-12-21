@@ -48,6 +48,80 @@ namespace DeepMine.Tests
 
         [TestCase(false)]
         [TestCase(true)]
+        public void OpenBottomCrossingStartsWithinOnePathBudget(bool posted)
+        {
+            var w = Start();
+            w.RestoreStage(14, true, 540, -100000, 0);
+            DebugWorldTools.Carve(w, 2, -20, 32, -5);
+            if (posted)
+            {
+                w.Wallet.Earn(w.SignCostCents);
+                Assert.IsTrue(w.BuySign());
+                w.StartStage();
+                Assert.IsTrue(w.PlaceSign(1600, -1990));
+            }
+            var a = DebugWorldTools.SpawnWorker(w, 4, -20);
+            w.Nav.NodeOfFoot(28, -20, out int nx, out int ny);
+            w.Paths.StepBudget = PathScheduler.GameStepBudget;
+            w.Crew.SendToWork(a, nx, ny);
+            var q = a.Query;
+            Assert.NotNull(q);
+            w.Paths.Tick();
+            Assert.AreEqual(QueryStatus.Succeeded, q.Status);
+            Assert.AreEqual(nx, q.EndNx);
+            Assert.AreEqual(ny, q.EndNy);
+            Assert.That(q.Expanded, Is.InRange(1, PathScheduler.GameStepBudget));
+            Assert.AreEqual(w.Defs.Balance.workerPathMaxNodes, q.MaxNodes);
+            Assert.Greater(q.Steps.Count, 0);
+            Assert.AreEqual(posted, q.Barrier.Active);
+            var last = w.Nav.FootOf(q.StartNx, q.StartNy);
+            var end = w.Nav.FootOf(nx, ny);
+            Assert.AreEqual(posted, q.Barrier.Blocks(last.x, last.y, end.x, end.y));
+            foreach (var step in q.Steps)
+            {
+                var next = w.Nav.FootOf(step.Nx, step.Ny);
+                Assert.IsFalse(q.Barrier.BlocksStep(last.x, last.y, next.x, next.y, step.Kind));
+                last = next;
+            }
+        }
+
+        [TestCase(false)]
+        [TestCase(true)]
+        public void OpenBottomHaulEndsAtRealPostWithoutRemoteSale(bool distantMagma)
+        {
+            var w = Start();
+            w.RestoreStage(14, true, 540, -100000, 0);
+            DebugWorldTools.Carve(w, 1, -20, 32, 0);
+            if (distantMagma)
+            {
+                DebugWorldTools.Carve(w, 5, -277, 10, -272);
+                Assert.IsTrue(w.Terrain.SetCell(697, -27505, w.Generator.MagmaMaterial));
+                Assert.Greater(w.Magma.ActiveCount, 0);
+            }
+            var a = DebugWorldTools.SpawnWorker(w, 27, -20);
+            w.Crew.StageBegin(a);
+            a.StageHidden = a.StageOut = false;
+            byte soil = w.Defs.Materials.IdOf("Soil");
+            long mass = w.Defs.Materials.Get(soil).MassGrams;
+            a.Backpack.CapacityGrams = mass;
+            a.Backpack.Add(soil, 1, mass);
+            var balance = w.Wallet.BalanceCents;
+            w.Paths.StepBudget = PathScheduler.GameStepBudget;
+            for (int i = 0; i < 7 && a.Query == null; ++i) w.Crew.Tick(1f / 60);
+            var q = a.Query;
+            Assert.NotNull(q);
+            Assert.AreEqual(GoalMode.Predicate, q.Mode);
+            Assert.AreEqual(distantMagma, q.Barrier.Active);
+            for (int i = 0; i < 6 && !q.IsDone; ++i) w.Paths.Tick();
+            Assert.AreEqual(QueryStatus.Succeeded, q.Status);
+            var end = w.Nav.FootOf(q.EndNx, q.EndNy);
+            Assert.NotNull(w.Facilities.SalePointAtFoot(end.x, end.y));
+            Assert.AreEqual(mass, a.Backpack.MassGrams);
+            Assert.AreEqual(balance, w.Wallet.BalanceCents);
+        }
+
+        [TestCase(false)]
+        [TestCase(true)]
         public void ActiveHaulCanTakeNewPlayerLinkOnlyWhenUnposted(bool posted)
         {
             var w = Start();
@@ -137,10 +211,15 @@ namespace DeepMine.Tests
             a.Stamina=0;
             Assert.IsTrue(a.HasStaminaForStrike);
             Assert.IsTrue(TestWorlds.RunUntil(w,()=>a.LifetimeStrikes>0,12));
-            // Sale follows a full backpack and a physical trip to the depot.
+            // The physical trip credits stock. The owner decides when to sell.
             // A novice's first normal delivery can take more than a minute.
             Assert.IsTrue(TestWorlds.RunUntil(w,()=>w.CrewSales>0,150));
             TestContext.WriteLine($"First office delivery at {w.Clock.SimTime:F2}s");
+            Assert.Zero(w.Wallet.LifetimeEarnedCents.Sign);
+            Assert.Positive(w.Market.Grams());
+            var firstDelivery = w.MarketQuote();
+            Assert.AreEqual(firstDelivery, w.SellStock());
+            Assert.AreEqual(firstDelivery, w.Wallet.LifetimeEarnedCents);
             Assert.Greater((long)w.Wallet.LifetimeEarnedCents,0);
             Assert.Zero(w.Player.LifetimeStrikes);
             int placement=a.Motor.PlacementSerial;
@@ -203,6 +282,17 @@ namespace DeepMine.Tests
             Assert.AreEqual(balance,reload.Wallet.BalanceCents);
             Assert.AreEqual(StagePhase.Hub,reload.StagePhase);
             Assert.IsTrue(TestWorlds.RunUntil(reload,()=>reload.CrewSales>0,150));
+            Assert.IsTrue(reload.Wallet.LifetimeEarnedCents.IsZero);
+            Assert.AreEqual(balance-reload.Wallet.SpentBy[(int)SpendKind.Upkeep],reload.Wallet.BalanceCents);
+            Assert.Positive(reload.Market.Grams());
+            var stored = Reload(reload);
+            Assert.AreEqual(reload.Market.Grams(),stored.Market.Grams());
+            Assert.AreEqual(reload.Wallet.BalanceCents,stored.Wallet.BalanceCents);
+            Assert.IsTrue(stored.Wallet.LifetimeEarnedCents.IsZero);
+            Assert.AreEqual(reload.MarketQuote(),stored.SellStock());
+            Assert.Positive(stored.Wallet.LifetimeEarnedCents.Sign);
+            Assert.Zero(stored.SellStock().Sign);
+            Assert.AreEqual(stored.Wallet.LifetimeEarnedCents, reload.SellStock());
             Assert.Greater((long)reload.Wallet.LifetimeEarnedCents,0);
         }
 

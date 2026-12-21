@@ -53,9 +53,6 @@ namespace DeepMine
             UiKit.Place((RectTransform)quit.transform,Vector2.right,Vector2.right,Vector2.right,
                 new Vector2(-32,24),new Vector2(180,56));
             TitleLink(quit,loc.T("front.quit"),24,UiKit.Ic("exit"));
-            var version = UiKit.Line(menuRoot,"v" + Application.version,20,new Color32(186,168,193,255),TextAnchor.MiddleLeft);
-            UiKit.Place(version.rectTransform,Vector2.zero,Vector2.zero,Vector2.zero,
-                new Vector2(40,24),new Vector2(210,56));
 
             var shade = UiKit.Icon(controls,MineArt.TitleShade(),128,Color.white);
             UiKit.Place(shade.rectTransform,Vector2.one,Vector2.one,Vector2.one,Vector2.zero,new Vector2(576,128));
@@ -69,7 +66,7 @@ namespace DeepMine
                     SwitchLanguage(lang);
                     // Switching languages rebuilds the entire HUD synchronously.
                     if (keepFocus && host is GameBootstrap boot && boot.Hud.Front is FrontEnd next &&
-                        next.menuRoot != null && !next.RelicRewardOpen) next.FocusTitle(next.titleLanguage);
+                        next.menuRoot != null) next.FocusTitle(next.titleLanguage);
                 });
                 var rt = (RectTransform)choice.transform;
                 UiKit.TopLeft(rt,n*120+4,0,112,56);
@@ -93,7 +90,6 @@ namespace DeepMine
             TitleLink(sound,"",24,UiKit.Ic("speaker"));
             titleGuard = Time.frameCount;
             LayoutTitle();
-            PresentRelics(titleLogo,controls,MenuAudioButton,version.rectTransform);
         }
 
         private void LayoutTitle()
@@ -126,7 +122,7 @@ namespace DeepMine
             action.PointerMoved = TitlePointer;
             action.onClick.AddListener(() =>
             {
-                if (RelicRewardOpen || MenuAudioOpen || ConfirmOpen || !host.MenuOpen) return;
+                if (MenuAudioOpen || ConfirmOpen || !host.MenuOpen) return;
                 click();
                 MineAudio.Cue("click");
             });
@@ -184,10 +180,17 @@ namespace DeepMine
                 var record = TitleImage(root,MineArt.SignPlaque(false),0,-66,384,64);
                 record.name = "Mine record";
                 string value = UiFmt.Money(w.Wallet.BalanceCents);
-                if (value.Length>8) value = UiFmt.MoneyRough(w.Wallet.BalanceCents);
                 TitleStat(record.transform,MeMark.Ui,UiFmt.Length(w.MaxMinedDepthCells*WorldConstants.CellSize),-112,Theme.Bone);
-                TitleStat(record.transform,UiKit.Ic("coin"),value,14,Theme.Amber);
+                TitleStat(record.transform,UiKit.Ic("coin"),value,14,Theme.Amber,88);
                 TitleStat(record.transform,UiKit.Ic("crew"),w.Crew.Count.ToString(),126,Theme.Bone);
+            }
+            else
+            {
+                var goal = TitleImage(root, MineArt.SignPlaque(false), 0, -102, 384, 64);
+                goal.name = "Oil destination";
+                FieldText(goal.transform, DigText("1,000 m 유전에 송유관을 잇자!",
+                    "Pipe oil up from 1,000 m!", "地下1,000 mの油田に送油管を！"),
+                    30, 10, 324, 44, Theme.F18, Theme.Amber, TextAnchor.MiddleCenter);
             }
             action.Paint = (hot,down) =>
             {
@@ -197,9 +200,10 @@ namespace DeepMine
             };
         }
 
-        private static void TitleStat(Transform parent,Sprite icon,string value,float x,Color color)
+        private static void TitleStat(Transform parent,Sprite icon,string value,float x,Color color,float maxWidth=float.PositiveInfinity)
         {
             var amount = UiKit.Line(parent,value,20,color,TextAnchor.MiddleCenter);
+            while (amount.fontSize>14 && amount.preferredWidth>maxWidth) amount.fontSize--;
             float width = Mathf.Ceil(amount.preferredWidth);
             TitleImage(parent,icon,x-width*.5f-4,2,24,24);
             UiKit.Center(amount.rectTransform,x+16,3,width+4,40);
@@ -266,7 +270,7 @@ namespace DeepMine
 
         internal void NavigateTitle(int dx,int dy,int tab,bool submit)
         {
-            if (!host.MenuOpen || menuRoot == null || RelicRewardOpen || titleGuard == Time.frameCount) return;
+            if (!host.MenuOpen || menuRoot == null || titleGuard == Time.frameCount) return;
             if (confirm == null && ConfirmOpen) return;
             int n = titleModal?.Length ?? titleActions.Count;
             if (n == 0) return;
@@ -311,7 +315,7 @@ namespace DeepMine
         private void TickTitle()
         {
             if (titleSize != hud.LogicalSize) LayoutTitle();
-            if (!host.MenuOpen || RelicRewardOpen) return;
+            if (!host.MenuOpen) return;
             if (titleKeys && Mouse.current != null && Mouse.current.delta.ReadValue().sqrMagnitude > 1f)
                 TitlePointer();
             var kb = Keyboard.current;

@@ -992,7 +992,7 @@ namespace DeepMine
             {
                 s.Titles[i] = MakeTitleFace(s.TitleGroup, i == 0);
             }
-            s.CloseButton = IconButton(s.Header, Ic("close"), 48f, ButtonKind.Ghost, onClose);
+            s.CloseButton = IconButton(s.Header, Ic("window_close"), 48f, ButtonKind.Ghost, onClose);
             // Its glyph's right edge on the content inset, like the buy buttons under it (S3).
             Place(s.CloseButton.Rt, new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), new Vector2(-(Sheet.Inset - (48f - Theme.IconRail) * 0.5f), 0f), new Vector2(48f, 48f));
             s.CloseButton.Tip(closeTip, "Esc");
@@ -1107,30 +1107,28 @@ namespace DeepMine
             d.Root = Rect("Dialog", parent);
             Stretch(d.Root, 0, 0, 0, 0);
             OwnCanvas(d.Root, true);
-            // The scrim takes every click outside the box: the question has to be answered.
-            Image scrim = Flat("Scrim", d.Root, Theme.Scrim);
+            // FrontEnd routes an outside click to Cancel, never to the destructive action.
+            Image scrim = Flat("Scrim", d.Root, Theme.ConfirmScrim);
             Stretch(scrim.rectTransform, 0, 0, 0, 0);
             d.ScrimGroup = scrim.gameObject.AddComponent<CanvasGroup>();
             d.Box = Rect("Box", d.Root);
             d.BoxGroup = d.Box.gameObject.AddComponent<CanvasGroup>();
-            Shadow(d.Box);
-            Image bg = Sliced("Bg", d.Box, R12, Theme.SheetBody);
-            Stretch(bg.rectTransform, 0, 0, 0, 0);
-            Outline(d.Box, 12);
+            MineArt.WindowPlate(d.Box, 52).raycastTarget = true;
             float inner = Dialog.Width - 2f * Dialog.Pad;
             d.Title = Bold(d.Box, title, Theme.F18, Theme.Bone, TextAnchor.MiddleLeft);
             d.Title.horizontalOverflow = HorizontalWrapMode.Overflow;
-            TopLeft(d.Title.rectTransform, Dialog.Pad, Dialog.Pad, inner, 24f);
+            TopLeft(d.Title.rectTransform, Dialog.Pad, 18f, inner, 24f);
             d.Message = Label(d.Box, message, Theme.F15, Theme.Mid, TextAnchor.UpperLeft);
             d.Message.lineSpacing = 1.1f;
-            TopLeft(d.Message.rectTransform, Dialog.Pad, Dialog.Pad + 24f + 8f, inner, 0f);
+            const float messageTop = 62f;
+            TopLeft(d.Message.rectTransform, Dialog.Pad, messageTop, inner, 0f);
             float messageHeight = Mathf.Ceil(d.Message.preferredHeight);
             d.Message.rectTransform.sizeDelta = new Vector2(inner, messageHeight);
             d.Buttons = Rect("Buttons", d.Box);
             BottomStrip(d.Buttons, Dialog.Pad, Dialog.Pad, Dialog.Pad, Dialog.ChoiceHeight);
             HorizontalLayoutGroup h = HList(d.Buttons, 16, 0);
             h.childAlignment = TextAnchor.MiddleRight;
-            Center(d.Box, 0f, 0f, Dialog.Width, Dialog.Pad + 24f + 8f + messageHeight + Dialog.Pad + Dialog.ChoiceHeight + Dialog.Pad);
+            Center(d.Box, 0f, 0f, Dialog.Width, messageTop + messageHeight + Dialog.Pad + Dialog.ChoiceHeight + Dialog.Pad);
             return d;
         }
     }

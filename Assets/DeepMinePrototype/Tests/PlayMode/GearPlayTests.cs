@@ -62,6 +62,13 @@ namespace DeepMine.Tests
             w.SkipCommute = true;
             w.Wallet.Earn(5000000);
             w.Upgrades.SetLevel("player.backpack",15);
+            // RestoreStage parks the crew out of sight. Complete the normal load
+            // so the continuous mine restores the starter and builds the next post.
+            if (w.ContinuousMining)
+            {
+                SaveSystem.Apply(w,SaveSystem.Capture(w,null));
+                Assert.IsFalse(w.Crew.Workers[0].StageHidden);
+            }
             w.StartStage();
             Assert.AreEqual(14,w.StageNumber);
             Assert.IsFalse(w.StageCleared);
@@ -90,8 +97,27 @@ namespace DeepMine.Tests
             w.Upgrades.SetLevel("crew.recruit",1);
             w.Upgrades.SetLevel("crew.range",20);
             string[] names={"두리","보리","돌이","모래","새싹"};
+            // The starter keeps working at the surface in a continuous mine.
+            // This fixture only has the final post, with no shaft through the first 900 m.
+            if (w.ContinuousMining)
+            {
+                Assert.IsTrue(w.FindStandNodeNear(8,-899.5,out int x,out int y));
+                foreach (var a in w.Crew.Workers) Assert.IsTrue(w.Crew.TeleportTo(a,x,y));
+            }
             while(w.Crew.Count<names.Length) DebugWorldTools.SpawnWorker(w,8,-900);
             for(int i=0;i<names.Length;i++) w.RenameStaff(w.Crew.Workers[i],names[i]);
+        }
+
+        private static void EnsureCrewWorking(GameWorld w)
+        {
+            if (!w.ContinuousMining) Press("Dispatch crew");
+            else
+            {
+                Assert.IsNull(GameObject.Find("Dispatch crew"));
+                Assert.IsNotNull(GameObject.Find("Watch crew"));
+                Assert.IsTrue(w.MineRunning && w.Player.StageHidden);
+            }
+            Assert.IsTrue(w.DispatchOnly);
         }
 
         private static void Summary(GameWorld w,string title)
@@ -131,7 +157,7 @@ namespace DeepMine.Tests
                 yield return new WaitForSecondsRealtime(.6f);
                 Shot("oil-ready");
                 Press(front.OilInstallRect);
-                float limit=Time.realtimeSinceStartup+15;
+                float limit=Time.realtimeSinceStartup+30; // Includes the 15.2-second mine descent.
                 while(!front.OilEndingFinished && Time.realtimeSinceStartup<limit) yield return null;
                 Assert.IsTrue(front.OilEndingFinished && w.OilPipeInstalled);
                 Shot("ending");
@@ -172,15 +198,16 @@ namespace DeepMine.Tests
                 Assert.IsNull(GameObject.Find("Gear result"));
                 Summary(w,"equipped");
                 var startTime=w.Clock.SimTime;
-                Press("Dispatch crew");
-                Assert.IsTrue(w.DispatchOnly);
+                EnsureCrewWorking(w);
                 Assert.AreEqual(2,w.Crew.ActiveCarts);
                 long strikes=w.Player.LifetimeStrikes;
                 int shift=w.StageRuns;
                 yield return new WaitForSecondsRealtime(.35f);
                 Press("Watch crew");
                 yield return new WaitForSecondsRealtime(.5f);
-                host.CameraCtl.LookAt(picks.Motor.X,picks.Motor.Y+1);
+                // Watch crew already follows the selected worker. LookAt would
+                // detach the camera and leave a moving miner outside the cull rect.
+                Assert.AreSame(picks,host.CameraCtl.ObservedWorker);
                 host.CameraCtl.ZoomIndex=4;
                 yield return new WaitForSecondsRealtime(.35f);
                 Shot("field");
@@ -215,9 +242,10 @@ namespace DeepMine.Tests
                             yield return null;
                         host.SetSpeed(1);
                         host.CameraCtl.ZoomIndex=4;
-                        host.CameraCtl.LookAt(picks.Motor.X,picks.Motor.Y+.6);
+                        Assert.AreSame(picks,host.CameraCtl.ObservedWorker);
                         yield return null;
                         yield return null;
+                        Assert.IsTrue(picks.Visible,"The selected miner must be on screen");
                         Shot("field-rank-"+(prior+1));
                         string expectedPick = "Tunnel pick "+(prior+1);
                         Assert.IsTrue(Array.Exists(UnityEngine.Object.FindObjectsByType<SpriteRenderer>(FindObjectsSortMode.None),
@@ -277,7 +305,7 @@ namespace DeepMine.Tests
                 Assert.AreEqual(18,w.GearNeed(pupil,StaffGear.Pick));
                 yield return new WaitForSecondsRealtime(.4f);
                 Shot("apprentice");
-                Press("Dispatch crew");
+                EnsureCrewWorking(w);
                 host.SetSpeed(4);
                 limit=Time.realtimeSinceStartup+30;
                 while (w.DispatchOnly && !w.CanMakeGear(pupil,StaffGear.Pick) && Time.realtimeSinceStartup<limit) yield return null;
@@ -287,7 +315,7 @@ namespace DeepMine.Tests
                 Summary(w,"apprentice advanced");
                 var save=SaveSystem.Read(GameBootstrap.ActiveSaveDir,"slot0");
                 Assert.IsNotNull(save);
-                var loaded=new GameWorld(w.Defs,w.Seed);
+                var loaded=new GameWorld(w.Defs,w.Seed,continuousMining:w.ContinuousMining);
                 loaded.NewGame();
                 SaveSystem.Apply(loaded,save);
                 Assert.AreEqual(3,loaded.GearRank(loaded.Crew.Get(picks.Id),StaffGear.Pick));

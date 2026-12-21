@@ -166,7 +166,7 @@ namespace DeepMine
         internal float ContinuousSwingSeconds(Agent miner, float seconds, int hardness)
         {
             float power = Math.Max(50f, miner.MaxStamina);
-            float rate = 1f + .5f * (power - 50f) / (power + 50f);
+            float rate = PowerTempo(power);
             if (Clock.SimTime < Exploration.SpringUntil) rate *= 1.25f;
             if (miner is WorkerAgent digger && IsExpressDigging(digger))
                 rate *= 1f + .01f * ExpressDigPercent;
@@ -177,12 +177,30 @@ namespace DeepMine
                 if (miner.IsPlayer)
                 {
                     extra *= 1f - .01f * HardReliefPercent(pickRelief);
-                    if (HasRelic(RelicCatalog.Honey)) extra *= .65f;
+                    if (HasRelic(RelicCatalog.Honey)) extra *= .75f;
                 }
                 else if (miner is WorkerAgent worker)
                     extra *= 1f - .01f * PickReliefPercent(GearRank(worker, StaffGear.Pick));
             }
-            return seconds * (1f + Math.Min(3f, extra)) / rate;
+            float duration = seconds * (1f + Math.Min(3f, extra)) / rate;
+            return miner.IsPlayer ? duration : WorkerDuration(duration);
+        }
+
+        private static float PowerTempo(float power) => 1f + .5f * (power - 50f) / (power + 50f);
+
+        // Stable reference for the office: soft ground without temporary springs or local haul bonuses.
+        public double StaffSwingRate(double rate, double power) => !ContinuousMining || rate <= 0 ? rate :
+            1d / WorkerDuration(1f / (float)rate / PowerTempo(Math.Max(50f, (float)power)));
+
+        private static float WorkerDuration(float duration)
+        {
+            // The 60 Hz simulation can commit one aimed strike per step. Above
+            // half that rate, smoothly approach 60 instead of wasting all
+            // further upgrades on swings shorter than a tick. Match the value
+            // and slope at 30 strikes/s, after applying the rock penalty.
+            const float halfHz = 30f;
+            if (duration >= 1f / halfHz) return duration;
+            return 1f / (halfHz * (2f - halfHz * duration));
         }
 
         // Permanent attachments share the ten existing ranks and their cost.
@@ -307,7 +325,7 @@ namespace DeepMine
                 case PlayerSkill.ClimbSpeed:
                     float speed = UpgradeOr("player.moveSpeed", Defs.Balance.playerMoveSpeed) *
                         MovementSpeedFactor * Defs.Balance.climbSpeedFactor * TrainingClimb(rank);
-                    if (HasRelic(RelicCatalog.Hook)) speed *= 1.5f;
+                    if (HasRelic(RelicCatalog.Hook)) speed *= 1.25f;
                     return TrainingNumber(speed * RushRate * (1f + .1f * LegacyBonus(5))) + " m/s";
                 case PlayerSkill.Dynamite:
                     if (rank == 0) return "—";

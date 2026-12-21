@@ -19,7 +19,6 @@ namespace DeepMine
         private readonly HashSet<long> patchNodes = new HashSet<long>();
         private readonly List<int> localPatches = new List<int>();
         private bool plannedManual;
-        private int plannedRelic;
         public bool InGlowGarden { get; private set; }
         public bool LastWasTrace { get; private set; }
         public IReadOnlyList<int> LocalPatches => localPatches;
@@ -40,7 +39,6 @@ namespace DeepMine
             double remaining = Exploration.SpringUntil - Clock.SimTime;
             Exploration.SpringUntil = remaining > 0 ? Clock.SimTime + Math.Min(remaining, 30) : 0;
             plannedManual = InGlowGarden = LastWasTrace = false;
-            plannedRelic = -1;
             patchNodes.Clear();
             fieldBuckets.Clear();
             localPatches.Clear();

@@ -1,8 +1,10 @@
 using System.Collections;
+using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using NUnit.Framework;
 using UnityEngine;
+using UnityEngine.EventSystems;
 using UnityEngine.SceneManagement;
 using UnityEngine.TestTools;
 using UnityEngine.UI;
@@ -65,30 +67,25 @@ namespace DeepMine.Tests
             else Assert.IsNull(VisibleLabel(host, "RelicActive"));
         }
 
-        // Keep other randomly placed finds outside the pick's search area. The
-        // normal pick still resolves the impact, terrain removal and discovery.
+        // Place the first milestone inside the opening pick stroke.
         private static void Strike(GameWorld w, int id)
         {
             var player = w.Player;
+            var schedule = w.CaptureRelics();
+            schedule[id].FindAtCm = 1;
+            w.RestoreRelics(schedule,w.RelicSeed);
             var relic = w.Relics[id];
             Assert.IsFalse(relic.Revealed || relic.Owned);
             long x = DMath.CellOfMeters(player.Motor.X + .45);
             const long y = -1;
             Assert.IsTrue(w.Terrain.IsSolid(x, y));
-            foreach (var other in w.Relics)
-            {
-                if (other == relic || other.Y < -1200) continue;
-                other.BuriedY = other.Y = -1500 - other.Id * 100;
-            }
-            relic.BuriedX = relic.X = x;
-            relic.BuriedY = relic.Y = -180;
             long before = player.LifetimeCellsMined;
             player.BeginSwing(w, x, y);
             player.UpdateSwing(w, player.SwingDuration);
             Assert.Greater(player.LifetimeCellsMined, before);
             Assert.IsFalse(w.Terrain.IsSolid(x, y));
             Assert.IsTrue(relic.Revealed);
-            Assert.AreNotEqual(relic.BuriedY, relic.Y);
+            Assert.LessOrEqual(relic.Y, -relic.FindAtCm);
             w.Tick(1f / 60f);
             Assert.IsTrue(w.HasRelic(id));
         }
@@ -99,6 +96,79 @@ namespace DeepMine.Tests
             Assert.IsNotNull(saved);
             Assert.IsNotNull(saved.relics);
             Assert.IsTrue(System.Array.Exists(saved.relics, r => r.Id == id && r.Revealed && r.Owned));
+        }
+
+        [UnityTest]
+        public IEnumerator StarterCrewCanUseFieldRelicBookAndMapWithoutTutorial()
+        {
+            bool previous = GameBootstrap.TestMode;
+            GameBootstrap.TestMode = true;
+            try
+            {
+                SceneManager.LoadScene("Assets/DeepMinePrototype/Scenes/Main.unity");
+                for (int i = 0; i < 24; ++i) yield return null;
+                var host = GameBootstrap.Instance;
+                host.CloseMainMenu();
+                host.EndTutorial();
+                if (host.IsPaused) host.TogglePause();
+                var front = host.Hud.Front;
+                var w = host.World;
+                Assert.AreNotEqual(SaveSystem.DefaultDirectory, GameBootstrap.ActiveSaveDir);
+
+                void Press(RectTransform rect)
+                {
+                    Assert.IsNotNull(rect);
+                    Canvas.ForceUpdateCanvases();
+                    var cam = ViewSize.Offscreen ? host.CameraCtl.Cam : null;
+                    var pointer = new PointerEventData(EventSystem.current)
+                    {
+                        position = RectTransformUtility.WorldToScreenPoint(cam, rect.TransformPoint(rect.rect.center))
+                    };
+                    var hits = new List<RaycastResult>();
+                    EventSystem.current.RaycastAll(pointer, hits);
+                    Assert.IsNotEmpty(hits, rect.name);
+                    var button = rect.GetComponent<Button>();
+                    Assert.AreSame(button, hits[0].gameObject.GetComponentInParent<Button>(), rect.name);
+                    Assert.IsTrue(button != null && button.isActiveAndEnabled && button.IsInteractable(), rect.name);
+                    ExecuteEvents.Execute(button.gameObject, pointer, ExecuteEvents.pointerClickHandler);
+                }
+
+                yield return Frame("starter-ledger-office", 1.1f);
+                Assert.IsTrue(front.StageHubOpen && !front.StageFading);
+                Assert.AreEqual(1, w.Crew.ActiveCount);
+                Assert.AreEqual(-1, host.TutorialStep);
+                Press(front.StageHubRect(1));
+                yield return StagePlayWait.AfterDeparture(host);
+                yield return Frame("starter-ledger-field");
+                Assert.IsFalse(w.DispatchOnly);
+                Assert.AreEqual(0, w.RelicCount);
+                Assert.AreEqual("0 / 20", Label(host, "Relic count"));
+                var gauge = front.RelicBookButtonRect.Find("Relic progress/Fill") as RectTransform;
+                Assert.IsNotNull(gauge);
+                Assert.Zero(gauge.anchorMax.x);
+                Press(front.RelicBookButtonRect);
+                yield return Frame("starter-ledger-book");
+                Assert.IsTrue(host.IsPaused && front.RelicBookOpen);
+                Press(front.RelicSlotRect(RelicCatalog.Seed));
+                CheckSelection(host, RelicCatalog.Seed, "relic.hidden");
+                Press(front.RelicCloseRect);
+                yield return null;
+                Assert.IsFalse(host.IsPaused || front.RelicBookOpen);
+                var before = w.Clock.SimTime;
+                Press(front.ColonyButtonRect);
+                yield return Frame("starter-ledger-map");
+                Assert.IsTrue(front.ColonyMapOpen && !host.IsPaused);
+                Assert.Greater(w.Clock.SimTime, before);
+                var plot = front.ColonyChartRect;
+                Assert.Greater(plot.GetComponentInChildren<RawImage>().texture.width, 200);
+                Press((RectTransform)plot.parent.Find("Colony_close"));
+                yield return null;
+                Assert.IsFalse(front.ColonyMapOpen || host.IsPaused);
+                Assert.IsNotNull(front.RelicBookButtonRect);
+                Assert.AreEqual(1, w.Crew.ActiveCount);
+                Assert.AreEqual(-1, host.TutorialStep);
+            }
+            finally { GameBootstrap.TestMode = previous; }
         }
 
         [UnityTest]
@@ -118,6 +188,8 @@ namespace DeepMine.Tests
                 host.CloseMainMenu();
                 if (host.IsPaused) host.TogglePause();
                 if (w.StagePhase == StagePhase.Hub) w.StartStage();
+                // The opening office wipe can still obscure the field HUD on slow captures.
+                yield return StagePlayWait.AfterDeparture(host);
                 Assert.AreEqual(20, w.Relics.Length);
                 Assert.AreEqual(0, w.RelicCount);
                 var player = w.Player;
@@ -127,6 +199,11 @@ namespace DeepMine.Tests
                 host.CameraCtl.ZoomIndex = 3;
                 host.CameraCtl.LookAt(player.Motor.X, player.Motor.Y + .6);
                 yield return Frame("relic-buried");
+                Assert.IsNotNull(front.RelicBookButtonRect, "Missing field relic button");
+                var progress = front.RelicBookButtonRect.Find("Relic progress/Fill") as RectTransform;
+                Assert.IsNotNull(progress);
+                Assert.AreEqual(0f, progress.anchorMax.x);
+                Assert.AreEqual("0 / 20", Label(host, "Relic count"));
                 const int first = RelicCatalog.Seed;
                 const int second = RelicCatalog.Strap;
                 Strike(w, first);
@@ -140,6 +217,9 @@ namespace DeepMine.Tests
                 Assert.AreEqual(RelicCatalog.Effect(first, language), Label(host, "RelicNoticeEffect"));
                 Assert.AreEqual(staminaChange, Label(host, "RelicNoticeChange"));
                 Assert.AreEqual(1, w.RelicCount);
+                Assert.AreEqual(loc.IsKorean ? "유물" : loc.Current == Language.Japanese ? "遺物" : "Relics", Label(host, "Relic title"));
+                Assert.AreEqual("1 / 20", Label(host, "Relic count"));
+                Assert.AreEqual(1f / RelicCatalog.Count, progress.anchorMax.x, .0001f);
 
                 CheckSaved(first);
 
@@ -180,7 +260,7 @@ namespace DeepMine.Tests
                 w.Relics[second].Y = -237;
                 w.Relics[second].Revealed = true;
                 w.Tick(1f / 60f);
-                var sale = w.Wallet.BalanceCents + w.UnsoldCents;
+                var sale = w.Wallet.BalanceCents;
                 w.RequestStageEnd();
                 float deadline = Time.realtimeSinceStartup + 15;
                 while (w.ReturningToPost && Time.realtimeSinceStartup < deadline) yield return null;
@@ -197,8 +277,8 @@ namespace DeepMine.Tests
 
                 Assert.IsTrue(w.HasRelic(first) && w.HasRelic(second));
                 Assert.AreEqual(2, w.RelicCount);
-                Assert.AreEqual(capacity + capacity * 30 / 100, player.Backpack.CapacityGrams);
-                Assert.AreEqual("2 kg  →  2.6 kg", Label(host, "RelicChange"));
+                Assert.AreEqual(capacity + capacity / 4, player.Backpack.CapacityGrams);
+                Assert.AreEqual("2 kg  →  2.5 kg", Label(host, "RelicChange"));
                 CheckSaved(second);
                 Assert.IsTrue(front.StageBack());
                 yield return null;
@@ -212,17 +292,16 @@ namespace DeepMine.Tests
 
                 Assert.AreEqual(2, w.RelicCount);
                 Assert.AreEqual(stamina * 1.25f, player.MaxStamina);
-                Assert.AreEqual(capacity + capacity * 30 / 100, player.Backpack.CapacityGrams);
+                Assert.AreEqual(capacity + capacity / 4, player.Backpack.CapacityGrams);
 
                 // One non-blocking notification covers all five finds.
-                Assert.Zero(w.Crew.Count);
+                Assert.AreEqual(1,w.Crew.Count);
                 foreach (int id in new[] { RelicCatalog.Honey, RelicCatalog.Seal, RelicCatalog.Ember, RelicCatalog.Glass, RelicCatalog.Lunch })
                     w.Relics[id].Revealed = true;
                 yield return Frame("relic-batch");
                 Assert.AreEqual(7, w.RelicCount);
                 Assert.IsFalse(host.IsPaused);
                 StringAssert.Contains("×5", Label(host, "RelicNoticeTitle"));
-                string waitingForCrew = Label(host, "RelicNoticeChange");
                 // Collected passives with an unmet requirement must not claim to be active.
                 Click(front.RelicBookButtonRect);
                 Assert.IsTrue(host.IsPaused);
@@ -234,8 +313,8 @@ namespace DeepMine.Tests
                     Click(front.RelicSlotRect(id));
                     Assert.IsTrue(w.HasRelic(id));
                     Assert.AreEqual(loc.T("relic.owned"), Label(host, "RelicStatus"));
-                    Assert.AreNotEqual(loc.T("relic.active"), Label(host, "RelicActive"));
-                    if (id == RelicCatalog.Lunch) Assert.AreEqual(waitingForCrew, Label(host, "RelicActive"));
+                    bool active = id == RelicCatalog.Honey || id == RelicCatalog.Lunch;
+                    Assert.AreEqual(active,loc.T("relic.active") == Label(host, "RelicActive"));
                     Assert.IsNull(VisibleLabel(host, "RelicChange"));
                 }
                 yield return Frame("relic-waiting");
@@ -243,25 +322,22 @@ namespace DeepMine.Tests
                 Click(front.RelicSlotRect(RelicCatalog.Honey));
                 CheckSelection(host, RelicCatalog.Honey, "relic.owned");
                 Click(front.RelicCloseRect);
-                // The Heart credits existing sales on discovery, before opening the book.
-                player.Backpack.Add(w.Defs.Materials.IdOf("Soil"), 1000, 150);
-                var income = w.SellBackpack(player, w.StageSalePoint).TotalCents;
+                var rate = w.SellMultiplierPermille;
                 var cash = w.Wallet.BalanceCents;
-                Assert.IsTrue(income > 0);
                 w.Relics[RelicCatalog.Heart].Revealed = true;
                 w.Tick(1f / 60f);
                 Assert.IsTrue(w.HasRelic(RelicCatalog.Heart));
-                Assert.AreEqual(cash + income, w.Wallet.BalanceCents);
+                Assert.AreEqual(cash, w.Wallet.BalanceCents);
+                Assert.AreEqual(rate*1.2m, w.SellMultiplierPermille);
                 w.RequestStageEnd();
                 yield return Frame("heart-hub", 1.35f);
                 Click(front.RelicBookButtonRect);
                 Click(front.RelicSlotRect(RelicCatalog.Heart));
-                yield return Frame("heart-paid");
-                Assert.AreEqual(cash + income, w.Wallet.BalanceCents);
-                Assert.AreEqual("+" + UiFmt.Money(income), Label(host, "RelicChange"));
+                yield return Frame("heart-bonus");
+                Assert.AreEqual(cash, w.Wallet.BalanceCents);
+                Assert.AreEqual("100%  →  120%", Label(host, "RelicChange"));
                 Click(front.RelicCloseRect);
                 yield return Frame("heart-credited");
-                Assert.AreEqual("+" + UiFmt.Money(income * 2), Label(host, "ShiftIncome"));
                 Assert.AreEqual(UiFmt.Money(w.Wallet.BalanceCents), Label(host, "Balance"));
             }
             finally

@@ -261,18 +261,14 @@ namespace DeepMine.Tests
                 Assert.AreEqual(rank,w.LanternRank);
                 Assert.AreEqual(240 * (100 + w.LanternScanPercent) / 100, w.FindRange);
                 Assert.AreEqual(w.LanternSignalMeters,w.SurveyRadius);
-                foreach (var r in w.Relics) r.BuriedY = w.StageFloorCellY - 1;
-                var relic=w.Relics[0];
-                relic.BuriedY=-50;
-                relic.BuriedX=DMath.CellOfMeters(w.Player.Motor.X)+w.SurveyRadius*100+50;
-                Assert.IsFalse(w.RelicBearing(out _,out _));
+                int first = int.MaxValue;
+                foreach (var relic in w.Relics) first = System.Math.Min(first,relic.FindAtCm);
+                Assert.IsFalse(w.RelicBearing(out _,out _,out _));
+                Assert.AreEqual(first <= w.SurveyRadius*100,w.NextRelicSignal(out int preview));
+                if (preview != 0) Assert.AreEqual((first+99)/100,preview);
                 if (rank > 0)
                 {
-                    relic.BuriedX -= 100;
-                    Assert.IsTrue(w.RelicBearing(out int side,out _,out _,out int far));
-                    Assert.AreEqual(1,side);
-                    if (rank > 1) Assert.AreEqual(w.SurveyRadius-5,far);
-                    Assert.IsFalse(relic.Revealed || relic.Owned);
+                    Assert.Zero(w.RelicCount);
                     Assert.Greater(w.FindRange,lastRange);
                     Assert.Greater(w.SurveyRadius,lastSignal);
                     Assert.Greater(w.WedgeDiameterCm,lastWidth);

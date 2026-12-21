@@ -63,25 +63,35 @@ namespace DeepMine.Tests
                 var front = host.Hud.Front;
                 front.OpenSystem(SystemPage.Settings, true);
                 yield return null;
+                Assert.IsFalse(host.Hud.WorldLayer.GetComponent<Canvas>().enabled);
                 var motionSwitch = front.SystemProbe("sys_motion");
                 bool Visible(string word) => Array.Exists(motionSwitch.parent.parent.GetComponentsInChildren<Text>(), t => t.text == word);
-                var caption = motionSwitch.GetComponentInChildren<Text>();
-                Assert.AreEqual("꺼짐", caption.text);
+                void CheckSwitch(bool on)
+                {
+                    Assert.AreEqual(on, DeviceSettings.ReduceMotion);
+                    Assert.AreEqual(on, motionSwitch.Find("Switch/On").gameObject.activeInHierarchy);
+                    Assert.AreEqual(!on, motionSwitch.Find("Switch/Off").gameObject.activeInHierarchy);
+                    Assert.AreEqual(on ? "켜짐" : "꺼짐", motionSwitch.GetComponent<UiTip>().Title);
+                    Assert.IsNull(motionSwitch.GetComponentInChildren<Text>());
+                }
+                Assert.IsTrue(Visible("v" + Application.version));
+                CheckSwitch(false);
                 Assert.IsTrue(Visible("강"));
                 motionSwitch.GetComponent<Button>().onClick.Invoke();
                 yield return new WaitForSecondsRealtime(.22f);
-                Assert.AreEqual("켜짐", caption.text);
+                CheckSwitch(true);
                 Assert.IsTrue(Visible("모션 줄이기 사용 중"));
                 Assert.IsFalse(Visible("강"));
                 string folder = GameBootstrap.Arg("-dmLobbyFrames");
                 if (!string.IsNullOrEmpty(folder)) ViewSize.Capture(Path.Combine(folder,"settings-motion.png"));
                 motionSwitch.GetComponent<Button>().onClick.Invoke();
                 yield return null;
-                Assert.AreEqual("꺼짐", caption.text);
+                CheckSwitch(false);
                 Assert.IsFalse(Visible("모션 줄이기 사용 중"));
                 Assert.IsTrue(Visible("강"));
                 Assert.AreEqual(2, DeviceSettings.CameraFollow);
                 front.CloseSystem(true);
+                Assert.IsTrue(host.Hud.WorldLayer.GetComponent<Canvas>().enabled);
             }
             finally
             {
@@ -116,7 +126,13 @@ namespace DeepMine.Tests
                 yield return View("first");
                 Assert.IsNull(Find("Continue"));
                 Assert.IsNotNull(Find("NewGame"));
-                var first = ((RectTransform)Find("NewGame").transform).TransformPoint(Vector3.zero);
+                // The game camera can move while the title stays in the same screen position.
+                Vector2 SignPosition(RectTransform button, float faceOffset) =>
+                    RectTransformUtility.WorldToScreenPoint(ViewSize.Offscreen ? host.CameraCtl.Cam : null,
+                        button.TransformPoint(new Vector3(0, faceOffset, 0)));
+                var fresh = (RectTransform)Find("NewGame").transform;
+                var first = SignPosition(fresh, 0);
+                var anchor = fresh.anchoredPosition;
                 var click = new PointerEventData(EventSystem.current);
                 Find("NewGame").OnPointerEnter(click);
                 yield return View("hover");
@@ -138,7 +154,9 @@ namespace DeepMine.Tests
                 Find("NewGame").onClick.Invoke();
                 Assert.IsFalse(host.MenuOpen);
                 var world = host.World;
-                for (int i=0;i<7;i++) DebugWorldTools.SpawnWorker(world,6+i*.5,0);
+                Assert.IsTrue(world.ContinuousMining);
+                Assert.AreEqual(1, world.Crew.Count, "New games include the starter miner");
+                for (int i=0;i<6;i++) DebugWorldTools.SpawnWorker(world,6+i*.5,0);
                 Assert.AreEqual(7,world.Crew.Count);
                 host.DevAddMoney(12345678);
                 world.MaxMinedDepthCells = 2165;
@@ -147,7 +165,9 @@ namespace DeepMine.Tests
                 var go = Find("Continue");
                 Assert.IsNotNull(go);
                 Assert.AreSame(go, GameObject.Find("Mine record").GetComponentInParent<TitleAction>());
-                Assert.AreEqual(first, ((RectTransform)go.transform).TransformPoint(new Vector3(0,38,0)));
+                var resume = (RectTransform)go.transform;
+                Assert.AreEqual(anchor, resume.anchoredPosition + Vector2.up * 38);
+                Assert.AreEqual(first, SignPosition(resume, 38));
                 var front = host.Hud.Front;
                 front.NavigateTitle(0,0,1,false);
                 yield return View("focus");

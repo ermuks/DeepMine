@@ -38,7 +38,7 @@ namespace DeepMine.Tests
         }
 
         [Test]
-        public void ReadingFossilsDoesNotMoveTheRelicAndDirectionsStillWorkAtTheFloor()
+        public void ReadingFossilsPreviewsRemainingMetresWithoutSteeringOrGranting()
         {
             var w = TestWorlds.NewWithoutCaves(611);
             var fossil = Locate(w, FindKind.Fossil, 3, 11, 22);
@@ -47,30 +47,18 @@ namespace DeepMine.Tests
             Assert.AreEqual(22, w.SurveyRadius);
             Assert.AreEqual(1, w.Exploration.Fossils);
             w.StageCleared = true;
-            foreach (var other in w.Relics) other.BuriedY = other.Y = w.StageFloorCellY - 1;
-            Assert.IsFalse(w.RelicBearing(out _, out _, out _));
-            var relic = w.Relics[0];
-            long x = DMath.CellOfMeters(w.Player.Motor.X);
-            long y = DMath.CellOfMeters(w.Player.Motor.Y);
-            relic.X = relic.BuriedX = x + 1700;
-            relic.Y = relic.BuriedY = y;
-            Assert.IsTrue(w.RelicBearing(out int side, out int dy, out int band));
-            Assert.AreEqual(1, side);
-            Assert.AreEqual(0, dy);
-            Assert.AreEqual(3, band);
-            Assert.IsFalse(relic.Revealed);
-            Assert.IsFalse(w.CollectRelic(0));
-            Assert.AreEqual(x + 1700, relic.X);
+            Assert.IsFalse(w.RelicBearing(out _,out _,out _));
+            bool inRange = w.NextRelicSignal(out int forecast);
+            if (inRange) Assert.That(forecast,Is.InRange(1,22));
+            else Assert.Zero(forecast);
+            int owned = w.RelicCount;
             w.Player.Motor.X += 10;
             w.Player.Backpack.Clear();
-            Assert.IsTrue(w.RelicBearing(out _, out _, out band));
-            Assert.AreEqual(1, band);
-            Assert.IsFalse(relic.Revealed);
-            Hit(w, w.Player, x + 1000, y);
-            Assert.IsTrue(relic.Revealed);
-            Assert.AreEqual(1, w.Exploration.GuidedReveals);
-            Assert.AreEqual(x + 1700, relic.BuriedX);
-            Assert.IsFalse(w.RelicBearing(out _, out _, out _));
+            Assert.AreEqual(inRange,w.NextRelicSignal(out int same));
+            Assert.AreEqual(forecast,same);
+            Assert.IsFalse(w.RelicBearing(out _,out _,out _));
+            Assert.AreEqual(owned,w.RelicCount);
+            Assert.Zero(w.Exploration.GuidedReveals);
         }
 
         [Test]

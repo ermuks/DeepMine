@@ -10,21 +10,35 @@ namespace DeepMine
     {
         private static readonly Color32 Ink = new Color32(21, 21, 42, 255);
         private static readonly Color32 White = new Color32(255, 255, 255, 255);
-        internal static readonly Color32 FocusInk = new Color32(255, 246, 222, 255);
+        internal static readonly Color32 FocusInk = new Color32(123, 217, 255, 255);
 
         private static readonly int[][] Profiles =
         {
             new[] { 83,72, 83,69, 84,69, 84,68, 86,68, 86,66, 88,66, 88,59,
                     89,59, 89,58, 91,58, 91,57, 92,57, 92,56, 99,56, 99,57,
                     100,57, 100,61, 91,61, 91,66, 94,66, 94,68, 95,68, 95,65,
-                    106,65, 106,68, 135,68, 135,70, 149,70, 149,68, 152,68,
-                    152,69, 153,69, 153,72, 152,72, 152,93, 84,93, 84,72 },
+                    106,65, 106,68, 119,68, 119,93, 84,93, 84,72 },
             new[] { 210,44, 236,44, 236,92, 210,92 },
             new[] { 158,44, 206,44, 206,80, 158,80 },
             new[] { 9,38, 55,38, 55,63, 56,63, 56,66, 8,66, 8,63, 9,63 },
             new[] { 135,55, 136,55, 136,54, 137,54, 137,53, 147,53, 147,54,
-                    148,54, 148,55, 149,55, 149,70, 135,70 }
+                    148,54, 148,55, 149,55, 149,70, 135,70 },
+            // Right side of the desk. The two drawers meet at dot 119.
+            new[] { 119,68, 135,68, 135,70, 149,70, 149,68, 152,68,
+                    152,69, 153,69, 153,72, 152,72, 152,93, 119,93 },
+            // BathArt.Entry, based at (58,49) in the room's top-left grid.
+            new[] { 59,49, 81,49, 81,57, 82,57, 82,61, 80,61, 80,63, 82,63,
+                    82,71, 80,71, 80,90, 81,90, 81,93, 59,93, 59,90, 60,90,
+                    60,71, 58,71, 58,63, 60,63, 60,61, 58,61, 58,57, 59,57 },
+            // Terminal replaces the lamp. Its base meets the top of the desk.
+            new[] { 85,49, 86,49, 86,48, 108,48, 108,49, 109,49, 109,66,
+                    108,66, 108,68, 86,68, 86,66, 85,66 }
         };
+
+        private static readonly int[] DeskWithTerminal =
+            { 83,72, 83,69, 84,69, 84,68, 119,68, 119,93, 84,93, 84,72 };
+        private bool HasTerminal => (activeProps & (1 << (int)OfficeItem.Market)) != 0;
+        private int[] Outline(int i) => i == (int)OfficeItem.Desk && HasTerminal ? DeskWithTerminal : Profiles[i];
 
         private static readonly OfficeItem[] Sequence =
         {
@@ -55,14 +69,14 @@ namespace DeepMine
             for (int i = 0; i < Profiles.Length; ++i)
             {
                 if ((activeProps & (1 << i)) == 0 || i == focus) continue;
-                Stroke(mesh, Profiles[i], 2, Ink);
-                Stroke(mesh, Profiles[i], 1, White);
+                Stroke(mesh, Outline(i), 2, Ink);
+                Stroke(mesh, Outline(i), 1, White);
             }
             if (focus >= 0)
             {
-                var points = Profiles[focus];
-                Stroke(mesh, points, 4, Ink);
-                Stroke(mesh, points, 2, FocusInk);
+                var points = Outline(focus);
+                Stroke(mesh, points, 5, Ink);
+                Stroke(mesh, points, 3, FocusInk);
                 return;
             }
             if (frame < 0) return;
@@ -73,7 +87,7 @@ namespace DeepMine
             switch (item)
             {
                 case OfficeItem.Desk:
-                    for (int i=0;i<8;i++)
+                    for (int i=0;!HasTerminal && i<8;i++)
                         Dot(mesh,93-i/2,62+i,5+(i/2)*2,1,
                             new Color32(255,224,120,(byte)((56-i*4)*wave)));
                     Glint(mesh,93,74,wave);

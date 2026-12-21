@@ -35,6 +35,7 @@ namespace DeepMine
         /// <summary>What this dig has earned so far (every sale, mine and the crew's).</summary>
         private Text stripEarned;
         private System.Numerics.BigInteger stripEarnedShown = -1;
+        private int stripStockRevision = -1;
         private RectTransform stripTimer;
         private Text stripRemaining, stripActivity;
         private int stripActivityShown;
@@ -62,9 +63,12 @@ namespace DeepMine
             stripDepth = UiKit.Line(stripRoot, "", Theme.F18, Theme.Bone, TextAnchor.MiddleCenter);
             stripBar = UiKit.MakeBar(stripRoot, Theme.Amber);
             MineArt.ShiftGauge(stripBar);
-            PlaceStageProgress(pick,stripStage,stripDepth,stripBar);
+            fieldGoal = PlaceStageProgress(pick,stripStage,stripDepth,stripBar);
             stripBarFill = stripBar.FillImage;
             stripEarned = UiKit.Line(stripRoot, "", Theme.F18, Theme.Positive, TextAnchor.MiddleCenter);
+            stripEarned.resizeTextForBestFit = true;
+            stripEarned.resizeTextMinSize = 13;
+            stripEarned.resizeTextMaxSize = Theme.F18;
             UiKit.TopLeft(stripEarned.rectTransform, 400, 0, 136, StripHeight);
             stripTimer = UiKit.Rect("AutoMiningTimer", stripRoot);
             UiKit.TopLeft(stripTimer, StripWidth - 140, 0, TimerWidth, StripHeight);
@@ -180,6 +184,7 @@ namespace DeepMine
                 stripOilReady = install;
                 stripDepthShown = int.MinValue;
                 stripEarnedShown = -1;
+                stripStockRevision = -1;
                 stripEarned.color = install ? Theme.Amber : Theme.Positive;
                 if (install) stripEarned.text = loc.T("stage.pipe_next");
             }
@@ -188,17 +193,25 @@ namespace DeepMine
                 returnShown = closing;
                 stripDepthShown = tenths;
                 stripClearedShown = w.StageCleared;
-                stripEnd.SetKind(!closing && w.StageCleared ? ButtonKind.Light : ButtonKind.Secondary);
+                bool returnForGoal = w.ContinuousMining ? install : w.StageCleared;
+                stripEnd.SetKind(!closing && returnForGoal ? ButtonKind.Light : ButtonKind.Secondary);
                 stripEnd.SetText(closing ? ColonyText("취소", "Cancel", "取消") :
                     w.ContinuousMining ? loc.T("stage.office") :
                     w.StageCleared ? ColonyText("귀환", "Return", "帰還") : loc.T("stage.end"));
                 stripStage.text = w.FinalStage && w.StageCleared && !w.OilPipeInstalled
                     ? loc.T("stage.oil_found") : loc.F("stage.title", w.StageNumber);
+                if (w.FinalStage) RefreshOilGoal(fieldGoal);
                 stripBar.Set(w.StageProgress);
                 stripBarFill.color = w.StageCleared ? Theme.Positive : Theme.Amber;
                 SetStageDepth(stripDepth,tenths / 10.0);
             }
-            if (!install && w.StageEarnedCents != stripEarnedShown)
+            if (!install && w.ContinuousMining)
+            {
+                if (stripStockRevision == w.Market.Revision) return;
+                stripStockRevision = w.Market.Revision;
+                stripEarned.text = ColonyText("창고 ", "Stock ", "倉庫 ") + UiFmt.Mass(w.Market.Grams());
+            }
+            else if (!install && w.StageEarnedCents != stripEarnedShown)
             {
                 stripEarnedShown = w.StageEarnedCents;
                 stripEarned.text = "+" + UiFmt.Money(w.StageEarnedCents);

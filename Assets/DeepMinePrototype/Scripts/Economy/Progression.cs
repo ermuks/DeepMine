@@ -542,29 +542,19 @@ namespace DeepMine
         }
 
         /// <summary>A hire (or a migrated worker): starts at this level with no XP of its own.</summary>
-        public void SetHired(WorkerAgent a, int level)
-        {
-            int l = Math.Max(1, Math.Min(Rules.MaxLevel, level));
-            a.Level = l;
-            a.StartLevel = l;
-            a.XpMilli = 0;
-            a.EarnedXpMilli = 0;
-            a.SoldGrams = 0;
-            a.Tier = (byte)Rules.TierOfLevel(l);
-        }
+        public void SetHired(WorkerAgent a, int level) => Restore(a, level, 0, level, 0, 0);
 
         /// <summary>Saved values; a curve changed since the save is carried over silently (the next save stores the result).</summary>
         public void Restore(WorkerAgent a, int level, long xpMilli, int startLevel, long earnedXpMilli, long soldGrams)
         {
-            int l = Math.Max(1, Math.Min(Rules.MaxLevel, level));
-            long xp = Math.Max(0L, xpMilli);
-            Rules.Advance(ref l, ref xp);
-            a.Level = l;
-            a.XpMilli = xp;
-            a.StartLevel = startLevel < 1 || startLevel > l ? l : startLevel;
+            // Advance clamps both inputs, including levels from pre-progression saves.
+            Rules.Advance(ref level, ref xpMilli);
+            a.Level = level;
+            a.XpMilli = xpMilli;
+            a.StartLevel = startLevel < 1 || startLevel > level ? level : startLevel;
             a.EarnedXpMilli = Math.Max(0L, earnedXpMilli);
             a.SoldGrams = Math.Max(0L, soldGrams);
-            a.Tier = (byte)Rules.TierOfLevel(l);
+            a.Tier = (byte)Rules.TierOfLevel(level);
         }
 
         /// <summary>
@@ -581,11 +571,26 @@ namespace DeepMine
                 LastSale = s;
                 return s;
             }
-            int preLevel = a.Level;
-            int soldMask = 0;
-            int qualifiedMask = 0;
-            long gain = 0;
-            long grams = 0;
+            // This receipt's level gain cannot qualify the same sale for recruitment.
+            MeasureSale(a.StartLevel, r, ref s, out int soldMask, out int qualifiedMask);
+            a.XpMilli = DMath.SaturatingAdd(a.XpMilli, s.XpMilli);
+            a.EarnedXpMilli = DMath.SaturatingAdd(a.EarnedXpMilli, s.XpMilli);
+            a.SoldGrams = DMath.SaturatingAdd(a.SoldGrams, s.Grams);
+            Rules.Advance(ref a.Level, ref a.XpMilli);
+            a.Tier = (byte)Rules.TierOfLevel(a.Level);
+            s.LevelTo = a.Level;
+            s.MaxTierSold = HighestBit(soldMask);
+            s.MaxQualifiedTier = HighestBit(qualifiedMask);
+            LastSale = s;
+            if (s.LevelTo > s.LevelFrom) LevelUp?.Invoke(a, s.LevelFrom, s.LevelTo);
+            RecordTierSales(a, soldMask, qualifiedMask);
+            return s;
+        }
+
+        private void MeasureSale(int startLevel, SaleReceipt r, ref SaleXp sale, out int soldMask, out int qualifiedMask)
+        {
+            soldMask = 0;
+            qualifiedMask = 0;
             for (int i = 0; i < r.Lines.Count; i++)
             {
                 byte mat = r.Lines[i].Key;
@@ -593,67 +598,32 @@ namespace DeepMine
                 if (count <= 0)
                 { continue; }
                 long g = DMath.SaturatingMul(count, Rules.MassOf(mat));
-                grams = DMath.SaturatingAdd(grams, g);
+                sale.Grams = DMath.SaturatingAdd(sale.Grams, g);
                 byte tier = Rules.TierOf(mat);
                 if (tier == ProgressionRules.NeverTier)
                 { continue; }
-                gain = DMath.SaturatingAdd(gain, Rules.XpMilliForGrams(tier, g));
-                soldMask |= 1 << (tier - 1);
+                sale.XpMilli = DMath.SaturatingAdd(sale.XpMilli, Rules.XpMilliForGrams(tier, g));
+                int bit = 1 << (tier - 1);
+                soldMask |= bit;
                 int req = Rules.RequiredLevelOfTier(tier);
-                if (a.StartLevel < req && req <= preLevel)
-                {
-                    // Reached while employed (not at hire, not a migrated load): this sale counts for the recruit stages.
-                    qualifiedMask |= 1 << (tier - 1);
-                }
+                if (startLevel < req && req <= sale.LevelFrom) qualifiedMask |= bit;
             }
-            a.XpMilli = DMath.SaturatingAdd(a.XpMilli, gain);
-            a.EarnedXpMilli = DMath.SaturatingAdd(a.EarnedXpMilli, gain);
-            a.SoldGrams = DMath.SaturatingAdd(a.SoldGrams, grams);
-            int level = a.Level;
-            long xp = a.XpMilli;
-            Rules.Advance(ref level, ref xp);
-            a.Level = level;
-            a.XpMilli = xp;
-            a.Tier = (byte)Rules.TierOfLevel(level);
-            s.XpMilli = gain;
-            s.Grams = grams;
-            s.LevelTo = level;
-            s.MaxTierSold = HighestBit(soldMask);
-            s.MaxQualifiedTier = HighestBit(qualifiedMask);
-            LastSale = s;
-            if (level > preLevel && LevelUp != null)
+        }
+
+        private void RecordTierSales(WorkerAgent a, int soldMask, int qualifiedMask)
+        {
+            for (int i = 0; i < Rules.MaxTier; i++)
             {
-                LevelUp(a, preLevel, level);
-            }
-            for (int t = 1; t <= Rules.MaxTier; t++)
-            {
-                int bit = 1 << (t - 1);
-                if ((soldMask & bit) == 0)
-                { continue; }
+                int bit = 1 << i;
+                if ((soldMask & bit) == 0) continue;
+                bool first = TierFirstSoldAt[i] == NotYet;
                 bool qualified = (qualifiedMask & bit) != 0;
-                if (TierFirstSoldAt[t - 1] == NotYet)
-                {
-                    TierFirstSoldAt[t - 1] = w.Clock.SimTime;
-                    if (qualified)
-                    {
-                        TierFirstQualifiedAt[t - 1] = w.Clock.SimTime;
-                    }
-                    if (FirstTierSale != null)
-                    {
-                        FirstTierSale(t, a, qualified);
-                    }
-                    continue;
-                }
-                if (qualified && TierFirstQualifiedAt[t - 1] == NotYet)
-                {
-                    TierFirstQualifiedAt[t - 1] = w.Clock.SimTime;
-                    if (FirstTierSale != null)
-                    {
-                        FirstTierSale(t, a, true);
-                    }
-                }
+                // A first sale that also qualifies emits just one event.
+                if (!first && (!qualified || TierFirstQualifiedAt[i] != NotYet)) continue;
+                if (first) TierFirstSoldAt[i] = w.Clock.SimTime;
+                if (qualified) TierFirstQualifiedAt[i] = w.Clock.SimTime;
+                FirstTierSale?.Invoke(i + 1, a, qualified);
             }
-            return s;
         }
 
         private static int HighestBit(int mask)

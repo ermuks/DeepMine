@@ -240,8 +240,7 @@ namespace DeepMine
                 float poseTime = still ? 6f : t;
                 Pose(lead, lanes[i], poseTime, false, other == null, !still && talking && !reply ? beat : -1f, round);
                 if (other != null) Pose(other, lanes[i], poseTime, true, false, !still && talking && reply ? beat : -1f, round);
-                if (talking && host.BubblesEnabled &&
-                    !(title && host is GameBootstrap game && game.Hud?.Front?.RelicRewardOpen == true))
+                if (talking && host.BubblesEnabled)
                 {
                     Say(reply ? other : lead, beat, round, reply, other == null);
                     speaking = true;

@@ -69,10 +69,10 @@ namespace DeepMine
     {
         // Material costs support different first choices. The later gates are
         // personal work performed with the tool, never a timer or a cash sink.
-        private static readonly int[,,] GearRecipes = {
-            { {4,1,0}, {12,4,1}, {20,7,4} },
-            { {1,1,1}, {4,3,4}, {8,6,9} },
-            { {3,3,0}, {6,9,2}, {14,16,4} }
+        private static readonly PartCost[,] GearRecipes = {
+            { new(4,1,0), new(12,4,1), new(20,7,4) },
+            { new(1,1,1), new(4,3,4), new(8,6,9) },
+            { new(3,3,0), new(6,9,2), new(14,16,4) }
         };
         private static readonly int[,] GearWork = { {36,90}, {30,75}, {6,12} };
         private static readonly long[,] GearCosts = {
@@ -131,6 +131,10 @@ namespace DeepMine
         private static bool CanSupplyCart(WorkerAgent driver,WorkerAgent a) =>
             a!=null && a!=driver && a.EquippedGear!=StaffGear.Cart && !a.Dismissing && !a.Dismissed;
 
+        private bool CanAssignCartPartner(WorkerAgent driver,WorkerAgent candidate) =>
+            CanSupplyCart(driver,candidate) &&
+            (!DispatchOnly || (!candidate.IsCartDriver && !candidate.IsPorter && !candidate.StageOut));
+
         public WorkerAgent GearPartner(WorkerAgent driver)
         {
             if (GearLevel(driver,StaffGear.Cart)!=3 || driver.Loadout.partnerId<=0) return null;
@@ -157,12 +161,11 @@ namespace DeepMine
 
         public bool CanCycleGearPlan(WorkerAgent a,StaffGear gear)
         {
-            if (!AtWorkbench || GearRank(a,gear)!=3 || a.Dismissing || a.Dismissed ||
-                Crew.Get(a.Id)!=a || (DispatchOnly && a.StageOut)) return false;
+            if (!AtWorkbench || GearRank(a,gear)!=3 || !IsCurrentEmployee(a) || (DispatchOnly && a.StageOut)) return false;
             if (gear==StaffGear.Cart)
             {
                 foreach (var other in Crew.Workers)
-                    if (CanSupplyCart(a,other) && (!DispatchOnly || (!other.IsCartDriver && !other.IsPorter && !other.StageOut))) return true;
+                    if (CanAssignCartPartner(a,other)) return true;
                 return GearPartner(a)!=null;
             }
             return gear!=StaffGear.Survey || a.Loadout.minerals?.Length>0;
@@ -182,7 +185,7 @@ namespace DeepMine
                 for (int i=from;i<Crew.Count;i++)
                 {
                     var next=Crew.Workers[i];
-                    if (!CanSupplyCart(a,next) || (DispatchOnly && (next.IsCartDriver || next.IsPorter || next.StageOut))) continue;
+                    if (!CanAssignCartPartner(a,next)) continue;
                     kit.partnerId=next.Id;
                     break;
                 }
@@ -220,17 +223,14 @@ namespace DeepMine
             return IsTool(gear) && rank < 3 ? GearCosts[(int)gear-1,rank] : 0;
         }
 
-        public int GearPart(WorkerAgent a,StaffGear gear,int part)
+        private PartCost GearRecipe(WorkerAgent a,StaffGear gear)
         {
             int rank = GearLevel(a,gear);
-            return IsTool(gear) && rank < 3 && (uint)part<3 ? GearRecipes[(int)gear-1,rank,part] : 0;
+            return IsTool(gear) && rank < 3 ? GearRecipes[(int)gear-1,rank] : default;
         }
 
-        public int GearStock(int part)
-        {
-            long units = part==0 ? shop.iron : part==1 ? shop.copper : part==2 ? shop.crystal : 0;
-            return (int)Math.Min(int.MaxValue,units);
-        }
+        public int GearPart(WorkerAgent a,StaffGear gear,int part) =>
+            (uint)part < 3 ? GearRecipe(a,gear)[part] : 0;
 
         public bool CanEquipGear(WorkerAgent a,StaffGear gear) => InOffice(a) && a.EquippedGear != gear &&
             (gear==StaffGear.None || GearLevel(a,gear)>0);
@@ -253,22 +253,17 @@ namespace DeepMine
 
         public bool CanMakeGear(WorkerAgent a,StaffGear gear)
         {
-            if (!IsTool(gear) || a == null || !AtWorkbench || a.Dismissing || a.Dismissed ||
-                Crew.Get(a.Id)!=a || GearLevel(a,gear)>=3) return false;
+            if (!IsTool(gear) || a == null || !AtWorkbench || !IsCurrentEmployee(a) || GearLevel(a,gear)>=3) return false;
             if (DispatchRun && DispatchOnly && (a.StageOut || a.EquippedGear!=gear)) return false;
             if (GearLevel(a,gear)==2 && (!OilPipeInstalled || GearProof(a,gear)<GearProofNeed(gear))) return false;
             if (GearXP(a,gear)<GearNeed(a,gear) || !Wallet.CanAfford(GearPrice(a,gear))) return false;
-            for (int part=0;part<3;part++)
-                if (GearStock(part)<GearPart(a,gear,part)) return false;
-            return true;
+            return HasParts(GearRecipe(a,gear));
         }
 
         public bool MakeGear(WorkerAgent a,StaffGear gear)
         {
             if (!CanMakeGear(a,gear) || !Wallet.TrySpend(GearPrice(a,gear),SpendKind.Upgrade)) return false;
-            shop.iron -= GearPart(a,gear,0);
-            shop.copper -= GearPart(a,gear,1);
-            shop.crystal -= GearPart(a,gear,2);
+            SpendParts(GearRecipe(a,gear));
             if (a.Loadout==null) a.Loadout = new StaffLoadout();
             int rank = ++a.Loadout.level[(int)gear-1];
             if (rank==1) WearGear(a,gear);

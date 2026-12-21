@@ -238,7 +238,32 @@ namespace DeepMine
         /// The view follows my miner. Off by default: the view stays where the player put it, and follows only while Space
         /// is held (FollowHeld) or a script asks for it.
         /// </summary>
-        public bool Following;
+        private bool following;
+        private WorkerAgent observed;
+        public bool Following
+        {
+            get => following;
+            set
+            {
+                following=value;
+                if(!value) observed=null;
+            }
+        }
+
+        public WorkerAgent ObservedWorker => observed;
+
+        // An explicit office selection follows that worker. Opening the
+        // general field view still leaves the camera free to roam.
+        public void ObserveWorker(WorkerAgent worker)
+        {
+            if(worker==null || !world.DispatchRun || !world.DispatchOnly ||
+                world.Crew.Get(worker.Id)!=worker || worker.StageOut || worker.StageHidden ||
+                worker.Dismissing || worker.Dismissed) return;
+            LookAt(worker.Motor.X,worker.Motor.Y+world.Defs.Balance.agentHeightMeters*.5);
+            observed=worker;
+            wasFollowing=false;
+            Following=true;
+        }
         /// <summary>
         /// Space is held this frame (set by the host before Tick): the view follows my miner, except while the player is
         /// moving the view by hand (a drag, the arrows, the window edge), which wins; letting go of Space leaves the view
@@ -326,6 +351,7 @@ namespace DeepMine
 
         public void Init(GameWorld w, WorldOrigin o, Camera cam, float[] zoomLevels, int defaultIndex)
         {
+            if(observed!=null) Following=false;
             world = w;
             origin = o;
             Cam = cam;
@@ -515,7 +541,7 @@ namespace DeepMine
         /// <summary>The body the view follows (its id), or -1 when the view is free. Set by Following; read by the render view.</summary>
         public int TrackedAgentId
         {
-            get { return Following && world != null && world.Player != null ? world.Player.Id : -1; }
+            get { return Following && world != null && world.Player != null ? (observed?.Id ?? world.Player.Id) : -1; }
         }
 
         /// <summary>
@@ -546,6 +572,10 @@ namespace DeepMine
 
         public void Tick(float dt, GameInput input, bool pointerOverUi, bool keyboardCaptured)
         {
+            if(observed!=null && (!world.DispatchRun || !world.DispatchOnly || world.ReturningToPost ||
+                observed.Dismissing || observed.Dismissed || observed.StageHidden || observed.StageOut ||
+                world.Crew.Get(observed.Id)!=observed))
+                Unfollow();
             if (HubFramed)
             {
                 FocusX = world.Player.Motor.X;
@@ -622,13 +652,13 @@ namespace DeepMine
                     FocusY -= d.y * metersPerPixel;
                 }
             }
-            if (FollowHeld && !handPan && !Following)
+            if (FollowHeld && !handPan && !Following && !world.DispatchOnly)
             {
                 // Space is down and no hand is on the view: follow my miner from where the view is (Reacquire below).
                 Following = true;
                 gliding = false;
             }
-            else if (!FollowHeld && followHeldWas && Following)
+            else if (!FollowHeld && followHeldWas && Following && observed==null)
             {
                 // Space let go: the view stays where the follow left it.
                 Following = false;
@@ -711,18 +741,19 @@ namespace DeepMine
         }
 
         /// <summary>
-        /// What the follow rule is told this frame. Reads my miner and the ground under him; writes nothing to the game.
+        /// Read the current subject and the ground below. No game commands are issued.
         /// The view size and half body keep the old camera's arithmetic so the reduced-motion path gives the old bits.
         /// </summary>
         private void FillFollowInput(float peek)
         {
-            AgentMotor m = world.Player.Motor;
+            Agent subject = observed!=null ? (Agent)observed : world.Player;
+            AgentMotor m = subject.Motor;
             BalanceData b = world.Defs.Balance;
             // The size drawn this frame: during a wheel zoom the follow rule sees the view change step by step, as drawn.
             float metersPerPixel = 1f / (ShownPixelsPerCell * WorldConstants.PixelsPerUnit);
             followIn.X = m.X;
             followIn.FootY = m.Y;
-            if (RenderView.PoseOf(world.Player, world, out double sampleX, out double sampleY, out _, out int sampleFacing))
+            if (RenderView.PoseOf(subject, world, out double sampleX, out double sampleY, out _, out int sampleFacing))
             {
                 followIn.X = sampleX;
                 followIn.FootY = sampleY;
@@ -741,7 +772,7 @@ namespace DeepMine
             followIn.ReduceMotion = DeviceSettings.ReduceMotion;
             followIn.Airborne = m.Mode == MotorMode.Falling || m.Mode == MotorMode.Jumping;
             followIn.Riding = false;
-            followIn.WalkSpeed = world.Player.EffectiveWalk;
+            followIn.WalkSpeed = subject.EffectiveWalk;
             followIn.FullJump = false;
             followIn.DownSpeed = 0.0;
             followIn.HasLanding = false;
@@ -755,7 +786,7 @@ namespace DeepMine
             {
                 JumpParams p = m.Jump.P;
                 // Compare within the jump curve, independently of the stage walking multiplier.
-                followIn.FullJump = p.Vx > world.Player.EffectiveWalk / world.MovementSpeedFactor * 1.02;
+                followIn.FullJump = p.Vx > subject.EffectiveWalk / world.MovementSpeedFactor * 1.02;
                 followIn.DownSpeed = m.Jump.T > p.ApexTime ? Math.Min(p.MaxFall, p.FallGravity * (m.Jump.T - p.ApexTime)) : 0.0;
             }
             // The first floor under the feet, no deeper than the view ever leads a fall. Looked up, never changed.

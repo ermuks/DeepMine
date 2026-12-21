@@ -29,6 +29,37 @@ namespace DeepMine
         private bool AtWorkbench => StageRules && (StagePhase == StagePhase.Hub ||
             (DispatchOnly && !ReturningToPost)) && Crew.ActiveCount > 0;
 
+        // Gear and promotions draw from one stock. The index order is also used by the UI.
+        private readonly struct PartCost
+        {
+            public readonly int Iron, Copper, Crystal;
+
+            public PartCost(int iron, int copper, int crystal)
+            {
+                Iron = iron;
+                Copper = copper;
+                Crystal = crystal;
+            }
+
+            public int this[int part] => part == 0 ? Iron : part == 1 ? Copper : part == 2 ? Crystal : 0;
+        }
+
+        public int GearStock(int part)
+        {
+            long units = part == 0 ? shop.iron : part == 1 ? shop.copper : part == 2 ? shop.crystal : 0;
+            return (int)Math.Min(int.MaxValue, units);
+        }
+
+        private bool HasParts(PartCost cost) =>
+            GearStock(0) >= cost.Iron && GearStock(1) >= cost.Copper && GearStock(2) >= cost.Crystal;
+
+        private void SpendParts(PartCost cost)
+        {
+            shop.iron -= cost.Iron;
+            shop.copper -= cost.Copper;
+            shop.crystal -= cost.Crystal;
+        }
+
         // A legacy shared cart becomes one worker's personal cart exactly once.
         // Keep the entitlement pending if there is nobody to receive it yet.
         private void TransferLegacyCart()

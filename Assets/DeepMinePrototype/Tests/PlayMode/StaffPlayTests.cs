@@ -58,7 +58,8 @@ namespace DeepMine.Tests
             Assert.AreEqual(8, actors.BodyDot);
             Assert.AreEqual(6.4f, actors.WorkerDot, .001f);
             var plate = GameObject.Find("Crew total").GetComponentInChildren<Text>();
-            Assert.AreEqual(w.Defs.Loc.F("stage.crew_count", UiFmt.Count(count)), plate.text);
+            Assert.AreEqual(UiFmt.Count(count), plate.text);
+            Assert.IsTrue(plate.transform.IsChildOf(GameObject.Find("Manage crew").transform));
             Assert.AreEqual(count, w.Crew.ActiveCount);
             var camera = ViewSize.Offscreen ? GameBootstrap.Instance.CameraCtl.Cam : null;
             var seen = new HashSet<int>();
@@ -218,6 +219,11 @@ namespace DeepMine.Tests
                 Assert.IsNotNull(GameObject.Find("Worker silhouette"));
                 var shownName = GameObject.Find("Worker nameplate").GetComponentInChildren<Text>();
                 Assert.AreEqual(first.Name(w.Defs.Loc.IsKorean), shownName.text);
+                var title=GameObject.Find("Worker job title").GetComponent<Text>();
+                Assert.AreEqual(FrontEnd.JobTitle(first.Stars,w.Defs.Loc.Current),title.text);
+                Assert.IsFalse(title.raycastTarget);
+                Assert.LessOrEqual(title.rectTransform.rect.xMax+title.rectTransform.localPosition.x,
+                    shownName.rectTransform.rect.xMin+shownName.rectTransform.localPosition.x);
                 Vector2 stationary = Center("Office worker 1");
                 for (int i = 0; i < 10; i++) yield return null;
                 Assert.Less(Vector2.Distance(stationary, Center("Office worker 1")), .1f);

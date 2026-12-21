@@ -89,17 +89,13 @@ namespace DeepMine
             MineAudio.Cue("open");
             UiKit.Stretch(lampRoot, 0, 0, 0, 0);
             UiKit.OwnCanvas(lampRoot, true);
-            var dusk = UiKit.Flat("Twilight", lampRoot, new Color(.05f, .04f, .11f, .86f));
-            dusk.raycastTarget = true;
-            UiKit.Stretch(dusk.rectTransform, 0, 0, 0, 0);
+            var shade = UiKit.WindowShade("Twilight", lampRoot);
 
-            var board = FieldFrame(lampRoot, "Lantern", 0, 0, 1184, 706, true);
+            var board = UiKit.Rect("Lantern", lampRoot);
+            MineArt.WindowPlate(board, 78).raycastTarget = true;
             UiKit.Center(board, 0, 0, 1184, 706);
             FieldText(board,LampCaption,32,16,316,52,Theme.F24,Theme.Amber);
-            FieldText(board,ColonyText("남기고 싶은 굴을 틀 안에 맞춰 보세요",
-                "Frame a tunnel to keep in your lamp", "残したい坑道を枠に合わせます"),
-                296,16,590,52,Theme.F18,Theme.Bone,TextAnchor.MiddleCenter);
-            var close = UiKit.IconButton(board,UiKit.Ic("close"),44,ButtonKind.Secondary,() => StageBack());
+            var close = WindowClose(board, shade, 44, () => StageBack(), "Esc");
             UiKit.TopLeft(close.Rt,1114,20,44,44);
             MineArt.ShiftButton(close);
 
@@ -170,9 +166,10 @@ namespace DeepMine
             lampPlace.text=ColonyText("깊이 ","Depth ","深さ ")+UiFmt.Length(-lampMap.Y*.01);
             lampSize.text=UiFmt.Length(GameWorld.LampWidth*lampMap.Pitch*.01)+"  ×  "+
                 UiFmt.Length(GameWorld.LampHeight*lampMap.Pitch*.01);
-            lampHint.text=ready?ColonyText("메인 화면에 이 단면을 남깁니다","Keep this cutaway on the title screen","この断面をタイトル画面に残します"):
-                ColonyText("굴과 벽이 함께 보이게 맞춰 보세요","Include both tunnel and rock","坑道と壁を一緒に収めてください");
-            lampHint.color=ready?Theme.Positive:Theme.Amber;
+            lampHint.gameObject.SetActive(!ready);
+            lampHint.text=ColonyText("틀 안에 굴과 벽을 함께 담으세요","Frame both tunnel and rock","枠に坑道と壁を収めてください");
+            lampHint.color=Theme.Amber;
+            lampSave.SetKind(ready ? ButtonKind.Light : ButtonKind.Secondary);
             lampSave.SetInteractable(ready);
             lampZoomIn.SetInteractable(lampMap.Pitch>4);
             lampZoomOut.SetInteractable(lampMap.Pitch<128);

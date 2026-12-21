@@ -13,12 +13,16 @@ namespace DeepMine
         private sealed class TrainingRow
         {
             internal Text Level, Current, Next;
+            internal Image Back, Stripe;
+            internal Color Rest;
             internal UiKit.UiButton Train;
             internal long Price;
             internal int Count;
         }
 
         private readonly TrainingRow[] trainingRows = new TrainingRow[5];
+        private TrainingRow justTrained;
+        private float trainingFeedbackUntil;
         private readonly List<WorkerAgent> staff = new List<WorkerAgent>();
         private const int StaffPerPage = 10;
         private const int StaffWidth = 1260, StaffHeight = 800, StaffPageTop = 224;
@@ -29,7 +33,7 @@ namespace DeepMine
         private MenuMinerGraphic staffHero;
         private UiKit.UiButton staffDirectory, staffPrev, staffNext, staffFavorite;
         private WorkerStar staffStar;
-        private Text staffName, staffTrait, staffQuirk, staffCount, staffMoney, staffNumber;
+        private Text staffName, staffTrait, staffSpecialty, staffQuirk, staffCount, staffMoney, staffNumber;
         private InputField staffEdit;
         private bool staffEditing, staffBatch, staffMaxChosen;
         private UiKit.UiButton staffSingle,staffMaximum;
@@ -49,7 +53,49 @@ namespace DeepMine
             officeActors.Connect(officeTargets, officePan, OpenStaff);
         }
 
-        private void OpenStaff(int slot)
+        private void OpenStaff(int slot) => ShowStaffCard(slot, true);
+
+        private void BuildCrewLauncher()
+        {
+            manageCrew = UiKit.Blank(officeControls, ButtonKind.Primary, OpenCrewDirectory);
+            var root = manageCrew.Rt;
+            root.name = "Manage crew";
+            PlaceCrewLauncher(ShowWorkshopLauncher);
+            var icon = UiKit.Icon(root, UiKit.Ic("crew"), 36, Color.white);
+            UiKit.TopLeft(icon.rectTransform, 14, 12, 36, 36);
+            manageCrew.Label = FieldText(root, ColonyText("인부 관리", "Manage", "人員管理"),
+                54, 4, 108, 50, Theme.F18, Color.white, TextAnchor.MiddleCenter);
+            var total = UiKit.Rect("Headcount", root);
+            UiKit.TopLeft(total, 166, 10, 110, 40);
+            MineArt.ShiftInset(total).raycastTarget = false;
+            hubCrewCount = FieldText(total, UiFmt.Count(w.Crew.ActiveCount), 4, 0, 102, 40, Theme.F18, Theme.Bone, TextAnchor.MiddleCenter);
+            hubCrewCount.name = "Crew total";
+            MineArt.ShiftButton(manageCrew);
+            manageCrew.SetInteractable(displayedCrew > 0);
+        }
+
+        private void PlaceCrewLauncher(bool workshop) =>
+            UiKit.TopLeft(manageCrew.Rt, Theme.Edge + (workshop ? 260 : 0), 106, 290, 62);
+
+        private void OpenCrewDirectory()
+        {
+            if (!StageHubOpen || StaffOpen || officeActors == null || officeActors.WaitingCount == 0) return;
+            // Start in the part of a long lounge the player is looking at, without a sweep to slot zero.
+            float centre = (hud.LogicalSize.x * .5f - officeRoom.anchoredPosition.x) / officeRoom.localScale.x;
+            int slot = 0;
+            float nearest = float.MaxValue;
+            for (int i = 0; i < officeActors.WaitingCount; ++i)
+            {
+                float distance = Mathf.Abs(officeActors.FeetAt(i).x - centre);
+                if (distance >= nearest) continue;
+                nearest = distance;
+                slot = i;
+            }
+            ShowStaffCard(slot, true);
+            if (StaffOpen && staff.Count > 1) ToggleStaffRoster();
+        }
+
+        private void ShowStaffCard(int slot, bool playOpen)
         {
             if (stageBusy || StagePageOpen || host.MenuOpen || SystemOpen || ConfirmOpen || ColonyMapOpen ||
                 hud.Panels.Open != PanelId.None || officePan.Dragging) return;
@@ -70,19 +116,18 @@ namespace DeepMine
             staffRoot = OfficeLayer("Staff profile", layer);
             UiKit.OwnCanvas(staffRoot, true);
 
-            var screen = OfficeLayer("Office shade", staffRoot);
-            staffFade = screen.gameObject.AddComponent<CanvasGroup>();
-            screen.gameObject.AddComponent<StaffShade>().raycastTarget = true;
+            var shade = UiKit.WindowShade("Office shade", staffRoot);
+            staffFade = shade.gameObject.AddComponent<CanvasGroup>();
 
-            var card = UiKit.Rect("Employee card", screen);
+            var card = UiKit.Rect("Employee card", shade.transform);
             UiKit.Center(card, 0, 0, StaffWidth, StaffHeight);
-            MineArt.ShiftPlate(card,true).raycastTarget = true;
+            MineArt.WindowPlate(card, 96).raycastTarget = true;
             BuildStaffPortrait(card);
-            BuildTrainingCard(card);
+            BuildTrainingCard(card, shade);
             staffHero = OfficeLayer("Worker in focus", staffRoot).gameObject.AddComponent<MenuMinerGraphic>();
             ShowStaff(index);
             TickStaff(0);
-            MineAudio.Cue("open");
+            if (playOpen) MineAudio.Cue("open");
         }
 
         private bool TickStaff(float dt)
@@ -102,6 +147,7 @@ namespace DeepMine
                 (keyboard.enterKey.wasPressedThisFrame || keyboard.numpadEnterKey.wasPressedThisFrame))
                 EventSystem.current.SetSelectedGameObject(null);
             if (staffBatch != StaffBatchRequested) UpdateTraining();
+            if (staffStats.gameObject.activeInHierarchy) PaintTrainingFocus();
             staffTime += dt;
             float t = DeviceSettings.ReduceMotion ? 1f : Mathf.Clamp01(staffTime / .32f);
             float ease = 1f - Mathf.Pow(1f - t, 3);
@@ -125,7 +171,9 @@ namespace DeepMine
             return true;
         }
 
-        private void CloseStaff()
+        private void CloseStaff() => HideStaffCard(true);
+
+        private void HideStaffCard(bool playBack)
         {
             if (!StaffOpen) return;
             CommitStaffName();
@@ -147,7 +195,7 @@ namespace DeepMine
             selectedStaff = null;
             staff.Clear();
             RefreshHubSales();
-            MineAudio.Cue("back");
+            if (playBack) MineAudio.Cue("back");
         }
 
         private static Text StaffLine(RectTransform parent, string value, int size, Color color, TextAnchor alignment,
@@ -224,7 +272,7 @@ namespace DeepMine
                       : ColonyText("채굴 중 인부의 작업 상태를 표시합니다", "Show this worker’s activity in the mine", "採掘中の作業状況を表示します"));
         }
 
-        private void BuildTrainingCard(RectTransform card)
+        private void BuildTrainingCard(RectTransform card, Image shade)
         {
             var pane = UiKit.Rect("Worker records", card);
             UiKit.TopLeft(pane, 434, 22, 802, 754);
@@ -249,7 +297,7 @@ namespace DeepMine
             art.gameObject.AddComponent<StaffPencil>().raycastTarget = false;
             UiKit.TopLeft(UiKit.Icon(pane, UiKit.Ic("coin"), 26, Color.white).rectTransform, 514, 19, 26, 26);
             staffMoney = StaffLine(pane, "", Theme.F24, Theme.Amber, TextAnchor.MiddleRight, 544, 7, 182, 50);
-            var close = UiKit.IconButton(pane, UiKit.Ic("close"), 50, 26, ButtonKind.Secondary, CloseStaff);
+            var close = WindowClose(pane, shade, 50, CloseStaff);
             MineArt.ShiftButton(close);
             close.Rt.name = "Staff close";
             UiKit.TopLeft(close.Rt, 752, 7, 50, 50);
@@ -257,16 +305,15 @@ namespace DeepMine
             BuildStaffExperience(pane);
             staffStats = UiKit.Rect("Training rows", pane);
             UiKit.TopLeft(staffStats, 0, StaffPageTop, 802, 530);
-            UiKit.TopStrip(UiKit.Divider(pane).rectTransform, 0, 0, 72, 2);
             staffSingle=CareButton(staffStats,"Staff single",ColonyText("1단계","One","1段階"),
-                ()=>{staffMaxChosen=false; UpdateTraining();},0,0,104,38);
+                ()=>SetStaffBatch(false),0,0,104,38);
             staffMaximum=CareButton(staffStats,"Staff maximum",ColonyText("최대 [Shift]","Max [Shift]","最大 [Shift]"),
-                ()=>{staffMaxChosen=true; UpdateTraining();},112,0,168,38);
+                ()=>SetStaffBatch(true),112,0,168,38);
             StaffLine(staffStats, ColonyText("현재", "Current", "現在"), Theme.F15,
                 Theme.Mid, TextAnchor.MiddleRight, 300, 0, 63, 36);
             StaffLine(staffStats, ColonyText("강화 후", "After", "強化後"), Theme.F15,
                 Theme.Mid, TextAnchor.MiddleRight, 397, 0, 145, 36);
-            StaffLine(staffStats, ColonyText("강화 비용", "Cost", "強化費用"), Theme.F15,
+            StaffLine(staffStats, ColonyText("강화 비용", "Upgrade cost", "強化費用"), Theme.F15,
                 Theme.Mid, TextAnchor.MiddleCenter, 570, 0, 218, 36);
             TrainingLine(StaffStat.Stamina, "dig_power", ColonyText("채굴 위력", "Dig power", "採掘力"));
             TrainingLine(StaffStat.Mining, "dig_speed", ColonyText("채굴 속도", "Mining", "採掘速度"));
@@ -276,9 +323,8 @@ namespace DeepMine
             var note = UiKit.Rect("Specialty", staffStats);
             UiKit.TopLeft(note, 0, 436, 802, 94);
             MineArt.ShiftInset(note);
-            StaffLine(note, ColonyText("특기", "Quirk", "特技"), Theme.F18, Theme.Amber, TextAnchor.MiddleCenter, 12, 0, 94, 94);
-            staffQuirk = UiKit.Label(note, "", Theme.F18, Theme.Bone, TextAnchor.MiddleLeft);
-            UiKit.Stretch(staffQuirk.rectTransform, 116, 8, 222, 8);
+            staffSpecialty = FieldText(note, "", 22, 10, 542, 32, Theme.F18, Theme.Amber);
+            staffQuirk = FitStaffLine(FieldText(note, "", 22, 44, 542, 38, Theme.F18, Theme.Bone));
             var equipment = UiKit.Blank(note, ButtonKind.Secondary, OpenStaffGear);
             equipment.Rt.name = "Staff gear";
             MineArt.ShiftButton(equipment);
@@ -292,23 +338,52 @@ namespace DeepMine
         {
             int i = (int)stat;
             var row = trainingRows[i] = new TrainingRow();
-            var rt = UiKit.Flat(stat.ToString(), staffStats, MineArt.Paint((i & 1) == 0 ? 0x211627 : 0x342236)).rectTransform;
+            row.Rest = MineArt.Paint((i & 1) == 0 ? 0x211627 : 0x342236);
+            row.Back = UiKit.Flat(stat.ToString(), staffStats, row.Rest);
+            var rt = row.Back.rectTransform;
             UiKit.TopLeft(rt, 0, 42 + i * 76, 802, 72);
+            row.Stripe = UiKit.Flat("Training focus",rt,Theme.Info);
+            row.Stripe.raycastTarget = false;
+            row.Stripe.enabled = false;
+            UiKit.TopLeft(row.Stripe.rectTransform,0,4,6,64);
             UiKit.TopLeft(UiKit.Icon(rt, UiKit.Ic(icon), 32, Color.white).rectTransform, 14, 20, 32, 32);
             StaffLine(rt, title, Theme.F18, Theme.Bone, TextAnchor.MiddleLeft, 56, 0, 105, 72);
             row.Level = StaffLine(rt, "", Theme.F15, Theme.Mid, TextAnchor.MiddleRight, 162, 0, 62, 72);
             row.Current = FitStaffLine(StaffLine(rt, "", Theme.F18, Theme.Bone, TextAnchor.MiddleRight, 226, 0, 137, 72));
             UiKit.TopLeft(UiKit.Icon(rt, UiKit.Ic("chevron_right"), 16, Theme.Low).rectTransform, 381, 28, 16, 16);
             row.Next = FitStaffLine(StaffLine(rt, "", Theme.F18, Theme.Positive, TextAnchor.MiddleRight, 405, 0, 137, 72));
-            row.Train = UiKit.Button(rt, UiKit.Ic("coin"), "", Theme.F18, ButtonKind.Buy, () => TrainOne(stat), false);
+            // Keep the price right-aligned across all rows, including Shift quotes.
+            row.Train = UiKit.Blank(rt, ButtonKind.Buy, () => TrainOne(stat), false);
             row.Train.Rt.name = "Staff train " + stat;
-            MineArt.ShiftButton(row.Train);
             UiKit.TopLeft(row.Train.Rt, 570, 9, 218, 54);
+            row.Train.Icon = UiKit.Icon(row.Train.Rt,UiKit.Ic("upgrade"),28,Color.white);
+            UiKit.TopLeft(row.Train.Icon.rectTransform,16,12,28,28);
+            row.Train.Label = FitStaffLine(StaffLine(row.Train.Rt,"",Theme.F18,Color.white,
+                TextAnchor.MiddleRight,52,0,148,52));
+            row.Train.Label.fontStyle = FontStyle.Bold;
+            MineArt.ShiftButton(row.Train);
+        }
+
+        private void PaintTrainingFocus()
+        {
+            if (justTrained != null && UiTime.Now >= trainingFeedbackUntil) justTrained = null;
+            foreach (var row in trainingRows)
+            {
+                bool success = row == justTrained;
+                bool focus = row.Train.Fx.Hover && row.Train.Interactable;
+                row.Back.color = success ? MineArt.Paint(0x204539) : focus ? MineArt.Paint(0x233e59) : row.Rest;
+                row.Stripe.enabled = success || focus;
+                row.Stripe.color = success ? Theme.Positive : Theme.Info;
+                row.Current.color = success ? Theme.Positive : Theme.Bone;
+            }
         }
 
         private string StaffValueText(StaffStat stat, int steps)
         {
-            return FormatStaffValue(stat,w.StaffValue(selectedStaff, stat, steps));
+            double value = w.StaffValue(selectedStaff, stat, steps);
+            if (stat == StaffStat.Mining)
+                value = w.StaffSwingRate(value, selectedStaff.MaxStamina);
+            return FormatStaffValue(stat,value);
         }
 
         private string FormatStaffValue(StaffStat stat,double value)
@@ -346,11 +421,18 @@ namespace DeepMine
                 row.Level.color = staffBatch && affordable ? Theme.Positive : Theme.Mid;
                 row.Current.text = StaffValueText(stat, 0);
                 row.Next.text = full ? "MAX" : StaffValueText(stat, row.Count);
-                row.Train.SetText(full ? ColonyText("강화 완료", "Complete", "強化完了") :
-                    "$" + (row.Price / 100m).ToString("#,0.##", CultureInfo.InvariantCulture));
-                row.Train.SetIcon(UiKit.Ic(full ? "check" : "coin"));
+                row.Train.SetText(full ? "" : UiFmt.Money(row.Price));
+                row.Train.SetIcon(UiKit.Ic(full ? "check" : affordable ? "upgrade" : "coin"));
+                UiKit.TopLeft(row.Train.Icon.rectTransform,full ? 95 : 16,12,28,28);
                 row.Train.SetInteractable(affordable);
             }
+        }
+
+        private void SetStaffBatch(bool maximum)
+        {
+            if (maximum != staffMaxChosen) MineAudio.Cue("toggle", .64f);
+            staffMaxChosen = maximum;
+            UpdateTraining();
         }
 
         private void TrainOne(StaffStat stat)
@@ -368,7 +450,12 @@ namespace DeepMine
                 // A mouse batch is one explicit purchase, never a sticky spending
                 // mode when moving to a different ability or worker.
                 staffMaxChosen=false;
-                MineAudio.Cue("upgrade");
+                if (!DeviceSettings.ReduceMotion)
+                {
+                    justTrained = row;
+                    trainingFeedbackUntil = UiTime.Now + .45f;
+                }
+                MineAudio.Cue("train");
                 SaveStaff();
                 RefreshStaffExperience();
             }
@@ -421,22 +508,29 @@ namespace DeepMine
             CommitStaffName();
             staffIndex = index;
             selectedStaff = staff[index];
+            justTrained = null;
             staffMaxChosen=false;
             TryBackFromStaffPromotion();
             HideStaffRoster();
             officeActors.Focus(selectedStaff, staffHero);
             staffName.text = selectedStaff.Name(loc.IsKorean);
-            staffCount.text = (index + 1) + " / " + staff.Count;
+            bool multiple = staff.Count > 1;
+            staffCount.gameObject.SetActive(multiple);
+            staffPrev.Rt.gameObject.SetActive(multiple);
+            staffNext.Rt.gameObject.SetActive(multiple);
+            staffCount.text = multiple ? (index + 1) + " / " + staff.Count : "";
             staffNumber.text = "#" + selectedStaff.Resume.serial.ToString("0000", CultureInfo.InvariantCulture);
             staffTrait.text = CrewTraitLabel(selectedStaff.Resume);
+            staffSpecialty.text = loc.Current == Language.Japanese ? "特技" :
+                w.Defs.ResumeText.skills.Get(selectedStaff.Resume.skill, loc.IsKorean);
             staffQuirk.text = StaffQuirk(selectedStaff.Resume);
             var worn=selectedStaff.EquippedGear;
             int level=w.GearRank(selectedStaff,worn);
             staffGearArt.sprite=level>0 ? MineArt.StaffTool(worn,level) : UiKit.Ic("pickaxe");
             staffGearTitle.text=PersonalGearTitle+(level>0 ? "  +"+level : "");
-            staffPrev.SetInteractable(staff.Count > 1);
-            staffNext.SetInteractable(staff.Count > 1);
-            staffDirectory.SetInteractable(staff.Count > 1);
+            staffPrev.SetInteractable(multiple);
+            staffNext.SetInteractable(multiple);
+            staffDirectory.SetInteractable(multiple);
             RefreshStaffFavorite();
             UpdateTraining();
             RefreshStaffExperience();
@@ -480,22 +574,25 @@ namespace DeepMine
             int pages = (staff.Count + StaffPerPage - 1) / StaffPerPage;
             int start = staffPage * StaffPerPage;
             bool production=staff.Exists(a=>a.ShiftMinedGrams>0 || a.ShiftSoldGrams>0);
-            string caption=production ? ColonyText("작업 실적   ·   직접 채굴 / 판매","Output   ·   Mined / Sold","作業実績   ·   採掘 / 売却") : CrewCountText();
+            string caption=production ? ColonyText("직접 채굴 / 입고","Mined / Delivered","採掘 / 入庫") : CrewCountText();
             bool bulk=w.BulkTargetTonnes>0;
             StaffLine(staffRoster,caption,Theme.F18,Theme.Bone,TextAnchor.MiddleLeft,12,0,548,bulk?28:52);
             if(bulk) StaffLine(staffRoster,BulkProgress(),Theme.F15,Theme.Positive,TextAnchor.MiddleLeft,12,28,548,25);
-            StaffLine(staffRoster, (staffPage + 1) + " / " + pages, Theme.F18, Theme.Bone, TextAnchor.MiddleCenter, 625, 0, 120, 52);
-            StaffArrow(staffRoster, "Roster previous", true, 570, 0, () => { --staffPage; BuildStaffRoster(); })
-                .SetInteractable(staffPage > 0);
-            StaffArrow(staffRoster, "Roster next", false, 752, 0, () => { ++staffPage; BuildStaffRoster(); })
-                .SetInteractable(staffPage + 1 < pages);
+            if (pages > 1)
+            {
+                StaffLine(staffRoster, (staffPage + 1) + " / " + pages, Theme.F18, Theme.Bone, TextAnchor.MiddleCenter, 625, 0, 120, 52);
+                StaffArrow(staffRoster, "Roster previous", true, 570, 0, () => { --staffPage; BuildStaffRoster(); })
+                    .SetInteractable(staffPage > 0);
+                StaffArrow(staffRoster, "Roster next", false, 752, 0, () => { ++staffPage; BuildStaffRoster(); })
+                    .SetInteractable(staffPage + 1 < pages);
+            }
+            bool showMealKey=false;
             for (int offset = 0; offset < StaffPerPage && offset + start < staff.Count; ++offset)
             {
                 int slot = start + offset;
                 var worker = staff[slot];
                 var item = UiKit.Blank(staffRoster, ButtonKind.Secondary,
                     () => ShowStaff(slot));
-                item.SetSelected(slot == staffIndex,true);
                 item.Rt.name = "Staff entry " + (slot + 1);
                 MineArt.ShiftButton(item);
                 UiKit.TopLeft(item.Rt, offset % 2 * 407, 68 + offset / 2 * 92, 395, 83);
@@ -527,7 +624,16 @@ namespace DeepMine
                     : id + "    " + CrewTraitLabel(worker.Resume);
                 FitStaffLine(StaffLine(item.Rt,record,Theme.F15,
                     UiKit.ActionDetail,TextAnchor.MiddleLeft,79,28,302,24));
-                RosterExperience(item.Rt,worker,slot==staffIndex);
+                showMealKey |= RosterExperience(item.Rt,worker,slot==staffIndex);
+                item.SetCardSelected(slot == staffIndex);
+            }
+            if (showMealKey)
+            {
+                var food=UiKit.Icon(staffRoster,MineArt.DrawItem(0),26,Color.white);
+                food.raycastTarget=false;
+                UiKit.TopLeft(food.rectTransform,279,bulk?1:13,26,26);
+                FitStaffLine(StaffLine(staffRoster,ColonyText("음식 조합 시 등급","Meal grade gain","食事で上がる等級"),
+                    Theme.F15,Theme.Bone,TextAnchor.MiddleLeft,311,0,246,bulk?28:52)).name="Meal key";
             }
         }
 
@@ -537,7 +643,7 @@ namespace DeepMine
         {
             // Applicants can share a résumé skill. Pair it with a second set
             // of stories selected by the persistent, immutable application number.
-            string detail = (r.serial / 2) % 2 == 1 ? OtherStaffQuirk(r.skill) : r.skill switch
+            return (r.serial / 2) % 2 == 1 ? OtherStaffQuirk(r.skill) : r.skill switch
             {
                 0 => ColonyText("구덩이를 메울 때도 일단 한 삽 더 판다.", "Digs one more scoop before filling a hole.", "穴を埋める前にもう一度掘る。"),
                 1 => ColonyText("회식 때도 남의 가방을 다 들고 간다.", "Carries everyone’s bags home after dinner.", "飲み会では全員のバッグを持って帰る。"),
@@ -560,8 +666,6 @@ namespace DeepMine
                 18 => ColonyText("돌에 이름을 붙여서 팔 때마다 인사한다.", "Names every stone and waves it goodbye.", "石に名をつけて売る時に別れを告げる。"),
                 _ => ColonyText("혼자서도 회식 인원 점호를 한다.", "Takes a roll call even when dining alone.", "一人の宴会でも点呼する。")
             };
-            if (loc.Current == Language.Japanese) return detail;
-            return w.Defs.ResumeText.skills.Get(r.skill, loc.IsKorean) + "    ·    " + detail;
         }
 
         private string OtherStaffQuirk(int skill) => skill switch

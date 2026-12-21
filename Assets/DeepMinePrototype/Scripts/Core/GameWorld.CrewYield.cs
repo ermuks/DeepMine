@@ -40,9 +40,14 @@ namespace DeepMine
             if(BulkTargetTonnes==0 || receipt.GramsSold<=0) return;
             var paid=BulkPremium;
             BulkSoldGrams+=Math.Min(long.MaxValue-BulkSoldGrams,receipt.GramsSold);
-            bulkRevenue+=receipt.TotalCents;
+            bulkRevenue+=ContinuousMining ? receipt.DeliveredValueCents : receipt.TotalCents;
             BigInteger extra=BulkPremium-paid;
             if(extra<=0) return;
+            if(ContinuousMining)
+            {
+                Market.AddPremium(receipt,extra);
+                return;
+            }
             Wallet.Earn(extra);
             receipt.TotalCents+=extra;
         }
@@ -74,15 +79,13 @@ namespace DeepMine
             a.Training[(int)StaffStat.Mining]=course.Mining;
             a.Training[(int)StaffStat.Capacity]=course.Capacity;
             a.Training[(int)StaffStat.Stamina]=course.Stamina;
-            ApplyWorkerStats(a);
-            a.Stamina=a.MaxStamina;
+            RefreshAndRefill(a);
         }
 
         // Keep the original hiring curve for an expanding company, then
         // moderate supply prices. A retirement never resets lifetime hires.
-        private long SupplyContract()
+        private long SupplyContract(int hires)
         {
-            int hires=HiringIndex;
             if(hires<=20) return Recruitment.HireCost(hires);
             int newer=hires-20;
             double cost=Recruitment.HireCost(20)*Math.Pow(1.35,Math.Min(4,newer))*

@@ -61,8 +61,12 @@ namespace DeepMine.Tests
                 Assert.IsNull(GameObject.Find("AutoMiningValue"));
                 Shot("mine-locked");
                 var stage = Get("StageStrip");
-                float left = stage.TransformPoint(stage.rect.min).x;
-                var pos = stage.position;
+                // ViewSize.AdoptCanvas renders the HUD through a moving camera offscreen.
+                // Compare the same pixels across scenes, including after the camera pans.
+                Vector2 Pixel(Vector3 world) => RectTransformUtility.WorldToScreenPoint(
+                    ViewSize.Offscreen ? host.CameraCtl.Cam : null, world);
+                float left = Pixel(stage.TransformPoint(stage.rect.min)).x;
+                var pos = Pixel(stage.position);
                 var size = stage.rect.size;
                 w.RestoreStage(14,false,800,-97852,0);
                 w.ResumeCargoRun(null);
@@ -77,7 +81,7 @@ namespace DeepMine.Tests
                     Shot("office-"+lang);
                     var report = Get("Shift report");
                     Assert.AreEqual(size,report.rect.size);
-                    Assert.Less(Vector2.Distance(pos,report.position),.5f);
+                    Assert.Less(Vector2.Distance(pos,Pixel(report.position)),.5f);
                     foreach (var part in Get("Office room").GetComponentsInChildren<RawImage>(true))
                         CheckPitch(part);
                     foreach (var label in report.GetComponentsInChildren<Text>())
@@ -92,11 +96,11 @@ namespace DeepMine.Tests
                 Assert.AreEqual(size.x,stage.rect.width,.5f);
                 Assert.IsNull(GameObject.Find("AutoMiningTimer"));
                 Assert.IsNotNull(GameObject.Find("AutoMiningValue"));
-                Assert.AreEqual(left,stage.TransformPoint(stage.rect.min).x,.5f);
+                Assert.AreEqual(left,Pixel(stage.TransformPoint(stage.rect.min)).x,.5f);
                 var rush = Get("DeepRush");
                 var pause = Get("Paused");
-                Assert.AreEqual(rush.position.x,pause.position.x,.5f);
-                Assert.Less(pause.TransformPoint(pause.rect.max).y, rush.TransformPoint(rush.rect.min).y);
+                Assert.AreEqual(Pixel(rush.position).x,Pixel(pause.position).x,.5f);
+                Assert.Less(Pixel(pause.TransformPoint(pause.rect.max)).y,Pixel(rush.TransformPoint(rush.rect.min)).y);
                 host.SetLanguage(Language.English);
                 yield return new WaitForSecondsRealtime(.5f);
                 Shot("mine-english");

@@ -8,8 +8,8 @@ namespace DeepMine
 {
     /// <summary>
     /// The left system panel of Esc (storyboard S7, D11 P4): the main screen's own place and buttons, so it reads as
-    /// "outside the game", over a mine that keeps running. Everything right of it is dimmed by a quarter and takes no
-    /// click; the host blocks the game's keys and the camera by hand while it is open. Pages: main list, settings
+    /// "outside the game", over a mine that keeps running. Clicking the dim area goes back one page.
+    /// The host blocks the game's keys and the camera while it is open. Pages: main list, settings
     /// (applied at once, the result shows behind the panel), controls (the live key table). Built on first use.
     /// </summary>
     public sealed partial class FrontEnd
@@ -20,8 +20,6 @@ namespace DeepMine
         private const float SystemRow = 60f;
         private const float SystemSegment = 48f;
         private const float SystemKeyRow = 50f;
-        /// <summary>A quarter darker to the eye; the project blends in linear space, where that is this alpha (see Theme.Scrim).</summary>
-        private static readonly Color SystemDim = new Color(0f, 0f, 0f, 0.47f);
 
         /// <summary>One line of the controls page: the action whose key cap is shown, and its word.</summary>
         private struct KeyLine
@@ -77,7 +75,7 @@ namespace DeepMine
         private UiKit.Toggle sysMotion;
         private readonly Dictionary<string, RectTransform> volumeControls = new Dictionary<string, RectTransform>();
         private UiKit.Segmented sysFollow;
-        private Text bubblesState, lampsState, motionState, followReason;
+        private Text followReason;
         private Action sysHidden;
         private bool sysUp;
 
@@ -179,12 +177,9 @@ namespace DeepMine
             if (open)
             {
                 sysRoot.gameObject.SetActive(true);
-                sysBubbles.Set(host.BubblesEnabled, true);
-                sysLamps.Set(host.HeadlampsEnabled, true);
-                sysMotion.Set(DeviceSettings.ReduceMotion, true);
-                bubblesState.text = SwitchWord(sysBubbles.On);
-                lampsState.text = SwitchWord(sysLamps.On);
-                motionState.text = SwitchWord(sysMotion.On);
+                SetCabinetSwitch(sysBubbles, host.BubblesEnabled, true);
+                SetCabinetSwitch(sysLamps, host.HeadlampsEnabled, true);
+                SetCabinetSwitch(sysMotion, DeviceSettings.ReduceMotion, true);
                 sysFollow.Select(DeviceSettings.CameraFollow, true);
                 SyncFollowRow();
                 UiMotion.Stop(sysSide);
@@ -219,8 +214,9 @@ namespace DeepMine
             // First in the layer: a question asked from the panel, and the main screen, are drawn over it.
             sysRoot.SetAsFirstSibling();
             UiKit.OwnCanvas(sysRoot, true);
-            // The mine goes on, a quarter darker; the dim takes every click meant for the world or the HUD.
-            Image dim = UiKit.Flat("Dim", sysRoot, SystemDim);
+            // The mine goes on. The dim takes every click meant for the world or the HUD.
+            Image dim = UiKit.Flat("Dim", sysRoot, Theme.SideScrim);
+            WindowDismiss.Bind(dim, SystemBack);
             UiKit.Stretch(dim.rectTransform, 0, 0, 0, 0);
             sysDim = dim.gameObject.AddComponent<CanvasGroup>();
             sysDim.alpha = 0f;
@@ -261,7 +257,7 @@ namespace DeepMine
             UiKit.Center(block, 0f, -20f, width, height);
             RectTransform casing = UiKit.Rect("Casing", block);
             UiKit.Stretch(casing, -24f, -30f, -24f, -30f);
-            MineArt.Frame(casing, Theme.Ink800, true);
+            MineArt.WindowPlate(casing);
             for (int i = 0; i < 2; i++)
             {
                 float x = i == 0 ? 14f : width + 28f;
@@ -349,25 +345,34 @@ namespace DeepMine
 
         private string SwitchWord(bool on) => on ? ColonyText("켜짐", "On", "オン") : ColonyText("꺼짐", "Off", "オフ");
 
-        // Keep the state word and track in one click target.
-        private UiKit.Toggle CabinetSwitch(RectTransform row, out Text state, Action<bool> onChange)
+        private void SetCabinetSwitch(UiKit.Toggle toggle, bool on, bool instant)
+        {
+            toggle.Set(on, instant);
+            toggle.Rt.Find("Switch/On").gameObject.SetActive(on);
+            toggle.Rt.Find("Switch/Off").gameObject.SetActive(!on);
+            toggle.Button.Tip(SwitchWord(on));
+        }
+
+        // On and off have distinct silhouettes even with the colour removed.
+        private UiKit.Toggle CabinetSwitch(RectTransform row, Action<bool> onChange)
         {
             UiKit.Toggle toggle = null;
-            Text caption = null;
             UiKit.UiButton button = UiKit.Blank(row, ButtonKind.Ghost, () =>
             {
-                toggle.Set(!toggle.On);
-                caption.text = SwitchWord(toggle.On);
+                SetCabinetSwitch(toggle, !toggle.On, false);
                 onChange(toggle.On);
                 MineAudio.Cue("toggle");
             });
             HangRight(button.Rt, 180f, 48f);
-            state = caption = UiKit.Line(button.Rt, "", Theme.F18, Theme.Bone, TextAnchor.MiddleRight);
-            UiKit.Center(caption.rectTransform, -50f, 0f, 76f, 44f);
             UiKit.ClearHit(button);
             RectTransform track = SystemPlate(button.Rt, "Switch", Color.white);
             UiKit.Center(track, 48f, 0f, 36f, 20f);
             track.localScale = new Vector3(2f, 2f, 1f);
+            Image tick = UiKit.Icon(track, MineArt.CardCheck(), 14f, Color.white);
+            tick.name = "On";
+            tick.raycastTarget = false;
+            UiKit.Center(tick.rectTransform, -9f, 0f, 14f, 14f);
+            UiKit.Center(SystemPlate(track, "Off", UiKit.ActionInk), 9f, 0f, 9f, 2f);
             RectTransform knob = SystemPlate(track, "Slider", MineArt.Ink);
             UiKit.Place(knob, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), Vector2.zero, new Vector2(16f, 16f));
             UiKit.Stretch(SystemPlate(knob, "Steel", Theme.Mid), 1f, 2f, 1f, 1f);
@@ -410,14 +415,14 @@ namespace DeepMine
                 return;
             }
             MineAudio.Cue("open");
-            menuAudio = UiKit.Flat("Sound", menuRoot, SystemDim).rectTransform;
-            UiKit.Stretch(menuAudio, 0, 0, 0, 0);
+            var shade = UiKit.WindowShade("Sound", menuRoot);
+            menuAudio = shade.rectTransform;
             RectTransform panel = UiKit.Rect("Faders", menuAudio);
             UiKit.Center(panel, 0, 0, SystemPageWidth + 68, 360);
-            MineArt.Frame(panel, Theme.Ink800Solid, true);
+            MineArt.WindowPlate(panel, 78).raycastTarget = true;
             Text title = UiKit.Bold(panel, loc.T("settings.audio"), Theme.F32, Theme.Amber, TextAnchor.MiddleCenter);
             UiKit.TopStrip(title.rectTransform, 62, 62, 20, 48);
-            var close = UiKit.IconButton(panel, UiKit.Ic("close"), 48, ButtonKind.Secondary, ToggleMenuAudio);
+            var close = WindowClose(panel, shade, 48, ToggleMenuAudio);
             UiKit.Place(close.Rt, Vector2.one, Vector2.one, Vector2.one, new Vector2(-18, -18), new Vector2(48, 48));
             RectTransform body = UiKit.Rect("Levels", panel);
             UiKit.Stretch(body, 34, 24, 34, 84);
@@ -477,7 +482,11 @@ namespace DeepMine
         {
             float y = MenuButtonHeight + Theme.S16;
             RectTransform block = SystemPageRect("Settings", y + 11f * SystemRow);
-            SystemHeader(block, loc.T("hud.settings"));
+            var header = SystemHeader(block, loc.T("hud.settings"));
+            var version = UiKit.Line(header, "v" + Application.version, Theme.F15, UiKit.ActionInk, TextAnchor.MiddleRight);
+            version.name = "Build version";
+            version.raycastTarget = false;
+            UiKit.TopLeft(version.rectTransform, SystemPageWidth - 106, 0, 90, MenuButtonHeight);
             RectTransform row = SystemRowRect(block, ref y, loc.T("settings.language"));
             UiKit.Segmented language = UiKit.MakeTrackSegmented(row, 3, 90f, SystemSegment, i =>
             {
@@ -495,9 +504,9 @@ namespace DeepMine
             language.Select((int)loc.Current, true);
             VolumeControls(block, ref y);
             row = SystemRowRect(block, ref y, loc.T("log.bubbles"));
-            sysBubbles = CabinetSwitch(row, out bubblesState, on => host.BubblesEnabled = on);
+            sysBubbles = CabinetSwitch(row, on => host.BubblesEnabled = on);
             row = SystemRowRect(block, ref y, loc.T("settings.lamps"));
-            sysLamps = CabinetSwitch(row, out lampsState, on => host.HeadlampsEnabled = on);
+            sysLamps = CabinetSwitch(row, on => host.HeadlampsEnabled = on);
             row = SystemRowRect(block, ref y, loc.T("settings.hud"));
             UiKit.UiButton hide = UiKit.Button(row, null, loc.T("settings.hide"), Theme.F18, ButtonKind.Secondary, () =>
             {
@@ -507,7 +516,7 @@ namespace DeepMine
             hide.Tip(loc.T("settings.hud"), GameKeys.LabelOf(GameAction.HideHud));
             HangRight(hide.Rt, 108f, 48f);
             row = SystemRowRect(block, ref y, hud.Word("settings.reduce_motion", "모션 줄이기", "Reduce motion"));
-            sysMotion = CabinetSwitch(row, out motionState, on =>
+            sysMotion = CabinetSwitch(row, on =>
             {
                 DeviceSettings.ReduceMotion = on;
                 SyncFollowRow();
@@ -583,20 +592,25 @@ namespace DeepMine
                 float y = i * SaveRow;
                 UiKit.UiButton row = UiKit.Button(content, null, null, Theme.F15, ButtonKind.Secondary, () => AskLoadSave(e.Slot, title));
                 UiKit.TopLeft(row.Rt, 0f, y, rowWidth, SaveRow - Theme.S4);
+                row.Tip(loc.T("settings.load_short"));
+                var load = UiKit.Icon(row.Rt, UiKit.Ic("play"), 24, Color.white);
+                load.raycastTarget = false;
+                load.gameObject.AddComponent<LayoutElement>().ignoreLayout = true;
+                UiKit.TopLeft(load.rectTransform, rowWidth - 40, 18, 24, 24);
                 Text name = UiKit.Line(row.Rt, title, Theme.F18, UiKit.ActionInk, TextAnchor.MiddleLeft);
-                if (name.preferredWidth > rowWidth - 24f)
+                if (name.preferredWidth > rowWidth - 60f)
                 {
                     name.fontSize = Theme.F15;
                     name.font = MineArt.Typeface(Theme.F15);
                 }
                 name.raycastTarget = false;
                 name.gameObject.AddComponent<LayoutElement>().ignoreLayout = true;
-                UiKit.TopLeft(name.rectTransform, 12f, 5f, rowWidth - 24f, 24f);
+                UiKit.TopLeft(name.rectTransform, 12f, 5f, rowWidth - 60f, 24f);
                 Text time = UiKit.Line(row.Rt, SaveTime(e.Stamp), Theme.F15, UiKit.ActionDetail, TextAnchor.MiddleLeft);
                 time.raycastTarget = false;
                 time.gameObject.AddComponent<LayoutElement>().ignoreLayout = true;
                 UiKit.TopLeft(time.rectTransform, 12f, 30f, rowWidth - 24f, 24f);
-                UiKit.UiButton drop = UiKit.IconButton(content, UiKit.Ic("close"), 44f, Theme.IconInline, ButtonKind.Danger, () => AskDeleteSave(e.Slot, title));
+                UiKit.UiButton drop = UiKit.IconButton(content, UiKit.Ic("delete_save"), 44f, Theme.IconRail, ButtonKind.Danger, () => AskDeleteSave(e.Slot, title));
                 UiKit.TopLeft(drop.Rt, rowWidth + Theme.S4, y + 8f, 44f, 44f);
                 drop.Tip(hud.Word("saves.delete", "삭제", "Delete"), null);
             }

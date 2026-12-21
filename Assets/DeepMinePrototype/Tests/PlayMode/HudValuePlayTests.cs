@@ -64,16 +64,16 @@ namespace DeepMine.Tests
         static string CheckQuote(GameBootstrap host)
         {
             var w = host.World;
-            var cents = w.Sales.Quote(w.Player.Backpack, w.SellMultiplierPermille);
+            var cents = w.Market.Estimate(w.Player.Backpack, w.SellMultiplierPermille);
             Text quote = Label("PackQuote");
             var sellTip = quote.GetComponentInParent<UiTip>();
             var barsTip = GameObject.Find("BarsHit").GetComponent<UiTip>();
             host.Hud.FillTip(sellTip);
             host.Hud.FillTip(barsTip);
-            Assert.AreEqual(UiFmt.MoneyRough(cents), quote.text);
+            Assert.AreEqual(w.Defs.Loc.T("tut.verb_sell"), quote.text);
             StringAssert.Contains(UiFmt.Money(cents), sellTip.Status);
             StringAssert.Contains(UiFmt.Money(cents), barsTip.Desc);
-            return quote.text;
+            return sellTip.Status;
         }
 
         [UnityTest]
@@ -102,21 +102,21 @@ namespace DeepMine.Tests
                 yield return Frame("before", "1.5", "2");
                 Collect(w, RelicCatalog.Seed);
                 Collect(w, RelicCatalog.Strap);
-                yield return Frame("limits", "1.5", "2.6");
+                yield return Frame("limits", "1.5", "2.5");
                 string before = CheckQuote(host);
                 Collect(w, RelicCatalog.Scales);
                 Collect(w, RelicCatalog.Compass);
                 w.RestoreAutoMining(0, 47.5, 12.5);
                 host.Hud.TogglePlayerDetail();
-                yield return Frame("detail", "1.5", "2.6");
+                yield return Frame("detail", "1.5", "2.5");
                 StringAssert.Contains(w.Stage.digSizes[player.RangeLevel] + " cm", Label("ToolSpec").text);
                 Assert.AreNotEqual(before, CheckQuote(host));
                 host.Hud.TogglePlayerDetail();
                 bag.MassGrams = bag.CapacityGrams - 1;
-                yield return Frame("last", "2.59999", "2.6");
+                yield return Frame("last", "2.49999", "2.5");
                 w.RestoreAutoMining(0, 0, 0);
                 bag.Add(1, 100, w.Defs.Materials.Get(1).MassGrams);
-                yield return Frame("overflow", "2.75", "2.6", true);
+                yield return Frame("overflow", "2.65", "2.5", true);
                 bag.CapacityGrams = 2340L * 1000 * w.Stage.valueDivisor;
                 bag.MassGrams = bag.CapacityGrams + 1;
                 yield return Frame("heavy", "2340.00001", "2340", true);

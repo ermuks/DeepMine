@@ -12,7 +12,7 @@ namespace DeepMine
         private static readonly Color NoteInk = MineArt.Paint(0x372632);
         private static readonly Color NoteBrick = MineArt.Paint(0x91382f);
         private static readonly Color NoteTeal = MineArt.Paint(0x135c53);
-        private static readonly Color NoteMuted = MineArt.Paint(0x766956);
+        private static readonly Color NoteMuted = MineArt.Paint(0x655442);
         private static readonly Color NoteStock = MineArt.Paint(0xfff4c3);
         private static readonly PlayerSkill[][] GearSkills =
         {
@@ -45,7 +45,9 @@ namespace DeepMine
         private readonly List<NoteEntry> noteEntries = new List<NoteEntry>(30);
         private readonly GearTab[] gearTabs = new GearTab[3];
         private Text notebookCash, noteTitle, noteEffect, noteDescription, notePassive, noteState, noteRank, noteRow, noteSection;
-        private UiKit.UiButton noteBuy, noteJump;
+        private Image noteRowFill;
+        private UiKit.UiButton noteBuy, noteJump, noteNext;
+        private RectTransform noteReceipt;
         private Image noteGlyph;
         private TrainingPaper tail;
         private int notePage = -1;
@@ -74,17 +76,21 @@ namespace DeepMine
             PlayerSkill.ClimbSpeed => ColonyText("기어오르기", "Climbing speed", "登る速さ"),
             PlayerSkill.Carry => ColonyText("운반 속도", "Haul speed", "運搬速度"),
             PlayerSkill.Stamina => ColonyText("채굴 위력", "Dig power", "採掘力"),
-            PlayerSkill.Capacity => ColonyText("배낭 용량", "Capacity", "積載量"),
+            PlayerSkill.Capacity => ColonyText("배낭 용량·탐사등", "Pack + lantern", "容量・探知灯"),
             _ => ColonyText("다이너마이트", "Dynamite", "ダイナマイト")
         };
 
         private string AttachmentPreview(PlayerNode node)
         {
             int last = node.Level - 1, rank = node.Level;
-            string Change(int before, int after, string unit)
+            string Change(int before, int after, string unit, bool bonus = false)
             {
-                string start = before == 0 ? "—" : before + unit;
-                return before == after ? start : start + " → " + after + unit;
+                string Value(int n)
+                {
+                    if (!bonus && n == 0) return "—";
+                    return (bonus && n > 0 ? "+" : "") + n + unit;
+                }
+                return before == after ? Value(before) : Value(before) + " → " + Value(after);
             }
             if (node.Skill == PlayerSkill.Range)
                 return ColonyText("쐐기날  ·  직접 연쇄 채굴 시 양옆도 파냅니다",
@@ -92,23 +98,24 @@ namespace DeepMine
                     + "\n" + ColonyText("추가 굴착 지름  ", "Side cut diameter  ", "追加掘削の直径  ")
                     + Change(w.WedgeDiameter(last), w.WedgeDiameter(rank), " cm");
             if (node.Skill == PlayerSkill.Capacity)
-                return ColonyText("탐사등  ·  탐지 거리 보너스  ", "Lantern  ·  Scan bonus  ", "探知灯  ·  探知距離ボーナス  ")
-                    + Change(w.ScanBoost(last), w.ScanBoost(rank), "%")
-                    + "\n" + ColonyText("유물 신호 추가 거리  ", "Extra relic range  ", "遺物探知の追加距離  ")
-                    + Change(w.SignalBoost(last), w.SignalBoost(rank), " m");
+                return ColonyText("단서 탐지 반경 보너스  ", "Clue range bonus  ", "手がかりの探知距離ボーナス  ")
+                    + Change(w.ScanBoost(last), w.ScanBoost(rank), "%", true)
+                    + "\n" + ColonyText("도감 예측 거리  ", "Relic forecast  ", "図鑑の予測距離  ")
+                    + Change(w.SignalBoost(last), w.SignalBoost(rank), " m", true);
             return "";
         }
 
         private string TrainingDescription(PlayerNode node) => node.Skill switch
         {
-            PlayerSkill.Range => ColonyText("한 번에 파내는 땅의 지름", "Diameter of each dig", "一度に掘れる直径"),
-            PlayerSkill.Efficiency => ColonyText("단단한 암석을 캘 때 드는 추가 시간", "Extra dig time on hard rock", "硬岩を掘る際の追加時間"),
+            PlayerSkill.Range => ColonyText("한 번에 파는 지름", "Dig diameter", "一度に掘れる直径"),
+            PlayerSkill.Efficiency => ColonyText("경암 채굴 추가 시간", "Extra time on hard rock", "硬岩の追加時間"),
             PlayerSkill.MiningSpeed => ColonyText("위력과 지층 보정 전 기본 채굴 속도", "Base swings per second", "毎秒の基本採掘回数"),
-            PlayerSkill.MoveSpeed => ColonyText("평지를 걸을 때의 속도", "Speed on level ground", "平地を歩く速さ"),
-            PlayerSkill.ClimbSpeed => ColonyText("벽을 타고 오르는 속도", "Speed up a wall", "壁を登る速さ"),
-            PlayerSkill.Carry => ColonyText("배낭에 광물이 있을 때 이동 속도 증가", "Speed bonus while carrying ore", "鉱石運搬時の移動速度上昇"),
-            PlayerSkill.Stamina => ColonyText("채굴이 빨라지고 단단한 암석에 더 강해져요", "Faster digging, especially on hard rock", "硬い岩ほど採掘が速くなります"),
-            PlayerSkill.Capacity => ColonyText("한 번에 운반할 수 있는 무게", "Weight per haul", "一度に運べる重さ"),
+            PlayerSkill.MoveSpeed => ColonyText("평지 보행", "On level ground", "平地歩行"),
+            PlayerSkill.ClimbSpeed => ColonyText("벽 오르기", "Climbing walls", "壁登り"),
+            PlayerSkill.Carry => ColonyText("광물 운반 중 가속", "Bonus carrying ore", "鉱石運搬時の加速"),
+            PlayerSkill.Stamina => ColonyText("채굴 가속 · 경암에 특히 효과적", "Faster digging, especially on hard rock", "硬い岩ほど採掘が速くなります"),
+            PlayerSkill.Capacity => ColonyText("운반 무게 증가  ·  현장 합류 시 내 주변 자동 탐지",
+                "Carry more  ·  Auto-scan around you when you join", "運搬量アップ  ·  現場合流時に自分の周囲を自動探知"),
             _ => ColonyText("직접 채굴 24회마다 60초간 자동 투척", "24 manual hits charge 60s of auto mining", "手掘り24回で60秒間自動投下")
         };
 
@@ -155,6 +162,8 @@ namespace DeepMine
             hover.Rim.enabled = false;
         }
 
+        private string EquipmentTitle() => ColonyText("내 장비 강화", "My equipment", "自分の装備強化");
+
         private void OpenNotebook()
         {
             if (SkillWebOpen || !StageHubOpen || stageBusy) return;
@@ -164,9 +173,9 @@ namespace DeepMine
             UiKit.OwnCanvas(notebookRoot, true);
             var background = TrainingPaper.Draw(notebookRoot, TrainingPaper.Style.Leather);
             background.raycastTarget = true;
-            var header = StageHeader(notebookRoot, ColonyText("장비 강화", "Equipment", "装備強化"),
+            var header = StageHeader(notebookRoot, EquipmentTitle(),
                 out notebookCash);
-            var management = UiKit.Button(header, UiKit.Ic("crew"), ManagementTitle(), Theme.F18,
+            var management = UiKit.Button(header, UiKit.Ic("coin"), ManagementTitle(), Theme.F18,
                 ButtonKind.Secondary, OpenSkillWeb);
             ManagementRect = management.Rt;
             if(w.StageNumber>=6 && !w.SignOwned)
@@ -174,7 +183,7 @@ namespace DeepMine
                     "Buy a crew exclusion sign here.","ここで立入禁止の看板も購入できます。"));
             MineArt.ShiftButton(management);
             UiKit.Place(ManagementRect,Vector2.one,Vector2.one,Vector2.one,new Vector2(-76,-11),new Vector2(276,48));
-            var closeNote = UiKit.IconButton(header, UiKit.Ic("close"),48,ButtonKind.Secondary, () => StageBack());
+            var closeNote = WindowClose(header, background, 48, () => StageBack(), "Esc");
             MineArt.ShiftButton(closeNote);
             noteClose = closeNote.Rt;
             UiKit.Place(noteClose,Vector2.one,Vector2.one,Vector2.one,new Vector2(-14,-11),new Vector2(48,48));
@@ -221,6 +230,7 @@ namespace DeepMine
             tab.Name = NoteText(root,GearTitle(page),Theme.F32,UiKit.ActionInk,0,0,0,0);
             tab.Count = NoteText(root,"",Theme.F18,UiKit.ActionInk,0,0,0,0);
             tab.Expanded = OfficeLayer("Rank summary",root);
+            UiKit.TopLeft(UiKit.Icon(tab.Expanded,UiKit.Ic("chevron_right"),32,UiKit.ActionInk).rectTransform,296,202,32,32);
             NoteButton(root, () => SelectGear(page), Color.white);
             // Before trying this piece of equipment, compare the actual first
             // improvements side by side instead of listing nine future ranks.
@@ -232,7 +242,7 @@ namespace DeepMine
                 var firstCost = w.TrainingCost(first);
                 bool canBuy = w.Wallet.CanAfford(firstCost);
                 string price = canBuy ? UiFmt.Money(firstCost) :
-                    UiFmt.Money(firstCost-w.Wallet.BalanceCents)+ColonyText(" 부족"," short"," 不足");
+                    PriceShortfall(firstCost);
                 NoteText(tab.Expanded,price,Theme.F18,canBuy ? NoteInk : NoteBrick,36,348,300,46);
                 return;
             }
@@ -242,7 +252,6 @@ namespace DeepMine
                 var glyph = UiKit.Icon(tab.Expanded,TrainingGlyph(stat),30,Color.white);
                 UiKit.TopLeft(glyph.rectTransform,48,265+i*46,30,30);
                 string title = stat == PlayerSkill.Range ? ColonyText("채굴 범위·쐐기날","Reach + wedge","採掘範囲・くさび")
-                    : stat == PlayerSkill.Capacity ? ColonyText("배낭 용량·탐사등","Pack + lantern","容量・探知灯")
                     : TrainingName(stat);
                 NoteText(tab.Expanded,title,Theme.F18,NoteInk,88,256+i*46,178,46,TextAnchor.MiddleLeft);
                 tab.Lines[i] = NoteText(tab.Expanded,"",Theme.F18,NoteTeal,262,256+i*46,80,46,TextAnchor.MiddleRight);
@@ -273,9 +282,11 @@ namespace DeepMine
         private void BuildTrainingPage(RectTransform spread)
         {
             var paper = PaperBox(spread,"Ruled paper",84,123,660,709);
-            TrainingPaper.Draw(paper,TrainingPaper.Style.Page);
-            noteSection = NoteText(paper,"",Theme.F24,NoteInk,91,13,310,46,TextAnchor.MiddleLeft);
-            noteRow = NoteText(paper,"",Theme.F18,NoteTeal,405,13,226,46,TextAnchor.MiddleRight);
+            TrainingPaper.Draw(paper,TrainingPaper.Style.Page).raycastTarget = true;
+            noteSection = NoteText(paper,"",Theme.F18,NoteInk,91,13,142,46,TextAnchor.MiddleLeft);
+            var track=NoteFill(paper,MineArt.Paint(0xd4bc89),242,30,266,12);
+            noteRowFill=NoteFill(track.transform,NoteTeal,0,0,0,12);
+            noteRow = NoteText(paper,"",Theme.F18,NoteTeal,520,13,102,46,TextAnchor.MiddleRight);
             NoteFill(paper,NoteBrick,81,60,541,2);
             noteViewport = PaperBox(paper,"Tree viewport",75,65,570,ScrollHeight);
             var surface = noteViewport.gameObject.AddComponent<Image>();
@@ -288,19 +299,36 @@ namespace DeepMine
             noteScroll.horizontal = false;
             noteScroll.scrollSensitivity = 56;
             noteScroll.inertia = false;
-            NoteText(paper,ColonyText("휠 또는 드래그로 이동", "Scroll or drag", "ホイール・ドラッグで移動"),
-                Theme.F18, NoteInk, 89,649,320,48,TextAnchor.MiddleLeft);
-            var next = UiKit.Button(paper,UiKit.Ic("chevron_right"),ColonyText("다음 강화", "Next upgrade", "次の強化"),
+            // The gutter shows how much of the tree is below the fold and
+            // doubles as a drag target. Wheel and page dragging still work.
+            var hit=UiKit.Flat("Training scrollbar",noteViewport,Color.clear);
+            hit.raycastTarget=true;
+            UiKit.TopLeft(hit.rectTransform,534,8,34,ScrollHeight-16);
+            var rail=NoteFill(hit.transform,MineArt.Paint(0xd4bc89),12,0,10,ScrollHeight-16);
+            var thumb=UiKit.Flat("Training thumb",rail.transform,NoteTeal);
+            thumb.raycastTarget=false;
+            UiKit.Stretch(thumb.rectTransform,0,0,0,0);
+            var bar=hit.gameObject.AddComponent<Scrollbar>();
+            bar.transition=Selectable.Transition.None;
+            bar.navigation=new Navigation { mode=Navigation.Mode.None };
+            bar.direction=Scrollbar.Direction.BottomToTop;
+            bar.handleRect=thumb.rectTransform;
+            bar.targetGraphic=thumb;
+            noteScroll.verticalScrollbar=bar;
+            noteScroll.verticalScrollbarVisibility=ScrollRect.ScrollbarVisibility.AutoHide;
+            noteNext = UiKit.Button(paper,UiKit.Ic("chevron_right"),ColonyText("다음 강화 보기", "View next", "次の強化を見る"),
                 Theme.F18,ButtonKind.Secondary,() => SelectTraining(NextNode(), true));
-            UiKit.TopLeft(next.Rt,416,649,210,48);
-            MineArt.ShiftButton(next);
+            noteNext.Rt.name = "View next upgrade";
+            UiKit.TopLeft(noteNext.Rt,224,649,272,48);
+            MineArt.ShiftButton(noteNext);
         }
 
         private void BuildNotebookCard(RectTransform spread)
         {
             var card = PaperBox(spread,"Training card",827,181,582,435);
-            TrainingPaper.Draw(card,TrainingPaper.Style.Note);
+            TrainingPaper.Draw(card,TrainingPaper.Style.Note).raycastTarget = true;
             tail = TrainingPaper.Draw(card, TrainingPaper.Style.Pointer);
+            tail.raycastTarget = true;
             UiKit.TopLeft(tail.rectTransform,-80,0,86,435);
             noteGlyph = UiKit.Icon(card,UiKit.Ic("pickaxe"),62,Color.white);
             UiKit.TopLeft(noteGlyph.rectTransform,36,33,62,62);
@@ -315,17 +343,20 @@ namespace DeepMine
             notePassive.name = "Training attachment";
             noteState = NoteText(card,"",Theme.F18,NoteBrick,25,259,532,48);
             noteState.name = "Training quote";
-            noteBuy = UiKit.Button(card,UiKit.Ic("coin"),"",Theme.F24,ButtonKind.Light,PurchaseTraining);
+            noteBuy = UiKit.Button(card,UiKit.Ic("upgrade"),"",Theme.F24,ButtonKind.PaperAction,PurchaseTraining);
             noteBuy.Rt.name = "Training purchase";
             MineArt.ShiftButton(noteBuy);
             UiKit.TopLeft(noteBuy.Rt,40,321,502,74);
-            noteJump = UiKit.Button(card,UiKit.Ic("chevron_right"),"",Theme.F18,ButtonKind.Secondary,
+            noteReceipt = UiKit.Rect("Upgrade applied",card);
+            UiKit.TopLeft(noteReceipt,40,321,502,74);
+            var check = UiKit.Icon(noteReceipt,UiKit.Ic("check"),24,NoteTeal);
+            check.raycastTarget = false;
+            UiKit.Center(check.rectTransform,-85,0,24,24);
+            NoteText(noteReceipt,ColonyText("강화 완료","Upgraded","強化済み"),Theme.F24,NoteTeal,24,0,478,74);
+            noteJump = UiKit.Button(card,UiKit.Ic("chevron_right"),"",Theme.F18,ButtonKind.PaperAction,
                 () => SelectTraining(w.TrainingMissing(chosen),true));
             UiKit.TopLeft(noteJump.Rt,40,321,502,74);
             MineArt.ShiftButton(noteJump);
-            NoteText(spread,ColonyText("한 줄의 모든 칸을 채우면 다음 줄이 열립니다",
-                "Complete every tile in a row to unlock the next.", "同じ段をすべて強化すると次の段が開きます"),
-                Theme.F18,NoteStock,784,649,670,48);
         }
 
         private void SelectGear(int index)
@@ -337,7 +368,8 @@ namespace DeepMine
             unfoldTime = opening ? -.20f : 0;
             noteOpen.gameObject.SetActive(true);
             noteOpen.alpha = 0;
-            noteOpen.blocksRaycasts = false;
+            // Keep visible paper in front of the dismissible leather while unfolding.
+            noteOpen.interactable = false;
             if (noteContent != null)
             {
                 noteContent.gameObject.SetActive(false);
@@ -489,35 +521,44 @@ namespace DeepMine
             bool attached = notePassive.text.Length > 0;
             UiKit.TopLeft(noteDescription.rectTransform,20,attached ? 117 : 132,542,36);
             UiKit.TopLeft(noteEffect.rectTransform,20,attached ? 148 : 174,542,attached ? 46 : 53);
-            noteSection.text = GearTitle(notePage);
+            noteSection.text = ColonyText((chosen.Row+1)+"번째 줄","Row "+(chosen.Row+1),(chosen.Row+1)+"段目");
             int done = 0, count = 0;
             foreach(var n in noteEntries)
                 if (n.Node.Row == chosen.Row) { ++count; if (w.TrainingOwned(n.Node)) ++done; }
-            noteRow.text = ColonyText("현재 줄", "This row", "この段") + "   " + done + " / " + count;
+            noteRow.text = done + " / " + count;
+            UiKit.TopLeft(noteRowFill.rectTransform,0,0,Mathf.Round(266f*done/count),12);
             noteQuote = w.TrainingCost(chosen);
-            noteBuy.Rt.gameObject.SetActive(missing == null);
+            // The receipt never turns into a second purchase under the same pointer.
+            noteReceipt.gameObject.SetActive(owned);
+            noteNext.SetKind(owned && !w.TrainingOwned(NextNode()) ? ButtonKind.PaperAction : ButtonKind.Secondary);
+            noteBuy.Rt.gameObject.SetActive(!owned && missing == null);
             noteJump.Rt.gameObject.SetActive(missing != null);
+            if (owned)
+            {
+                noteBuy.SetInteractable(false);
+                noteState.text = "";
+                return;
+            }
             noteState.color = NoteBrick;
             if (missing != null)
             {
                 int left = 0, total = 0;
                 foreach (var n in noteEntries)
                     if (n.Node.Row == missing.Row) { ++total; if (!w.TrainingOwned(n.Node)) ++left; }
-                noteState.text = ColonyText("먼저 "+(missing.Row+1)+"번째 줄을 완성하세요",
-                    "Complete row "+(missing.Row+1)+" first", "先に"+(missing.Row+1)+"段目を完成させてください")
+                noteState.text = ColonyText((missing.Row+1)+"번째 줄 완성 필요",
+                    "Complete row "+(missing.Row+1)+" first", "先に"+(missing.Row+1)+"段目を完成")
                     +"   "+(total-left)+" / "+total;
                 noteJump.SetText(TrainingName(missing.Skill)+" "+missing.Level);
                 return;
             }
-            bool affordable = !owned && w.Wallet.CanAfford(noteQuote);
+            bool affordable = w.Wallet.CanAfford(noteQuote);
             noteBuy.SetInteractable(affordable);
-            noteBuy.SetIcon(UiKit.Ic(owned ? "check" : "coin"));
-            noteBuy.SetText(owned ? ColonyText("강화 완료","Upgraded","強化済み") : UiFmt.Money(noteQuote));
-            noteState.color = owned || affordable ? NoteTeal : NoteBrick;
-            noteState.text = owned ? ColonyText("적용됨","Applied","適用済み") :
-                affordable ? ColonyText("강화 후 잔액  ","Balance after upgrade  ","強化後の残高  ") +
+            noteBuy.SetIcon(UiKit.Ic(affordable ? "upgrade" : "coin"));
+            noteBuy.SetText(loc.F("up.buy", UiFmt.Money(noteQuote)));
+            noteState.color = affordable ? NoteTeal : NoteBrick;
+            noteState.text = affordable ? ColonyText("강화 후 잔액  ","Balance after upgrade  ","強化後の残高  ") +
                     UiFmt.Money(w.Wallet.BalanceCents-noteQuote) :
-                UiFmt.Money(noteQuote - w.Wallet.BalanceCents) + ColonyText(" 부족"," short"," 不足");
+                PriceShortfall(noteQuote);
         }
         private void TickNotebook(float dt)
         {
@@ -540,7 +581,7 @@ namespace DeepMine
                 unfoldTime = DeviceSettings.ReduceMotion ? 1 : Mathf.Min(1,unfoldTime + dt/.46f);
                 float u = Mathf.Clamp01(unfoldTime);
                 noteOpen.alpha = Mathf.Min(1,u*3);
-                noteOpen.blocksRaycasts = noteOpen.interactable = u >= .8f;
+                noteOpen.interactable = u >= .8f;
                 ((RectTransform)noteOpen.transform).anchoredPosition = new Vector2(0, -24*Mathf.Pow(1-u,2));
                 foreach(var entry in noteEntries)
                 {

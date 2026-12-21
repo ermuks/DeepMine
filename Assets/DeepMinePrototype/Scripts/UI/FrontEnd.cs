@@ -16,7 +16,6 @@ namespace DeepMine
         private const float MenuWidth = 520f;
         /// <summary>The left system panel's width in canvas units: what it covers of the world (PanelOcclusion).</summary>
         public const float SystemWidth = MenuWidth;
-        private const float MenuInset = 72f;
         private const float MenuButtonWidth = 376f;
         private const float MenuButtonHeight = 48f;
         private const float MenuFade = 0.16f;
@@ -30,6 +29,25 @@ namespace DeepMine
         private CanvasGroup menuGroup;
         private UiKit.Dialog confirm;
         private Action confirmAction;
+
+        private string ColonyText(string ko, string en, string ja) =>
+            loc.IsKorean ? ko : loc.Current == Language.Japanese ? ja : en;
+
+        private string CatalogLanguage => ColonyText("ko", "en", "ja");
+
+        private UiKit.UiButton WindowClose(Transform parent, Graphic shade, float size,
+            UnityEngine.Events.UnityAction action, string key = null, bool back = false)
+        {
+            var close = UiKit.IconButton(parent, UiKit.Ic("window_close"), size,
+                size == 50 ? 26 : Theme.IconRail, ButtonKind.Secondary, action);
+            WindowDismiss.Bind(shade, close);
+            close.Tip(back ? ColonyText("뒤로", "Back", "戻る") : loc.T("tip.close"), key,
+                ColonyText("창 밖을 클릭해도 됩니다.", "You can also click outside.", "枠外のクリックでも操作できます。"));
+            return close;
+        }
+
+        private string PriceShortfall(long cost) =>
+            UiFmt.Money(cost - w.Wallet.BalanceCents) + ColonyText(" 부족", " short", " 不足");
 
         /// <summary>The chip stepping aside for a sheet: 120 ms, fast at first (M8).</summary>
         private const float CardMove = 0.12f;
@@ -151,7 +169,6 @@ namespace DeepMine
 
         public void HideMenu()
         {
-            RemoveRelicPresentation();
             CloseConfirm();
             if (menuRoot == null)
             { return; }
@@ -186,6 +203,7 @@ namespace DeepMine
             confirm = UiKit.MakeDialog(layer, title, message);
             // The key that also cancels is a keycap in the button, not a word in its name.
             UiKit.UiButton cancel = confirm.AddButton(loc.T("tip.cancel"), ButtonKind.Secondary, CloseConfirm);
+            WindowDismiss.Bind(confirm.ScrimGroup.GetComponent<Image>(), cancel);
             Image cap = UiKit.Keycap(cancel.Rt, "Esc");
             UiKit.Size(cap, cap.rectTransform.sizeDelta.x, 20f);
             confirm.AddButton(yes, ButtonKind.DangerFill, () =>
@@ -276,9 +294,7 @@ namespace DeepMine
                 case 0:
                     return w.Player.LifetimeCellsMined > 0;
                 case 1:
-                    // In the continuous mine the field bag sells automatically.
-                    // Never point the player back to a surface sales counter.
-                    return w.ContinuousMining ? w.Player.LifetimeCellsMined > 0 : w.Sales.SalesCount > 0;
+                    return w.ContinuousMining ? w.Market.Trades > 0 : w.Sales.SalesCount > 0;
                 case 2:
                     for (int i = 0; i < w.Defs.Upgrades.Length; i++)
                     {
@@ -378,18 +394,22 @@ namespace DeepMine
             RectTransform destination = null;
             bool door = w.ContinuousMining && step >= 0 && step <= TutorialController.Dig &&
                 !w.HasLeftOffice && StageHubOpen && !StagePageOpen;
-            if ((door || step >= TutorialController.Upgrade) && !host.MenuOpen && !SystemOpen && !ConfirmOpen &&
+            if ((door || step >= TutorialController.Sell) && !host.MenuOpen && !SystemOpen && !ConfirmOpen &&
                 !stageBusy && !OilEndingOpen && !ColonyMapOpen &&
                 hud.Panels.Open == PanelId.None && hud.ChromeVisible && !w.ReturningToPost)
             {
                 if (door) destination = StageHubRect((int)OfficeItem.Door);
                 else if (w.StagePhase == StagePhase.Running)
                 {
-                    bool ready = step == TutorialController.Upgrade && lessonSkill != null ||
+                    bool ready = w.ContinuousMining && step == TutorialController.Sell &&
+                        (!w.Player.Backpack.IsEmpty || w.Market.Grams() > 0) ||
+                        step == TutorialController.Upgrade && lessonSkill != null ||
                         (w.ContinuousMining && step == TutorialController.Hire && w.Wallet.CanAfford(w.DrawCost(0,1)));
                     if (ready && (w.ContinuousMining || w.Player.Backpack.IsEmpty) && w.Player.PendingCount == 0)
                         destination = StageEndRect;
                 }
+                else if (OfficeMarketLesson(step))
+                    destination = MarketOpen ? market.All.Rt : marketDoor.Rt;
                 else if (step == TutorialController.Hire)
                 {
                     if (!StagePageOpen && StageResumesOpen && (!w.ContinuousMining || w.CanDraw(0,1)))
@@ -420,6 +440,9 @@ namespace DeepMine
             {
                 stageLessonFrame = UiKit.EdgeFrame(destination);
                 stageLessonFrame.name = "Next lesson";
+                // The frame covers the control. A button's layout group would
+                // otherwise shrink it into an inline square beside the label.
+                stageLessonFrame.gameObject.AddComponent<LayoutElement>().ignoreLayout = true;
                 stageLessonFrame.color = Theme.Amber;
             }
             var border = stageLessonFrame.rectTransform;
@@ -431,7 +454,6 @@ namespace DeepMine
         {
             TickStageScreens(dt);
             if (menuRoot != null) TickTitle();
-            if (RelicRewardOpen) TickRelicPresentation(UiTime.Delta);
             TickLamp();
             int step = host.TutorialStep;
             if (step != Tutorial.Step)

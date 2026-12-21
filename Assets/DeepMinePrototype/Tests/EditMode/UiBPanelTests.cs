@@ -66,7 +66,7 @@ namespace DeepMine.Tests
         public void PowerRowStates()
         {
             GameWorld w = HardKit.World(9105);
-            HardRockService s = HardKit.Of(w);
+            HardRockService s = w.HardRock;
             byte stone = HardKit.Mat(w, "Stone");
             byte basalt = HardKit.Mat(w, "Basalt");
             byte copper = HardKit.Mat(w, "CopperOre");
@@ -104,7 +104,7 @@ namespace DeepMine.Tests
         public void PowerRowSaysLevelDepthOrDone()
         {
             GameWorld w = HardKit.World(9106);
-            HardRockService s = HardKit.Of(w);
+            HardRockService s = w.HardRock;
             byte stone = HardKit.Mat(w, "Stone");
             byte basalt = HardKit.Mat(w, "Basalt");
             DebugWorldTools.SpawnWorker(w, 60.0, 0.0, 30);
@@ -140,7 +140,7 @@ namespace DeepMine.Tests
         public void NothingChangedMeansNothingWritten()
         {
             GameWorld w = HardKit.World(9107);
-            HardRockService s = HardKit.Of(w);
+            HardRockService s = w.HardRock;
             DebugWorldTools.SpawnWorker(w, 60.0, 0.0, 20);
             s.AddMined(HardKit.Mat(w, "Basalt"), 600);
             s.ForceSnapshot();

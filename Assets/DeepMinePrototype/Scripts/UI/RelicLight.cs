@@ -67,7 +67,6 @@ namespace DeepMine
             float flash = reduced ? 0 : rise*(1-Mathf.SmoothStep(0,1,(time-.33f)/.4f));
             Color amber = new Color32(255,191,73,255);
             Color hue = Color.Lerp(amber,tint,.46f);
-            Glow(mesh, new Vector2(0,-270), new Vector2(664,345), new Color(.035f,.02f,.10f,.89f));
             Glow(mesh,Vector2.zero,new Vector2(330,256)*(.55f+.45f*rise),Alpha(hue,.27f+.16f*flash));
             Glow(mesh,Vector2.zero,new Vector2(185,174)*rise,Alpha(hue,.43f+.2f*flash));
             for (int i=0; i<24; ++i)

@@ -5,6 +5,15 @@ using System.Numerics;
 
 namespace DeepMine
 {
+    // Capped price calculations share an upper limit. Wallet totals stay unbounded.
+    internal static class EconomyPrice
+    {
+        internal const long MaxCents = 4_000_000_000_000_000_000L;
+
+        internal static long RoundCents(double cents) =>
+            cents >= MaxCents ? MaxCents : (long)Math.Round(cents);
+    }
+
     /// <summary>What money was spent on (economy measurement, the money tooltip).</summary>
     public enum SpendKind
     {
@@ -47,8 +56,7 @@ namespace DeepMine
                 BigInteger pay = BigInteger.Min(ArrearsCents, cents);
                 ArrearsCents -= pay;
                 cents -= pay;
-                LifetimeSpentCents += pay;
-                SpentBy[(int)SpendKind.Upkeep] += pay;
+                RecordSpend(SpendKind.Upkeep, pay);
             }
             BalanceCents += cents;
             Raise();
@@ -64,8 +72,7 @@ namespace DeepMine
             if (cents < 0 || BalanceCents < cents)
             { return false; }
             BalanceCents -= cents;
-            LifetimeSpentCents += cents;
-            SpentBy[(int)kind] += cents;
+            RecordSpend(kind, cents);
             Raise();
             return true;
         }
@@ -80,9 +87,15 @@ namespace DeepMine
             if (cents <= 0)
             { return; }
             BalanceCents += cents;
-            LifetimeSpentCents -= cents;
-            SpentBy[(int)kind] -= cents;
+            RecordSpend(kind, -cents);
             Raise();
+        }
+
+        // Refunds reverse the original category. Notify observers only after the full transaction.
+        private void RecordSpend(SpendKind kind, BigInteger delta)
+        {
+            LifetimeSpentCents += delta;
+            SpentBy[(int)kind] += delta;
         }
 
         /// <summary>
@@ -97,14 +110,14 @@ namespace DeepMine
             if (paid > 0)
             {
                 BalanceCents -= paid;
-                LifetimeSpentCents += paid;
-                SpentBy[(int)SpendKind.Upkeep] += paid;
+                RecordSpend(SpendKind.Upkeep, paid);
             }
             BigInteger owed = ArrearsCents + bill - paid;
             if (owed > cap)
             {
-                UpkeepWaivedCents += owed - BigInteger.Max(BigInteger.Zero, cap);
-                owed = BigInteger.Max(BigInteger.Zero, cap);
+                BigInteger limit = BigInteger.Max(BigInteger.Zero, cap);
+                UpkeepWaivedCents += owed - limit;
+                owed = limit;
             }
             ArrearsCents = owed;
             Raise();
@@ -131,6 +144,7 @@ namespace DeepMine
     public sealed class SaleReceipt
     {
         public BigInteger TotalCents;
+        public BigInteger DeliveredValueCents;
         public long CellsSold;
         public long GramsSold;
         public readonly List<KeyValuePair<byte, long>> Lines = new List<KeyValuePair<byte, long>>();
@@ -180,6 +194,21 @@ namespace DeepMine
             return r;
         }
 
+        internal SaleReceipt Unload(Backpack bag, decimal multiplierPermille)
+        {
+            var cargo = Consignment(bag.Counts, multiplierPermille);
+            bag.Clear();
+            return cargo;
+        }
+
+        internal SaleReceipt Consignment(long[] counts, decimal multiplierPermille)
+        {
+            var cargo = ReceiptFor(counts, multiplierPermille);
+            cargo.DeliveredValueCents = cargo.TotalCents;
+            cargo.TotalCents = 0;
+            return cargo;
+        }
+
         // No camp visit, delivery or sale tutorial credit for automatic excavation.
         internal SaleReceipt PayImpact(StrikeResult mined, decimal multiplierPermille)
         {
@@ -196,13 +225,17 @@ namespace DeepMine
                 long count = counts[m];
                 if (count <= 0)
                 { continue; }
-                MaterialDef def = materials.Get((byte)m);
-                r.TotalCents += PriceOf(def, count, multiplierPermille);
-                r.CellsSold += count;
-                r.GramsSold += count * def.MassGrams;
-                r.Lines.Add(new KeyValuePair<byte, long>((byte)m, count));
+                AddLine(r, (byte)m, materials.Get((byte)m), count, multiplierPermille);
             }
             return r;
+        }
+
+        private static void AddLine(SaleReceipt receipt, byte material, MaterialDef def, long count, decimal multiplierPermille)
+        {
+            receipt.TotalCents += PriceOf(def, count, multiplierPermille);
+            receipt.CellsSold += count;
+            receipt.GramsSold += count * def.MassGrams;
+            receipt.Lines.Add(new KeyValuePair<byte, long>(material, count));
         }
 
         /// <summary>Sells a specific amount of one material (partial sale).</summary>
@@ -216,10 +249,7 @@ namespace DeepMine
             if (count <= 0)
             { return r; }
             bag.Remove(material, count, def.MassGrams);
-            r.TotalCents = PriceOf(def, count, multiplierPermille);
-            r.CellsSold = count;
-            r.GramsSold = count * def.MassGrams;
-            r.Lines.Add(new KeyValuePair<byte, long>(material, count));
+            AddLine(r, material, def, count, multiplierPermille);
             wallet.Earn(r.TotalCents);
             SalesCount++;
             return r;
@@ -388,7 +418,7 @@ namespace DeepMine
                         sum += d.costs[k];
                     }
                 }
-                gearPerEarner = sum >= 4e18 ? 4000000000000000000L : (long)sum;
+                gearPerEarner = sum >= EconomyPrice.MaxCents ? EconomyPrice.MaxCents : (long)sum;
                 return gearPerEarner;
             }
         }
@@ -442,8 +472,8 @@ namespace DeepMine
             long unit = UnitCost(d);
             if (unit < 0 || !d.perEarner)
             { return unit; }
-            double c = (double)unit * Math.Max(1, Earners);
-            return c >= 4e18 ? 4000000000000000000L : unit * Math.Max(1, Earners);
+            int earners = Math.Max(1, Earners);
+            return (double)unit * earners >= EconomyPrice.MaxCents ? EconomyPrice.MaxCents : unit * earners;
         }
 
         // Tiles and needs use zero-based indices. Owned levels start at zero.
@@ -465,12 +495,7 @@ namespace DeepMine
         public static int TierCount(int levels) => levels > 0 ? TierForNext(levels - 1) + 1 : 0;
 
         /// <summary>The web lets the next level be bought: "requires", one "from" parent owned, the needs of its tile.</summary>
-        public bool RequirementMet(UpgradeDef d)
-        {
-            string id;
-            int level;
-            return !FirstUnmet(d, out id, out level);
-        }
+        public bool RequirementMet(UpgradeDef d) => !FirstUnmet(d, out _, out _);
 
         /// <summary>
         /// What the next level still waits for, in the order the player is told: "requires" at its level, a "from" parent
@@ -527,20 +552,19 @@ namespace DeepMine
             return !d.retired && !IsMaxed(d) && RequirementMet(d) && !DepthLocked(d) && !EffectLocked(d);
         }
 
-        public bool CanBuy(UpgradeDef d)
+        public bool CanBuy(UpgradeDef d) => TryQuoteUpgrade(d, out _);
+
+        private bool TryQuoteUpgrade(UpgradeDef d, out long cost)
         {
-            if (!ForSale(d))
-            { return false; }
-            long c = NextCost(d);
-            return c >= 0 && wallet.CanAfford(c);
+            cost = ForSale(d) ? NextCost(d) : -1;
+            return cost >= 0 && wallet.CanAfford(cost);
         }
 
         public bool TryBuy(string id)
         {
             UpgradeDef d = defs.GetUpgrade(id);
-            if (d == null || !CanBuy(d))
+            if (d == null || !TryQuoteUpgrade(d, out long cost))
             { return false; }
-            long cost = NextCost(d);
             if (!wallet.TrySpend(cost, SpendKind.Upgrade))
             { return false; }
             levels[id] = Level(id) + 1;

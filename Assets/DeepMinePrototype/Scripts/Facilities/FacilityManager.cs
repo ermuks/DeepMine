@@ -149,20 +149,19 @@ namespace DeepMine
             return best;
         }
 
-        public int SalePointCount
+        // HQ serves sales too, but only outposts are billed for upkeep.
+        internal int OutpostCount => CountSalePoints(includeHQ: false);
+        public int SalePointCount => CountSalePoints(includeHQ: true);
+
+        private int CountSalePoints(bool includeHQ)
         {
-            get
+            int count = 0;
+            for (int i = 0; i < facilities.Count; i++)
             {
-                int c = 0;
-                for (int i = 0; i < facilities.Count; i++)
-                {
-                    if (facilities[i].IsSalePoint)
-                    {
-                        c++;
-                    }
-                }
-                return c;
+                Facility f = facilities[i];
+                if (includeHQ ? f.IsSalePoint : f.kind == FacilityKind.Outpost) count++;
             }
+            return count;
         }
     }
 }

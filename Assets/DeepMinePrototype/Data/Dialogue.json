@@ -46,7 +46,7 @@
       "en": ["Alright, let's dig fast so we can eat.", "Let's finish this first."] },
 
     { "id": "ev_arrival", "topic": "any", "intent": "arrival", "trigger": "arrival", "speaker": "actor",
-      "ko": ["아이고 힘들다. 니들도 가서 물이라도 마시고 와.", "다녀왔어~ 판매소 줄이 길더라.", "후, 배낭 비우니까 날아갈 것 같네."],
+      "ko": ["아이고 힘들다. 니들도 가서 물이라도 마시고 와.", "다녀왔어~ 집하장 줄이 길더라.", "후, 배낭 비우니까 날아갈 것 같네."],
       "en": ["Phew, I'm beat. You guys should go grab some water too.", "I'm back~ the line at the camp was long.", "Phew, an empty backpack feels like flying."] },
     { "id": "ev_welcome", "topic": "any", "intent": "welcome", "after": ["arrival"], "speaker": "notActor", "weight": 0.5,
       "ko": ["어 왔어?", "수고했어!"],
@@ -55,7 +55,7 @@
       "ko": ["나는 곧 배낭을 비우고 올 테니 수고들 하고 있어!", "배낭 꽉 찼다. 금방 다녀올게!"],
       "en": ["My backpack's full, I'll go empty it. Keep it up!", "Backpack's packed. Be right back!"] },
     { "id": "ev_leave_mostly", "topic": "any", "intent": "leave_unload", "trigger": "leave_unload", "speaker": "actor", "cond": ["self.backpack>=0.9", "self.backpack<0.99"],
-      "ko": ["더 넣을 자리가 없네. 잠깐 판매소 다녀올게.", "배낭이 거의 찼어. 비우고 올게."],
+      "ko": ["더 넣을 자리가 없네. 잠깐 집하장 다녀올게.", "배낭이 거의 찼어. 비우고 올게."],
       "en": ["No room for another chunk. Quick trip to the camp.", "Bag's nearly full. Going to empty it."] },
     { "id": "ev_farewell", "topic": "any", "intent": "farewell", "after": ["leave_unload"], "speaker": "notActor",
       "ko": ["그래, 조심히 다녀와.", "잘 다녀와~"],
@@ -143,7 +143,7 @@
       "ko": ["목마르다...", "물 한 잔만 마셨으면."],
       "en": ["I'm so thirsty...", "I'd kill for a glass of water."] },
     { "id": "thirsty_resp", "topic": "thirsty", "intent": "thirsty_resp", "after": ["thirsty"],
-      "ko": ["판매소 가면 정수기 있잖아.", "참아, 곧 배낭 찬다."],
+      "ko": ["집하장 가면 정수기 있잖아.", "참아, 곧 배낭 찬다."],
       "en": ["There's a water cooler at the camp.", "Hang on, your bag will be full soon."] },
 
     { "id": "family_open", "topic": "family", "intent": "family_talk", "after": ["start"],

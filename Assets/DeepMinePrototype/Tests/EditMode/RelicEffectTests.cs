@@ -43,14 +43,14 @@ namespace DeepMine.Tests
             Assert.AreEqual(max * 1.25f, p.MaxStamina);
             Assert.IsFalse(p.CanStartMining);
             Take(w, RelicCatalog.Strap);
-            Assert.AreEqual(capacity + capacity * 3 / 10, p.Backpack.CapacityGrams);
+            Assert.AreEqual(capacity + capacity / 4, p.Backpack.CapacityGrams);
             Take(w, RelicCatalog.Wheel);
             Assert.AreEqual(walk * 1.25f, p.WalkSpeed, Epsilon);
             Assert.AreEqual(climb, p.ClimbSpeed, Epsilon);
             Take(w, RelicCatalog.Hook);
-            Assert.AreEqual(climb * 1.5f, p.ClimbSpeed, Epsilon);
+            Assert.AreEqual(climb * 1.25f, p.ClimbSpeed, Epsilon);
             Take(w, RelicCatalog.Hammer);
-            Assert.AreEqual(rate * 1.3f, p.MineRate, Epsilon);
+            Assert.AreEqual(rate * 1.2f, p.MineRate, Epsilon);
             Take(w, RelicCatalog.Compass);
             Assert.AreEqual(1, p.RangeLevel);
             Assert.AreEqual(0, w.Upgrades.Level("player.range"));
@@ -60,8 +60,8 @@ namespace DeepMine.Tests
             w.ApplyAllStats();
             Assert.AreEqual(0, p.Stamina);
             Assert.AreEqual(w.Upgrades.Value("player.maxStamina") * 1.25f, p.MaxStamina);
-            Assert.AreEqual(w.Upgrades.Value("player.mineRate") * 1.3f, p.MineRate, Epsilon);
-            Assert.AreEqual(capacity + capacity * 3 / 10, p.Backpack.CapacityGrams);
+            Assert.AreEqual(w.Upgrades.Value("player.mineRate") * 1.2f, p.MineRate, Epsilon);
+            Assert.AreEqual(capacity + capacity / 4, p.Backpack.CapacityGrams);
         }
 
         [Test]
@@ -84,7 +84,7 @@ namespace DeepMine.Tests
             Assert.Greater(p.LifetimeCellsMined, 0);
             Assert.AreEqual(before - cost / 2, p.Stamina, Epsilon);
             Take(w, RelicCatalog.Bell);
-            Assert.AreEqual(.01f, w.UnloadSeconds, Epsilon);
+            Assert.AreEqual(w.Defs.Balance.unloadSeconds * .75f, w.UnloadSeconds, Epsilon);
         }
 
         [TestCase(false, false)]
@@ -145,28 +145,28 @@ namespace DeepMine.Tests
             float max = starter.MaxStamina, climb = starter.ClimbSpeed, rate = starter.MineRate;
             long capacity = starter.Backpack.CapacityGrams;
             Take(w, RelicCatalog.Lunch);
-            Assert.AreEqual(max * 1.3f, starter.MaxStamina, Epsilon);
+            Assert.AreEqual(max * 1.25f, starter.MaxStamina, Epsilon);
             Take(w, RelicCatalog.Boots);
-            Assert.AreEqual(climb * 1.5f, starter.ClimbSpeed, Epsilon);
+            Assert.AreEqual(climb * 1.25f, starter.ClimbSpeed, Epsilon);
             Take(w, RelicCatalog.Satchel);
-            Assert.AreEqual(capacity + capacity * 4 / 10, starter.Backpack.CapacityGrams);
+            Assert.AreEqual(capacity + capacity / 4, starter.Backpack.CapacityGrams);
             Take(w, RelicCatalog.Awl);
-            Assert.AreEqual(rate * 1.4f, starter.MineRate, Epsilon);
+            Assert.AreEqual(rate * 1.25f, starter.MineRate, Epsilon);
             Take(w, RelicCatalog.Star);
-            Assert.AreEqual(2, starter.RangeLevel);
+            Assert.AreEqual(1, starter.RangeLevel);
             var offer = w.PreviewHire(resume);
             Assert.AreEqual(before.WalkSpeedMps, offer.WalkSpeedMps);
-            Assert.AreEqual(before.MaxStamina * 1.3f, offer.MaxStamina, Epsilon);
-            Assert.AreEqual(before.ClimbSpeedMps * 1.5f, offer.ClimbSpeedMps, Epsilon);
-            Assert.AreEqual(before.MineRate * 1.4f, offer.MineRate, Epsilon);
-            Assert.AreEqual(before.BackpackGrams + before.BackpackGrams * 4 / 10, offer.BackpackGrams);
+            Assert.AreEqual(before.MaxStamina * 1.25f, offer.MaxStamina, Epsilon);
+            Assert.AreEqual(before.ClimbSpeedMps * 1.25f, offer.ClimbSpeedMps, Epsilon);
+            Assert.AreEqual(before.MineRate * 1.25f, offer.MineRate, Epsilon);
+            Assert.AreEqual(before.BackpackGrams + before.BackpackGrams / 4, offer.BackpackGrams);
             var hire = w.Hire(resume);
             Assert.IsNotNull(hire);
             Assert.AreEqual(offer.MaxStamina, hire.MaxStamina);
             Assert.AreEqual(offer.ClimbSpeedMps, hire.ClimbSpeed);
             Assert.AreEqual(offer.MineRate, hire.MineRate);
             Assert.AreEqual(offer.BackpackGrams * w.Stage.valueDivisor, hire.Backpack.CapacityGrams);
-            Assert.AreEqual(2, hire.RangeLevel);
+            Assert.AreEqual(1, hire.RangeLevel);
             w.StartStage();
             Assert.AreEqual(offer.MaxStamina, hire.Stamina);
             Assert.AreEqual(offer.MineRate, hire.MineRate);
@@ -178,21 +178,21 @@ namespace DeepMine.Tests
             var w = TestWorlds.New();
             float period = w.DynamiteIntervalSeconds, radius = w.DynamiteRadiusMeters;
             Take(w, RelicCatalog.Glass);
-            Assert.AreEqual(period * .7f, w.DynamiteIntervalSeconds, Epsilon);
+            Assert.AreEqual(period * .85f, w.DynamiteIntervalSeconds, Epsilon);
             Assert.AreEqual(radius, w.DynamiteRadiusMeters);
             Take(w, RelicCatalog.Ember);
-            Assert.AreEqual(radius * 1.3f, w.DynamiteRadiusMeters, Epsilon);
+            Assert.AreEqual(radius * 1.12f, w.DynamiteRadiusMeters, Epsilon);
             Assert.IsFalse(w.AutoDynamiteUnlocked);
             w.Upgrades.SetLevel("player.dynamite", 1);
             w.Upgrades.SetLevel("player.dynamiteInterval", 3);
             w.Upgrades.SetLevel("player.dynamiteRadius", 2);
             Assert.IsTrue(w.AutoDynamiteUnlocked);
-            Assert.AreEqual(w.Upgrades.Value("player.dynamiteInterval") * .7f, w.DynamiteRemainingSeconds, Epsilon);
-            Assert.AreEqual(w.Upgrades.Value("player.dynamiteRadius") * 1.3f, w.DynamiteRadiusMeters, Epsilon);
+            Assert.AreEqual(w.Upgrades.Value("player.dynamiteInterval") * .85f, w.DynamiteRemainingSeconds, Epsilon);
+            Assert.AreEqual(w.Upgrades.Value("player.dynamiteRadius") * 1.12f, w.DynamiteRadiusMeters, Epsilon);
         }
 
         [Test]
-        public void ScalesAndHeartMultiplyActualReceiptsAndOnlyPayBackOnce()
+        public void ScalesAndHeartBoostSalesWithoutPayingTwice()
         {
             var w = TestWorlds.New();
             var bag = w.Player.Backpack;
@@ -211,7 +211,7 @@ namespace DeepMine.Tests
             Assert.AreEqual(expected, receipt.TotalCents);
             Assert.AreEqual(before + expected, w.Wallet.BalanceCents);
             Assert.AreEqual(w.Defs.Materials.Get(soil).SellCents * 156 / 10, (long)expected);
-            // Finish a shift and reload before claiming. The sales are still eligible.
+            // Finish a shift and reload before claiming. Prior sales must never be credited twice.
             w.RequestStageEnd();
             TestWorlds.Run(w, .1f);
             var loaded = TestWorlds.New(w.Seed);
@@ -219,19 +219,19 @@ namespace DeepMine.Tests
             w = loaded;
             before = w.Wallet.BalanceCents;
             Take(w, RelicCatalog.Heart);
-            Assert.AreEqual(before + expected, w.Wallet.BalanceCents);
-            Assert.AreEqual(31.2m, w.SellMultiplierPermille);
+            Assert.AreEqual(before, w.Wallet.BalanceCents);
+            Assert.AreEqual(18.72m, w.SellMultiplierPermille);
             w.Upgrades.SetLevel("economy.sell", 20);
             w.RestoreStage(14, true, 540, -100000, 0);
-            Assert.AreEqual(240m, w.SellMultiplierPermille);
+            Assert.AreEqual(144m, w.SellMultiplierPermille);
             w.ApplyAllStats();
-            Assert.AreEqual(before + expected, w.Wallet.BalanceCents);
+            Assert.AreEqual(before, w.Wallet.BalanceCents);
             var saved = SaveSystem.Capture(w, null);
             var again = TestWorlds.New(w.Seed);
             SaveSystem.Apply(again, saved);
             Assert.IsFalse(again.CollectRelic(RelicCatalog.Heart));
-            Assert.AreEqual(before + expected, again.Wallet.BalanceCents);
-            Assert.AreEqual(240m, again.SellMultiplierPermille);
+            Assert.AreEqual(before, again.Wallet.BalanceCents);
+            Assert.AreEqual(144m, again.SellMultiplierPermille);
         }
 
         [Test]
@@ -252,9 +252,9 @@ namespace DeepMine.Tests
                 miner.CancelSwingBeforeImpact();
                 Take(w, miner.IsPlayer ? RelicCatalog.Compass : RelicCatalog.Star);
                 Take(w, miner.IsPlayer ? RelicCatalog.Hammer : RelicCatalog.Awl);
-                Assert.AreEqual(miner.IsPlayer ? 262 : 285, Size(miner));
+                Assert.AreEqual(262, Size(miner));
                 miner.BeginSwing(w, 540, -1);
-                Assert.AreEqual(duration / (miner.IsPlayer ? 1.3f : 1.4f), miner.SwingDuration, Epsilon);
+                Assert.AreEqual(duration / (miner.IsPlayer ? 1.2f : 1.25f), miner.SwingDuration, Epsilon);
             }
         }
 
@@ -274,7 +274,7 @@ namespace DeepMine.Tests
             Take(w, RelicCatalog.Seed);
             w.ApplyAllStats();
             Assert.AreEqual(13f, w.Player.Stamina);
-            Assert.AreEqual(7 + max * .3f, a.Stamina, Epsilon);
+            Assert.AreEqual(7 + max * .25f, a.Stamina, Epsilon);
             Assert.Zero(tired.Stamina);
         }
 
@@ -334,7 +334,7 @@ namespace DeepMine.Tests
             float radius = w.DynamiteRadiusMeters;
             float impact = 0f;
             w.DynamiteBlast += (x, y, r) => impact = r;
-            TestWorlds.Run(w, period * .75f);
+            TestWorlds.Run(w, period * .9f);
             Assert.AreEqual(0, w.Player.Throws);
             Take(w, RelicCatalog.Glass);
             Take(w, RelicCatalog.Ember);
@@ -342,12 +342,12 @@ namespace DeepMine.Tests
             Assert.AreEqual(1, w.Player.Throws);
             TestWorlds.Run(w, 3f);
             Assert.AreEqual(1, w.DynamiteBlasts);
-            Assert.AreEqual(radius * 1.3f, impact, .0051f);
+            Assert.AreEqual(radius * 1.12f, impact, .0051f);
             Assert.Greater(w.Player.LifetimeCellsMined, 1000);
         }
 
         [Test]
-        public void BellFinishesARealWorkerSaleWithinTwoTicksOfUnloading()
+        public void BellFinishesARealWorkerSaleAfterThreeQuartersOfTheBaseTime()
         {
             var w = TestWorlds.New();
             var a = DebugWorldTools.SpawnWorker(w, 5.4, 0);
@@ -359,8 +359,9 @@ namespace DeepMine.Tests
             var before = w.Wallet.BalanceCents;
             var price = w.Sales.Quote(a.Backpack, w.SellMultiplierPermille);
             Assert.IsTrue(TestWorlds.RunUntil(w, () => a.State == WorkerState.Selling, 2f));
-            w.Tick(1f/60f);
-            Assert.IsTrue(a.Backpack.IsEmpty);
+            float unloading = w.Defs.Balance.unloadSeconds * .75f;
+            Assert.AreEqual(unloading,w.UnloadSeconds,Epsilon);
+            Assert.IsTrue(TestWorlds.RunUntil(w, () => a.Backpack.IsEmpty, unloading + 1f/60f));
             Assert.AreEqual(before + price, w.Wallet.BalanceCents);
         }
 
@@ -413,7 +414,7 @@ namespace DeepMine.Tests
                 Assert.AreEqual(crew.ClimbSpeedMps * speed, a.ClimbSpeed, Epsilon, label);
                 Assert.AreEqual(crew.MineRate * speed, a.MineRate, Epsilon, label);
                 Assert.AreEqual(crew.BackpackGrams * load * w.Stage.valueDivisor, a.Backpack.CapacityGrams, label);
-                Assert.AreEqual(4 + (owned ? 2 : 0) + tier, a.RangeLevel, label);
+                Assert.AreEqual(4 + (owned ? 1 : 0) + tier, a.RangeLevel, label);
                 Assert.AreEqual(crew.MaxStamina, a.MaxStamina, label);
                 Assert.AreEqual(a.MineRate, w.PreviewHire(a.Resume).MineRate, label);
             }
@@ -421,7 +422,7 @@ namespace DeepMine.Tests
             w.Upgrades.SetLevel("crew.range", 19);
             w.ApplyAllStats();
             Assert.AreEqual(owned ? 21 : 20, p.RangeLevel);
-            Assert.AreEqual(owned ? 22 : 20, a.RangeLevel);
+            Assert.AreEqual(owned ? 21 : 20, a.RangeLevel);
             Assert.AreEqual(19, w.Upgrades.Level("player.range"));
             Assert.AreEqual(19, w.Upgrades.Level("crew.range"));
             var loaded = TestWorlds.New(w.Seed);

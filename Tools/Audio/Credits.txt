@@ -3,4 +3,8 @@ Deep Mine · Audio
 Music — ElevenLabs Music v2.5, instrumental, 120 s.
 Sound effects and environments — ElevenLabs Sound Effects v3.
 Selection, editing, layering and mix for Deep Mine.
+First Oil — original score, synthesized textures and percussion for Deep Mine.
+Upright piano and marimba samples — Versilian Studios, VSCO 2 Community Edition (CC0).
+First Oil foley incorporates the game's existing ElevenLabs Sound Effects takes.
+Office and field cues use those same sound effects, original synthesis and VSCO single notes.
 The game uses pre-rendered clips. No ElevenLabs connection is needed during play.

@@ -15,6 +15,7 @@ namespace DeepMine
         {
             public Facility F;
             public SpriteRenderer Sr;
+            public SpriteRenderer Depot;
             public Light2D Light;
             /// <summary>Surface facilities: a small bright light on the lamp or screen itself, so it reads as switched on.</summary>
             public Light2D Glow;
@@ -73,7 +74,7 @@ namespace DeepMine
 
         /// <summary>
         /// Sideways offset of a picture from its facility's position. The camp is drawn 5.6 m wide with its sale bay (the
-        /// open door with the counter) on the facility's own position, where miners actually stand to sell; the office
+        /// counter under the canopy) on the facility's own position, where miners actually stand to sell; the office
         /// wing extends to the left of it.
         /// </summary>
         public static double VisualOffsetX(FacilityKind k)
@@ -122,22 +123,35 @@ namespace DeepMine
                     v = new FacilityView();
                     v.F = f;
                     v.Sr = MakeSprite(f.kind.ToString(), SpriteOf(f.kind), f.kind == FacilityKind.SupplyCrate ? 60 : 50, null);
+                    if (world.ContinuousMining && (f.kind == FacilityKind.HQ || f.kind == FacilityKind.Outpost))
+                    {
+                        var sign = new GameObject("Ore receiving bay");
+                        sign.transform.SetParent(v.Sr.transform, false);
+                        v.Depot = RenderMaterials.Lit2D(sign);
+                        v.Depot.sprite = MineArt.DepotFront();
+                        v.Depot.sortingOrder = v.Sr.sortingOrder + 1;
+                        var bounds = v.Sr.sprite.bounds;
+                        bool surface = f.kind == FacilityKind.HQ;
+                        sign.transform.localPosition = new Vector3(bounds.min.x + (surface ? 62 : 17) * WorldArtGrid.DotMeters,
+                            bounds.max.y - (surface ? 11 : 3) * WorldArtGrid.DotMeters, 0);
+                    }
                     if (f.kind == FacilityKind.WorkLamp || f.kind == FacilityKind.Outpost)
                     {
-                        // The light sits on the lamp drawn in the picture (bulb of the work lamp, lantern over the outpost arch).
+                        // The outpost bulb hangs under the awning, 17 world dots above the floor.
                         Light2D l = LightUtil.Point("Light", v.Sr.transform, f.kind == FacilityKind.WorkLamp ? 4.5f : 3.5f, 0.9f, new Color(1f, 0.86f, 0.6f, 1f));
-                        l.transform.localPosition = f.kind == FacilityKind.WorkLamp ? new Vector3(0.23f, 0.78f, 0f) : new Vector3(0f, 1.5f, 0f);
+                        l.transform.localPosition = f.kind == FacilityKind.WorkLamp ? new Vector3(0.23f, 0.78f, 0f) : new Vector3(0f, 0.85f, 0f);
                         v.Light = l;
                         v.LightMax = 0.9f;
                     }
                     else if (f.kind == FacilityKind.HQ)
                     {
-                        // The lantern under the gable: enough to read the sale bay and the ground in front of it at night.
+                        // The lamp under the striped awning is at (68.5, 34) from the top left of the 112 x 54 master.
+                        var lamp = new Vector3(0.625f, 0.98f, 0f);
                         v.Light = LightUtil.Point("CampLamp", v.Sr.transform, 3.6f, 0f, new Color(1f, 0.84f, 0.56f, 1f));
-                        v.Light.transform.localPosition = new Vector3(0.72f, 1.61f, 0f);
+                        v.Light.transform.localPosition = lamp;
                         v.LightMax = 0.85f;
                         v.Glow = LightUtil.Point("CampLampGlow", v.Sr.transform, 0.42f, 0f, new Color(1f, 0.9f, 0.66f, 1f));
-                        v.Glow.transform.localPosition = new Vector3(0.72f, 1.61f, 0f);
+                        v.Glow.transform.localPosition = lamp;
                         v.GlowMax = 1.5f;
                         v.NightOnly = true;
                     }
@@ -157,6 +171,7 @@ namespace DeepMine
                 v.Seen = true;
                 bool vis = Math.Abs(f.x - c.x) < wv + 3 && Math.Abs(f.y - c.y) < h + 3;
                 v.Sr.enabled = vis && !PixelCapture.Isolate;
+                if (v.Depot != null) v.Depot.enabled = v.Sr.enabled;
                 if (v.Light != null)
                 {
                     float on = v.NightOnly ? night : 1f;

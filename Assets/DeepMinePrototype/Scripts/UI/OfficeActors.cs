@@ -413,7 +413,7 @@ namespace DeepMine
             int facing=visitor.Facing;
             float now=idleTime + Mathf.Max(0f,t) + i*1.57f;
             if (t<0 && focused<0)
-                p.Hit.Place(x, y, dot, highlighted, p.Worker, host.World.Defs.Loc.IsKorean);
+                p.Hit.Place(x, y, dot, highlighted, p.Worker, host.World.Defs.Loc.Current);
 
             float progress = Mathf.InverseLerp(begin, end, t);
             // Runners from distant rooms enter from beyond the camera edge.

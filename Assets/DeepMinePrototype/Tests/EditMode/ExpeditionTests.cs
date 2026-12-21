@@ -21,6 +21,13 @@ namespace DeepMine.Tests
             var w = TestWorlds.NewWithoutCaves(611);
             Assert.Zero(w.WedgeDiameterCm);
             Assert.Zero(w.LanternSignalMeters);
+            // Restoring a stage alone could mean a cave crossing. The forecast
+            // starts at the deepest real cut, so mine the boundary before saving.
+            if (w.StagePhase == StagePhase.Hub) w.StartStage();
+            var cut = MiningShape.Make(MiningShapeType.Square,1,1,540,-300,1f,0f);
+            Assert.AreEqual(1,w.Mining.Strike(cut,w.Player.Gate,w.Player.Backpack,
+                new StrikeResult(w.Defs.Materials.Count),committed:true,directPickaxe:true).Removed);
+            Assert.AreEqual(300,SaveSystem.Capture(w,null).relicMinedCm);
             w.RestoreStage(1, true, 540, -300, 0);
             Assert.IsTrue(w.NextStageUnlocked);
             TrainBoth(w);
@@ -34,14 +41,17 @@ namespace DeepMine.Tests
             Assert.AreEqual(32, fresh.WedgeDiameterCm);
             Assert.AreEqual(25, fresh.LanternSignalMeters);
             Assert.AreEqual(360, fresh.FindRange);
-            for (int i = 0; i < fresh.Relics.Length; i++) fresh.Relics[i].BuriedY = -1010;
-            Assert.IsFalse(fresh.RelicBearing(out _,out _), "No signals beyond the floor");
             var site = fresh.Relics[0];
             site.BuriedY = -710;
             site.BuriedX = DMath.CellOfMeters(fresh.Player.Motor.X) + 600;
-            Assert.IsTrue(fresh.RelicBearing(out int side, out int down));
-            Assert.AreEqual(1,side);
-            Assert.AreEqual(-1,down);
+            Assert.IsFalse(fresh.RelicBearing(out int side, out int down, out int band));
+            Assert.Zero(side);
+            Assert.Zero(down);
+            Assert.Zero(band);
+            int first = int.MaxValue;
+            foreach (var relic in fresh.Relics) first = System.Math.Min(first,relic.FindAtCm);
+            Assert.AreEqual(first <= 2800, fresh.NextRelicSignal(out int metres));
+            if (first <= 2800) Assert.AreEqual((first-300+99)/100,metres);
             Assert.IsFalse(site.Revealed);
             Assert.IsFalse(fresh.CollectRelic(0));
         }

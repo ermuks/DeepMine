@@ -5,7 +5,7 @@ using UnityEngine;
 namespace DeepMine
 {
     /// <summary>One sound stage for the lifetime of the bootstrap, including menu and save reloads.</summary>
-    public sealed class MineAudio : MonoBehaviour
+    public sealed partial class MineAudio : MonoBehaviour
     {
         private sealed class Set
         {
@@ -133,14 +133,8 @@ namespace DeepMine
             host = owner;
             if (!camera.TryGetComponent<AudioListener>(out _))
                 camera.gameObject.AddComponent<AudioListener>();
-            foreach (AudioClip clip in Resources.LoadAll<AudioClip>("MineSound"))
-            {
-                string id = clip.name;
-                int suffix = id.LastIndexOf('_');
-                if (suffix > 0) id = id.Substring(0, suffix);
-                if (!bank.TryGetValue(id, out Set set)) bank.Add(id, set = new Set());
-                set.Clips.Add(clip);
-            }
+            LoadBank("MineSound");
+            LoadBank("ShiftSound");
             var contacts=new Set();
             for(int i=0;i<4;i++)
             {
@@ -155,8 +149,21 @@ namespace DeepMine
             music = Bed("music");
         }
 
+        private void LoadBank(string folder)
+        {
+            foreach (AudioClip clip in Resources.LoadAll<AudioClip>(folder))
+            {
+                string id = clip.name;
+                int suffix = id.LastIndexOf('_');
+                if (suffix > 0) id = id.Substring(0, suffix);
+                if (!bank.TryGetValue(id, out Set set)) bank.Add(id, set = new Set());
+                set.Clips.Add(clip);
+            }
+        }
+
         internal void Bind(GameWorld w)
         {
+            StopOil();
             if (world != null)
             {
                 world.Struck -= Strike;
@@ -203,6 +210,7 @@ namespace DeepMine
             nextImpact = nextWorker = nextRefusal = nextSale = 0;
             lastFind = world.FindSerial;
             lastBlast = -10f;
+            ResetShiftSounds();
             depleted = world.Player.StaminaFraction <= .15f;
         }
 
@@ -248,6 +256,8 @@ namespace DeepMine
             {
                 "click" or "toggle" or "paper" => .48f,
                 "draw" => .27f,
+                "train" or "meal" => .43f,
+                "join" or "forge" or "bathe" => .49f,
                 "reject" => .46f,
                 "skills" or "resumes" or "crew" or "atlas" or "journal" or "open" or "back" => .53f,
                 _ => Foreground
@@ -259,7 +269,7 @@ namespace DeepMine
         private bool Play(string id, float volume, float cooldown, int priority, float pan = 0)
         {
             if (priority >= 3) specialFrame = Time.frameCount;
-            float effects = Effects;
+            float effects = VoiceLevel;
             if (effects <= 0 || !bank.TryGetValue(id, out Set set)) return false;
             float now = Time.unscaledTime;
             if (now < set.Next) return false;
@@ -272,9 +282,9 @@ namespace DeepMine
             int slot = ReserveVoice(priority, volume, effects);
             if (slot < 0) return false;
             set.Next = now + cooldown;
-            bool material = id is "earth" or "sand" or "softrock" or "stone" or "ore";
+            bool material = id is "earth" or "sand" or "softrock" or "stone" or "ore" or "chip";
             AudioClip clip;
-            if (material || id=="draw") clip = set.DrawImpact(random);
+            if (material || id is "draw" or "cart" or "train") clip = set.DrawImpact(random);
             else
             {
                 int count = set.Clips.Count;
@@ -290,7 +300,7 @@ namespace DeepMine
             src.clip = clip;
             src.panStereo = pan;
             float variation = priority >= 3 || material ? .012f : .042f;
-            src.pitch = id=="draw" ? 1f : 1f + variation * (float)(2 * random.NextDouble() - 1);
+            src.pitch = id is "draw" or "promote" or "reservoir" ? 1f : 1f + variation * (float)(2 * random.NextDouble() - 1);
             src.volume = effects * volume;
             src.Play();
             Played?.Invoke(id, clip.name);
@@ -420,6 +430,7 @@ namespace DeepMine
             float now = Time.unscaledTime;
             bool discovery = agent.IsPlayer && lastFind != world.FindSerial;
             if (discovery) lastFind = world.FindSerial;
+            if (!FieldAudible) return;
             if (!discovery && (agent.IsPlayer ? now < nextImpact : now < nextWorker)) return;
             double x = (shape.CenterX + .5) * WorldConstants.CellSize;
             double y = (shape.CenterY + .5) * WorldConstants.CellSize;
@@ -442,14 +453,15 @@ namespace DeepMine
             if (!announced && now < nextImpact) return;
             nextImpact = now + (announced ? .20f : .12f);
             nextWorker = Mathf.Max(nextWorker, now + .25f);
+            workerWeight = 0;
             bool capacity = result.CapacityBlocked > 0 || BagLoaded(agent);
             if (result.Removed > 0)
             {
-                if (!announced) PlayImpact(DominantImpact(result, world.Defs.Materials), pan);
+                if (!announced) PlayerImpact(DominantImpact(result, world.Defs.Materials), pan, now);
             }
             else if (!capacity) Play("blocked", .46f, 0, 2, pan * .45f);
 
-            if (capacity) WarnFull();
+            if (capacity) pendingFull = true;
             else if (!announced && result.MassAdded > 0 && world.Defs.Materials.Get(result.BestMaterial)?.IsRare == true)
                 Play("collect", .35f, .85f, 1, pan * .3f);
         }
@@ -462,7 +474,8 @@ namespace DeepMine
 
         private void WarnFull()
         {
-            if (full) return;
+            // A return already settles the remaining load at the office.
+            if (full || world.ReturningToPost) return;
             full = true;
             nextRefusal = Time.unscaledTime + .45f;
             Play("full", .43f, 1.3f, 2);
@@ -473,20 +486,17 @@ namespace DeepMine
             if (receipt.CellsSold <= 0) return;
             if (agent.IsPlayer)
             {
-                Play("sale", Foreground, .27f, 3);
-                nextSale = Time.unscaledTime + .55f;
+                pendingFull = false;
+                full = false;
+                playerSale = true;
+                nextSale = Mathf.Max(nextSale, Time.unscaledTime + .55f);
             }
-            else if (Time.unscaledTime >= nextSale)
-            {
-                float gain = Proximity(agent.Motor.X, agent.Motor.Y, out float pan);
-                if (gain < .14f) return;
-                Play("sale", .25f * gain, 0, 0, pan);
-                nextSale = Time.unscaledTime + 1.4f;
-            }
+            else WorkerSale(agent);
         }
 
         private void Blast(double x, double y, float radius)
         {
+            if (!FieldAudible) return;
             float gain = Proximity(x, y, out float pan);
             if (gain <= 0) return;
             // On accelerated shifts, keep closely spaced blasts below the first one.
@@ -507,8 +517,11 @@ namespace DeepMine
             switch (key)
             {
                 case "toast.stage_clear": Clear(); break;
-                case "toast.magma_player": Play("magma", .52f, .6f, 2); break;
-                case "toast.oil_field": Play("oil", Foreground, 1.4f, 3); break;
+                case "toast.stage_down":
+                case "toast.magma_player":
+                    if (!host.MenuOpen && !oilPlaying) Play("magma", .47f, 1.25f, 2);
+                    break;
+                case "toast.oil_field": Play("reservoir", Foreground, 1.4f, 3); break;
             }
         }
         private void StartDig()
@@ -519,7 +532,8 @@ namespace DeepMine
         private void FinishDig(StageEnd why)
         {
             workerWeight = 0;
-            Play(why == StageEnd.Returned ? "return" : "tired", .53f, .4f, 3);
+            string id = why == StageEnd.Returned ? "return" : why == StageEnd.Collapsed ? "magma" : "tired";
+            Play(id, .53f, .4f, 3);
         }
 
         private void Movement(PlayerAgent a, float dt)
@@ -549,10 +563,14 @@ namespace DeepMine
             if (a.Throws != throws) Play("throw", .38f, .24f, 2);
             throws = a.Throws;
             if (a.IsSwinging && (!swinging || a.SwingTime < lastSwing) && Time.unscaledTime >= nextImpact)
-                Play("swing", .19f, .145f, 1);
+            {
+                // At high speeds the next wind-up can overlap the last impact.
+                bool rapid = Time.unscaledTime - lastPlayerBeat < .30f;
+                Play("swing", rapid ? .13f : .19f, rapid ? .38f : .145f, 1);
+            }
             swinging = a.IsSwinging;
             lastSwing = a.SwingTime;
-            if (BagLoaded(a)) WarnFull();
+            if (pendingFull || BagLoaded(a)) WarnFull();
             else if (a.Backpack.Fill01 < .94f) full = false;
             if (!depleted && a.StaminaFraction <= .15f) Play("tired", .43f, 4, 2);
             depleted = a.StaminaFraction <= .15f;
@@ -565,30 +583,30 @@ namespace DeepMine
             bool menu = host.MenuOpen;
             bool hub = world.StagePhase == StagePhase.Hub;
             bool panel = host.Hud.Front.SystemOpen;
-            if (!menu && !host.IsPaused && !hub)
+            TickDeliveries();
+            if (FieldAudible && !host.IsPaused)
             {
-                if (!world.Player.StageOut) Movement(world.Player, dt);
+                if (!world.Player.StageOut && !world.Player.StageHidden) Movement(world.Player, dt);
                 if (caveWeight > 0 && Play("cavern", Foreground * caveWeight, 1.2f, 2, cavePan))
                     nextWorker = Time.unscaledTime + .35f;
-                if (workerWeight > 0 && Time.unscaledTime >= nextWorker)
-                {
-                    Play(workerHit, .22f * workerWeight, 0, 0, workerPan);
-                    nextWorker = Time.unscaledTime + .3f;
-                }
+                if (workerWeight > 0 && Time.unscaledTime >= nextWorker) WorkerImpact();
             }
+            pendingFull = false;
             workerWeight = caveWeight = 0;
+            TickOilMix(dt, menu || panel);
             if (revision != DeviceSettings.Revision)
             {
                 revision = DeviceSettings.Revision;
-                foreach (Voice v in voices) v.Source.volume = Effects * v.Gain;
+                foreach (Voice v in voices) v.Source.volume = VoiceLevel * v.Gain;
             }
-            float depth = Mathf.SmoothStep(0, 1, (float)(-world.Player.Motor.Y / 4.5));
+            double listenerY = world.DispatchOnly ? RenderView.CullY : world.Player.Motor.Y;
+            float depth = Mathf.SmoothStep(0, 1, (float)(-listenerY / 4.5));
             float wet = menu ? 0 : Mathf.Clamp01(world.Environment.RainIntensity);
             float open = menu || hub ? 1 : 1 - depth;
             float lerp = 1 - Mathf.Exp(-Mathf.Min(dt,.1f) * 2.9f);
             duck = Mathf.MoveTowards(duck, 0, dt * 1.35f);
             float master = DeviceSettings.MasterVolume * .01f;
-            float ambience = master * DeviceSettings.AmbienceVolume * .01f * (1 - .6f * duck);
+            float ambience = master * DeviceSettings.AmbienceVolume * .01f * (1 - .6f * duck) * (1 - .8f * oilBlend);
             if (host.IsPaused || panel) ambience *= .58f;
             surfaceLevel = Mathf.Lerp(surfaceLevel, open * (menu ? .105f : .125f - .105f * wet), lerp);
             caveLevel = Mathf.Lerp(caveLevel, (1 - open) * .09f, lerp);
@@ -600,7 +618,7 @@ namespace DeepMine
             wind.volume = surfaceLevel * ambience;
             cave.volume = caveLevel * ambience;
             rain.volume = rainLevel * ambience;
-            music.volume = musicLevel * master * DeviceSettings.MusicVolume * .01f * (1 - duck * .15f);
+            music.volume = musicLevel * master * DeviceSettings.MusicVolume * .01f * (1 - duck * .15f) * (1 - oilBlend);
         }
     }
 }

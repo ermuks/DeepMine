@@ -61,28 +61,19 @@ namespace DeepMine
             }
             double wage = e.wageBaseCents + (double)w.Upgrades.GearCentsPerEarner * e.wageGearPermille / 1000.0;
             Workers = w.Crew.ActiveCount;
-            double meters = 0.0;
-            LiftMeters = meters;
-            int outposts = 0;
-            for (int i = 0; i < w.Facilities.All.Count; i++)
-            {
-                if (w.Facilities.All[i].kind == FacilityKind.Outpost)
-                {
-                    outposts++;
-                }
-            }
-            Outposts = outposts;
+            LiftMeters = 0.0;
+            Outposts = w.Facilities.OutpostCount;
             WagePerWorker = Clamp(wage);
             WagesPerMin = Clamp(wage * Workers);
-            LiftsPerMin = Clamp(wage * e.liftWagesPer100m * meters / 100.0);
-            OutpostsPerMin = Clamp(wage * e.outpostWages * outposts);
+            LiftsPerMin = Clamp(wage * e.liftWagesPer100m * LiftMeters / 100.0);
+            OutpostsPerMin = Clamp(wage * e.outpostWages * Outposts);
         }
 
         private static long Clamp(double v)
         {
             if (v <= 0.0)
             { return 0; }
-            return v >= 4e18 ? 4000000000000000000L : (long)Math.Round(v);
+            return EconomyPrice.RoundCents(v);
         }
 
         public void Tick(double now)

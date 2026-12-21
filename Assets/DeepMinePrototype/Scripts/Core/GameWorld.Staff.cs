@@ -11,8 +11,17 @@ namespace DeepMine
         public const int StaffMaxLevel = 10;
         private static readonly long[] TrainingBaseCents = { 75000, 95000, 65000, 65000, 85000 };
 
-        private bool InOffice(WorkerAgent a) => StageRules && StagePhase == StagePhase.Hub &&
+        private bool IsCurrentEmployee(WorkerAgent a) =>
             a != null && !a.Dismissing && !a.Dismissed && Crew.Get(a.Id) == a;
+
+        private bool InOffice(WorkerAgent a) => StageRules && StagePhase == StagePhase.Hub && IsCurrentEmployee(a);
+
+        // Rank gains and new inductees refill even in shifts with limited stamina.
+        private void RefreshAndRefill(WorkerAgent worker)
+        {
+            ApplyWorkerStats(worker);
+            worker.Stamina = worker.MaxStamina;
+        }
 
         public bool SetStaffFavorite(WorkerAgent worker, bool favorite)
         {
@@ -61,9 +70,12 @@ namespace DeepMine
         public int StaffLevel(WorkerAgent worker, StaffStat stat) =>
             worker?.Training != null && (uint)stat < worker.Training.Length ? worker.Training[(int)stat] : 0;
 
+        private bool CanTrainStat(WorkerAgent worker, StaffStat stat) =>
+            InOffice(worker) && (uint)stat < TrainingBaseCents.Length;
+
         public long StaffPrice(WorkerAgent worker, StaffStat stat)
         {
-            if (!InOffice(worker) || (uint)stat >= TrainingBaseCents.Length) return -1;
+            if (!CanTrainStat(worker, stat)) return -1;
             int rank = StaffLevel(worker, stat);
             return rank < StaffMaxLevel ? RankPrice(stat, rank) : -1;
         }
@@ -83,7 +95,7 @@ namespace DeepMine
         public long StaffBatchPrice(WorkerAgent worker, StaffStat stat, out int count)
         {
             count = 0;
-            if (!InOffice(worker) || (uint)stat >= TrainingBaseCents.Length) return -1;
+            if (!CanTrainStat(worker, stat)) return -1;
             long total = 0;
             for (int rank = StaffLevel(worker, stat); rank < StaffMaxLevel; rank++)
             {

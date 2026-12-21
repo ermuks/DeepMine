@@ -17,10 +17,12 @@ namespace DeepMine
         };
         private readonly Sprite[,] front = new Sprite[Variants, Joints];
         private readonly Sprite[,] rear = new Sprite[Variants, Joints];
-        // Four higher ranks, four parts each. The base outfit keeps its
-        // original art. Trim depends only on rank, never on overall colour.
-        private const int TrimPieces=4, TrimRows=TrimPieces*4/Columns;
-        private readonly Sprite[,] metal = new Sprite[4,TrimPieces];
+        // Helmets and packs have two views. A collar is drawn on the
+        // worker's own overalls and shares its sprite in both views.
+        private const int GearViews=4, Ranks=4;
+        private const int RankRows=(Ranks*(GearViews+Variants)+Columns-1)/Columns;
+        private readonly Sprite[,] metal = new Sprite[Ranks,GearViews];
+        private readonly Sprite[,] uniforms = new Sprite[Ranks,Variants];
         private readonly Sprite[] blink = new Sprite[Variants];
         private readonly OfficeEyes artwork;
         private readonly Color32[] eyeBackground, eyeBuffer;
@@ -36,6 +38,7 @@ namespace DeepMine
         internal Sprite RankedPart(int variant,int stars,RigJoint joint,bool back)
         {
             if(stars<=1) return back ? Rear(variant,joint) : Front(variant,joint);
+            if(joint==RigJoint.Torso) return uniforms[stars-2,variant];
             int column=joint==RigJoint.Helmet ? 0 : 2;
             return metal[stars-2,column+(back?1:0)];
         }
@@ -45,7 +48,7 @@ namespace DeepMine
         public MinerPartAtlas(bool office = false, string eyeDirectory = null)
         {
             // MenuMinerGraphic batches every joint into one mesh and texture.
-            texture = new Texture2D(Columns * Cell, (RowsPerVariant * Variants+TrimRows) * Cell, TextureFormat.RGBA32, false)
+            texture = new Texture2D(Columns * Cell, (RowsPerVariant * Variants+RankRows) * Cell, TextureFormat.RGBA32, false)
             {
                 name = "Miner parts", filterMode = FilterMode.Point, wrapMode = TextureWrapMode.Clamp,
                 hideFlags = HideFlags.HideAndDontSave
@@ -69,12 +72,14 @@ namespace DeepMine
                     rear[id, (int)joint] = Make(pixels, id, joint, back: true);
                 blink[id] = office ? Expression(MinerExpression.Normal, true) : Make(pixels, id, RigJoint.Head, blink: true);
             }
-            for(int i=0;i<4;i++)
+            for(int i=0;i<Ranks;i++)
             {
                 metal[i,0]=Make(pixels,1,RigJoint.Helmet,stars:i+2);
                 metal[i,1]=Make(pixels,1,RigJoint.Helmet,back:true,stars:i+2);
                 metal[i,2]=Make(pixels,1,RigJoint.Backpack,stars:i+2);
                 metal[i,3]=Make(pixels,1,RigJoint.Backpack,back:true,stars:i+2);
+                for(int id=0;id<Variants;id++)
+                    uniforms[i,id]=Make(pixels,id,RigJoint.Torso,stars:i+2);
             }
             texture.Apply(false, !office);
         }
@@ -145,7 +150,7 @@ namespace DeepMine
             System.Array.Clear(drawing, 0, drawing.Length);
             var painter = new MinerDots(drawing, Cell, Centre, Centre, id,stars);
             Vector2 jointPivot = painter.DrawPart(joint, back, blink);
-            FinishPart(joint, pixels);
+            FinishPart(joint, pixels, stars);
             int x = sprites.Count % Columns * Cell, y = sprites.Count / Columns * Cell;
             texture.SetPixels32(x, y, Cell, Cell, pixels);
 
@@ -179,10 +184,11 @@ namespace DeepMine
 
         // A material-coloured border surrounds each *finished* drawing. Interior
         // paint never generates seams. The far limbs sit in the body's shadow.
-        private void FinishPart(RigJoint joint, Color32[] pixels)
+        private void FinishPart(RigJoint joint, Color32[] pixels, int stars=1)
         {
             Color32 ink = joint switch
             {
+                RigJoint.Helmet or RigJoint.Backpack when stars>1 => new Color32(35,33,43,255),
                 RigJoint.Helmet => new Color32(114, 54, 40, 255),
                 RigJoint.AntennaNear or RigJoint.AntennaFar => new Color32(93, 50, 58, 255),
                 RigJoint.Pickaxe => new Color32(43, 54, 78, 255),

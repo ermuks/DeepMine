@@ -15,6 +15,7 @@ namespace DeepMine
         public readonly struct MotionFrame
         {
             private readonly float maxCycles;
+            private readonly float maxSwingStep, gameSeconds;
             private readonly double retain;
             private readonly double maxLag;
 
@@ -22,7 +23,9 @@ namespace DeepMine
             {
                 // Preserve distance-driven steps at normal speed. At high speed the limbs
                 // can loop nearly once per display frame, making them appear to reverse.
-                maxCycles = speed > 1f ? Mathf.Clamp(dt * 9f, 0f, .2f) : float.PositiveInfinity;
+                maxSwingStep = Mathf.Clamp(dt * 9f, 0f, .2f);
+                gameSeconds = dt * speed;
+                maxCycles = speed > 1f ? maxSwingStep : float.PositiveInfinity;
                 // About half a frame of trailing at 60 Hz. Bound it in both world
                 // units and screen pixels so zooming in never amplifies the delay.
                 retain = speed > 1f && dt > 0f && dt < .067f ? Math.Exp(-60.0 * dt) : 0.0;
@@ -30,6 +33,17 @@ namespace DeepMine
             }
 
             public float GaitStep(float cycles) => Mathf.Min(cycles, maxCycles);
+
+            // Above the readable cadence, sampling every nth blow can show
+            // a frozen or backwards pick. Keep at least five poses per cycle.
+            // Only the rig uses this phase. Terrain and impacts keep real time.
+            public float WorkerSwing(float last, float phase, float duration)
+            {
+                if (last < 0f) return phase;
+                if (gameSeconds <= 0f) return last;
+                return gameSeconds > duration * maxSwingStep
+                    ? Mathf.Repeat(last + maxSwingStep, 1f) : phase;
+            }
 
             // Soften uneven batches of simulation steps, never predict beyond the feet.
             // A placement changes position without contributing to distance travelled.
@@ -50,6 +64,7 @@ namespace DeepMine
         {
             public MiningExpressions Face;
             public float Cycle;
+            public float Swing = -1f;
             public double LastDistance;
             public float Time;
             public CharacterVisualRig Rig;
@@ -172,14 +187,6 @@ namespace DeepMine
             rt.Rig = null;
         }
 
-        private Sprite ToolSprite(string toolId)
-        {
-            ToolDef t = world.Defs.GetTool(toolId);
-            if (t == null || string.IsNullOrEmpty(t.sprite))
-            { return null; }
-            return catalog.Sprite(t.sprite);
-        }
-
         /// <summary>One throw, wind-up to rest. The stick leaves the hand when the simulation lets it go.</summary>
         public const float ThrowSeconds = GameWorld.ThrowHoldSeconds / CharacterVisualRig.ThrowWind;
 
@@ -239,7 +246,7 @@ namespace DeepMine
 
         private void OnSale(Agent agent, SaleReceipt receipt, Facility facility)
         {
-            if (receipt.CellsSold <= 0 || receipt.TotalCents <= 0 ||
+            if (receipt.CellsSold <= 0 || (!world.ContinuousMining && receipt.TotalCents <= 0) ||
                 (world.StageRules && world.StagePhase != StagePhase.Running) ||
                 !runtimes.TryGetValue(agent.Id, out var rt)) return;
             rt.Face.Bind(agent, world.StageRuns);
@@ -592,7 +599,10 @@ namespace DeepMine
                 float elapsed = alpha < 1.0 ? Mathf.Lerp(a.DrawFromSwingTime, a.SwingTime, (float)alpha) : a.SwingTime;
                 float f = elapsed / Math.Max(0.01f, a.SwingDuration);
                 swing = a.Job != null ? f % 1f : Mathf.Clamp01(f);
+                if (!a.IsPlayer && world.ContinuousMining)
+                    swing = rt.Swing = motion.WorkerSwing(rt.Swing, swing, a.SwingDuration);
             }
+            else rt.Swing = -1f;
             rt.RootX = rootX;
             rt.RootY = rootY;
             // Use the same interpolated foot position for drawing and aiming at the cell.

@@ -8,21 +8,29 @@ namespace DeepMine
     {
         private RectTransform staffPromotion;
         private RankStars staffRank;
-        private Image xpFill, xpPreview;
-        private Text gradeHeading, xpAmount, xpHint, rankProgress;
+        private Image gradeFill, gradePreview, xpFill, xpPreview, foodActionArt;
+        private Text gradeHeading, xpAmount, xpHint, rankProgress, rankTitle;
+        private const int GradeWidth=238, XpWidth=244;
         private UiKit.UiButton trainWithFood, reviewRank;
         private static readonly StaffStat[] RankStats = {StaffStat.Stamina, StaffStat.Mining, StaffStat.Capacity};
 
-        private string JobTitle(int stars) => stars switch
+        private string JobTitle(int stars) => JobTitle(stars,loc.Current);
+        internal static string JobTitle(int stars,Language language)
         {
-            1 => ColonyText("사원","Staff","社員"),
-            2 => ColonyText("대리","Lead","主任"),
-            3 => ColonyText("과장","Manager","課長"),
-            4 => ColonyText("차장","Sr Manager","次長"),
-            _ => ColonyText("부장","Director","部長")
-        };
+            string Title(string ko,string en,string ja) =>
+                language==Language.Korean ? ko : language==Language.Japanese ? ja : en;
+            return stars switch
+            {
+                1 => Title("사원","Staff","社員"),
+                2 => Title("대리","Lead","主任"),
+                3 => Title("과장","Manager","課長"),
+                4 => Title("차장","Sr Manager","次長"),
+                _ => Title("부장","Director","部長")
+            };
+        }
 
         private string GradeText(int grade) => ColonyText(grade+"등급","Grade "+grade,grade+"等級");
+        private string GradeFraction(WorkerAgent a) => w.Grade(a)+" / "+w.GradeCap(a);
         private string StaffGrade(WorkerAgent a) => JobTitle(a.Stars)+"   ·   "+GradeText(w.Grade(a));
         private string GradeTrack(WorkerAgent a) =>
             JobTitle(a.Stars)+"   ·   "+ColonyText("등급 ","Grade ","等級 ")+w.Grade(a)+" / "+w.GradeCap(a);
@@ -41,6 +49,11 @@ namespace DeepMine
         private string StatComparison(WorkerAgent a,int before,int after,StaffStat stat)
         {
             double old=w.GradeValue(a,stat,before), next=w.GradeValue(a,stat,after);
+            if (stat == StaffStat.Mining)
+            {
+                old=w.StaffSwingRate(old,w.GradeValue(a,StaffStat.Stamina,before));
+                next=w.StaffSwingRate(next,w.GradeValue(a,StaffStat.Stamina,after));
+            }
             // A late grade can change the rate by less than a hundredth.
             string format=System.Math.Abs(next-old)<.01 ? "#,0.####" : "#,0.##";
             string unit=stat==StaffStat.Mining ? loc.T("unit.per_sec") : "";
@@ -54,10 +67,8 @@ namespace DeepMine
             StatComparison(a,before,after,StaffStat.Mining)+"      ·      "+
             StatComparison(a,before,after,StaffStat.Stamina);
 
-        // Never abbreviate a price, XP amount or the last few materials.
+        // Quantities stay exact. Prices use the shared currency formatter.
         private static string StaffAmount(int value) => value.ToString("#,0",CultureInfo.InvariantCulture);
-        private static string PromotionAmount(long cents) =>
-            "$"+(cents/100m).ToString("#,0.##",CultureInfo.InvariantCulture);
 
         private static Text FitStaffLine(Text line)
         {
@@ -82,7 +93,9 @@ namespace DeepMine
         {
             var panel=FieldFrame(card,"Staff rank",22,650,388,126);
             staffRank=RankStars.Add(panel,1,20,20,100,20);
-            rankProgress=FitStaffLine(FieldText(panel,"",126,9,241,39,Theme.F18,Theme.Bone,TextAnchor.MiddleRight));
+            rankTitle=FitStaffLine(FieldText(panel,"",126,9,82,39,Theme.F18,Theme.Amber));
+            rankTitle.name="Staff title";
+            rankProgress=FitStaffLine(FieldText(panel,"",210,9,157,39,Theme.F18,Theme.Bone,TextAnchor.MiddleRight));
             rankProgress.name="Staff promotion quote";
             reviewRank=CareButton(panel,"Staff promotion","",ReviewRank,16,55,356,56);
         }
@@ -90,34 +103,60 @@ namespace DeepMine
         private void BuildStaffExperience(RectTransform pane)
         {
             var panel=FieldFrame(pane,"Promotion progress",0,84,802,126);
-            gradeHeading=FitStaffLine(FieldText(panel,"",22,10,290,39,Theme.F18,Theme.Bone));
+            gradeHeading=FieldText(panel,"",22,10,GradeWidth,39,Theme.F24,Theme.Bone,TextAnchor.MiddleCenter);
             gradeHeading.name="Staff grade";
-            xpAmount=FieldText(panel,"",316,10,208,39,Theme.F18,Theme.Bone,TextAnchor.MiddleRight);
+            xpAmount=FieldText(panel,"",280,10,XpWidth,39,Theme.F18,Theme.Positive,TextAnchor.MiddleCenter);
             xpAmount.name="Staff xp";
-            var track=UiKit.Flat("XP track",panel,Theme.Track);
+            // The rank gauge stays cumulative. Only the adjacent XP gauge rolls over.
+            var well=MineArt.Paint(0x64637f);
+            var grades=UiKit.Flat("Grade track",panel,well);
+            grades.raycastTarget=false;
+            UiKit.TopLeft(grades.rectTransform,22,53,GradeWidth,18);
+            gradePreview=UiKit.Flat("Grade preview",grades.transform,Theme.Amber);
+            gradeFill=UiKit.Flat("Grade earned",grades.transform,Theme.Bone);
+            gradePreview.raycastTarget=gradeFill.raycastTarget=false;
+            // Ten equal intervals keep the scale legible up to the 100-grade title.
+            for(int i=1;i<10;++i)
+            {
+                var gap=UiKit.Flat("Grade tick",grades.transform,Theme.HudEdge);
+                gap.raycastTarget=false;
+                UiKit.TopLeft(gap.rectTransform,24*i-3,0,3,18);
+            }
+            var track=UiKit.Flat("XP track",panel,well);
             track.raycastTarget=false;
-            UiKit.TopLeft(track.rectTransform,22,55,502,15);
+            UiKit.TopLeft(track.rectTransform,280,57,XpWidth,10);
             xpPreview=UiKit.Flat("XP preview",track.transform,Theme.Amber);
             xpFill=UiKit.Flat("XP earned",track.transform,Theme.Positive);
             xpPreview.raycastTarget=xpFill.raycastTarget=false;
             xpHint=FitStaffLine(FieldText(panel,"",22,78,502,36,Theme.F18,Theme.Mid));
             xpHint.name="Staff grade effect";
-            trainWithFood=CareButton(panel,"Staff food","",ToggleWorkerFood,547,31,235,64);
+            trainWithFood=UiKit.Blank(panel,ButtonKind.Secondary,ToggleWorkerFood,false);
+            // Generated food art keeps its palette. UiButton.Icon tints non-atlas sprites as glyphs.
+            foodActionArt=UiKit.Icon(trainWithFood.Rt,MineArt.DrawItem(0),32,Color.white);
+            foodActionArt.name="Food action art";
+            UiKit.Place(foodActionArt.rectTransform,Vector2.up,Vector2.up,Vector2.one*.5f,new Vector2(31,-31),new Vector2(32,32));
+            trainWithFood.Label=FitStaffLine(FieldText(trainWithFood.Rt,"",50,2,172,58,Theme.F18,Color.white,TextAnchor.MiddleCenter));
+            MineArt.ShiftButton(trainWithFood);
+            UiKit.TopLeft(trainWithFood.Rt,547,31,235,64);
         }
 
         private void RefreshStaffExperience()
         {
             var a=selectedStaff;
             staffRank.Set(a.Stars);
+            rankTitle.text=JobTitle(a.Stars);
+            int titleX=28+20*a.Stars;
+            UiKit.TopLeft(rankTitle.rectTransform,titleX,9,208-titleX,39);
             bool finalRole=a.Stars>=GameWorld.TopStars, open=staffPromotion!=null;
             int grade=w.Grade(a), points=w.GradeXp(a);
             bool atCap=grade==w.GradeCap(a);
             bool max=finalRole && atCap, ready=atCap && !finalRole;
-            gradeHeading.text=GradeTrack(a);
-            UiKit.TopLeft(xpFill.rectTransform,0,0,Mathf.Round(502f*points/GameWorld.XpPerGrade),15);
-            UiKit.TopLeft(xpPreview.rectTransform,0,0,0,15);
+            gradeHeading.text=GradeFraction(a);
+            UiKit.TopLeft(gradeFill.rectTransform,0,0,Mathf.Round((float)GradeWidth*grade/w.GradeCap(a)),18);
+            UiKit.TopLeft(gradePreview.rectTransform,0,0,0,18);
+            UiKit.TopLeft(xpFill.rectTransform,0,0,Mathf.Round((float)XpWidth*points/GameWorld.XpPerGrade),10);
+            UiKit.TopLeft(xpPreview.rectTransform,0,0,0,10);
             xpAmount.text=max ? "MAX" : GradeAmount(points);
-            xpAmount.color=atCap ? Theme.Positive : Theme.Bone;
             int carry=w.CarryXp(a);
             xpHint.text=max ? ColonyText("최고 등급에 도달했어요.","Highest grade reached.","最高等級に到達しました。") :
                 carry>0 ? CarryMessage(carry) :
@@ -126,25 +165,33 @@ namespace DeepMine
                 ColonyText("다음 등급   ·   ","Next grade   ·   ","次の等級   ·   ")+StatComparison(a,grade,grade+1,StaffStat.Mining);
             xpHint.color=ready ? Theme.Positive : Theme.Mid;
             trainWithFood.Rt.name=staffFood!=null ? "Staff food back" : "Staff food";
-            trainWithFood.SetText(staffFood!=null ? ColonyText("개인 강화로 돌아가기","Back to training","個人強化に戻る") :
-                ColonyText("음식으로 훈련","Train with food","食料で訓練"));
+            bool stocked=false;
+            for(int i=0;i<SupplyCatalog.FoodCount && !stocked;++i) stocked=w.SupplyCount(i)>0;
+            foodActionArt.sprite=staffFood!=null ? UiKit.Ic("chevron_right") : MineArt.DrawItem(0);
+            foodActionArt.rectTransform.localScale=staffFood!=null ? new Vector3(-1,1,1) : Vector3.one;
+            foodActionArt.color=staffFood!=null ? UiKit.ActionInk : atCap ? UiKit.MutedIcon : Color.white;
+            trainWithFood.SetText(staffFood!=null ? ColonyText("개인 강화","Training","個人強化") :
+                !stocked ? ColonyText("훈련 음식 ×0","Food ×0","訓練用食料 ×0") :
+                ColonyText("음식 훈련","Train with food","食料で訓練"));
+            trainWithFood.SetKind(stocked && staffFood==null && !open && !atCap ? ButtonKind.Light : ButtonKind.Secondary);
             trainWithFood.SetInteractable(staffFood!=null || (!max&&!ready));
-            // Keep the exact price in view even on the food selection page.
-            rankProgress.text=finalRole ? JobTitle(a.Stars)+"   ·   "+GradeText(grade) :
-                ColonyText("승진비  ","Fee  ","昇進費  ")+PromotionAmount(w.PromotionCost(a));
+            // Keep the promotion fee in view even on the food selection page.
+            rankProgress.text=finalRole ? "" :
+                ColonyText("승진비  ","Fee  ","昇進費  ")+UiFmt.Money(w.PromotionCost(a));
             reviewRank.Rt.name=open ? "Staff promotion back" : "Staff promotion";
             string next=JobTitle(a.Stars+1);
-            reviewRank.SetText(open ? ColonyText("개인 강화로 돌아가기","Back to training","個人強化に戻る") :
+            reviewRank.SetText(open ? ColonyText("개인 강화","Back to training","個人強化に戻る") :
                 max ? ColonyText("최고 등급 달성","Fully trained","最高等級達成") :
                 finalRole ? ColonyText("최상위 직급","Top position","最上位職") :
                 ready ? ColonyText(next+" 승진 심사","Review "+next,next+" 昇進審査") :
-                ColonyText(next+" 승진 조건 보기",next+" requirements",next+" 昇進条件を見る"));
+                ColonyText(next+" 승진 조건",next+" requirements",next+" 昇進条件"));
             reviewRank.SetInteractable(open||!finalRole);
             reviewRank.SetKind(!open&&ready&&w.CanPromote(a)?ButtonKind.Light:ButtonKind.Secondary);
         }
 
-        private string RosterProgress(WorkerAgent a,out bool ready)
+        private string RosterProgress(WorkerAgent a,out bool ready,out bool meal)
         {
+            meal=false;
             ready=false;
             if(w.Grade(a)==w.GradeCap(a))
             {
@@ -157,33 +204,52 @@ namespace DeepMine
                     if(w.GearStock(p)<w.PromotionNeed(a,p))
                         return funded ? ColonyText("재료 부족","Need parts","素材不足") :
                             ColonyText("승진비·재료 부족","Need fee & parts","費用・素材不足");
-                string gap=PromotionAmount((long)(fee-w.Wallet.BalanceCents));
+                string gap=UiFmt.Money(fee-w.Wallet.BalanceCents);
                 return ColonyText(gap+" 부족",gap+" short",gap+" 不足");
             }
 
             // A next-grade preview per visible card, only on page open.
             // Use the same low-star ingredients as the training screen.
             var plan=w.PlanMeal(a,false);
-            string xp=w.GradeXp(a)+" XP  ·  ";
+            int points=w.GradeXp(a);
+            string xp=points>0 ? points+" XP  ·  " : "";
             int grades=plan==null ? 0 : ProjectedGrade(a,a.StarXp+plan.Gain)-w.Grade(a);
             if(grades>0)
             {
                 ready=true;
-                return xp+ColonyText($"조합 +{grades}등급",$"Mix +{grades} gr.",$"組合せ +{grades}級");
+                meal=true;
+                return "+"+grades;
             }
             if(plan!=null) return GradeAmount(w.GradeXp(a));
             for(int i=0;i<SupplyCatalog.FoodCount;i++)
                 if(w.SupplyCount(i)>0) return xp+ColonyText("직접 선택","Manual","直接選択");
-            return xp+ColonyText("음식 없음","No food","食料なし");
+            // Empty stock is shared by the entire roster and shown on the food button.
+            return points>0 ? points+" XP" : "";
         }
 
-        private void RosterExperience(RectTransform panel,WorkerAgent a,bool selected)
+        private bool RosterExperience(RectTransform panel,WorkerAgent a,bool selected)
         {
-            string value=RosterProgress(a,out bool ready);
+            string value=RosterProgress(a,out bool ready,out bool meal);
             var ink=selected ? UiKit.ActionInk : UiKit.ActionDetail;
-            FitStaffLine(FieldText(panel,StaffGrade(a),79,51,139,25,Theme.F15,ink));
-            FitStaffLine(FieldText(panel,value,222,51,158,25,Theme.F15,ready ? UiKit.ActionGain : ink,
+            FieldText(panel,GradeFraction(a),79,51,91,25,Theme.F15,ink);
+            var rail=UiKit.Flat("Roster grade",panel,UiKit.ActionDetail);
+            rail.raycastTarget=false;
+            UiKit.TopLeft(rail.rectTransform,173,60,62,9);
+            var earned=UiKit.Flat("Completed",rail.transform,Theme.Bone);
+            earned.raycastTarget=false;
+            UiKit.TopLeft(earned.rectTransform,0,0,Mathf.Round(62f*w.Grade(a)/w.GradeCap(a)),9);
+            if (meal)
+            {
+                if (w.GradeXp(a)>0)
+                    FitStaffLine(FieldText(panel,w.GradeXp(a)+" XP",241,51,66,25,Theme.F15,ink,TextAnchor.MiddleRight));
+                var food = UiKit.Icon(panel,MineArt.DrawItem(0),24,Color.white);
+                food.name="Meal preview";
+                food.raycastTarget=false;
+                UiKit.TopLeft(food.rectTransform,312,51,24,24);
+            }
+            FitStaffLine(FieldText(panel,value,meal?337:241,51,meal?43:139,25,Theme.F15,ready ? UiKit.ActionGain : ink,
                 TextAnchor.MiddleRight)).name="Roster growth "+a.Id;
+            return meal;
         }
 
         // Both subpages share the same back layer. They never coexist.
@@ -254,6 +320,11 @@ namespace DeepMine
                 UiKit.TopLeft(UiKit.Icon(row,UiKit.Ic(icon),30,Color.white).rectTransform,18,11,30,30);
                 FieldText(row,title,64,0,177,52,Theme.F18,Theme.Bone);
                 double old=w.StaffValue(a,stat), raised=w.PromotedValue(a,stat);
+                if (stat == StaffStat.Mining)
+                {
+                    old=w.StaffSwingRate(old,a.MaxStamina);
+                    raised=w.StaffSwingRate(raised,w.PromotedValue(a,StaffStat.Stamina));
+                }
                 FieldText(row,FormatStaffValue(stat,old),248,0,209,52,Theme.F18,Theme.Bone,TextAnchor.MiddleRight);
                 UiKit.TopLeft(UiKit.Icon(row,UiKit.Ic("chevron_right"),18,Theme.Low).rectTransform,475,17,18,18);
                 FieldText(row,FormatStaffValue(stat,raised),502,0,185,52,Theme.F18,Theme.Positive,TextAnchor.MiddleRight);
@@ -291,18 +362,17 @@ namespace DeepMine
             if(!stocked) Missing(ColonyText("공방 재료 부족","Missing materials","工房素材不足"));
             if(!w.Wallet.CanAfford(cost))
             {
-                string gap=PromotionAmount((long)(cost-w.Wallet.BalanceCents));
+                string gap=UiFmt.Money(cost-w.Wallet.BalanceCents);
                 Missing(ColonyText(gap+" 부족","Need "+gap+" more",gap+" 不足"));
             }
             FitStaffLine(FieldText(req,hint,14,112,774,42,Theme.F15,ready?Theme.Mid:Theme.Amber,TextAnchor.MiddleCenter)).name="Staff promotion balance";
-            string exact=PromotionAmount(cost);
-            var purchase=CareButton(req,"Staff promote",ColonyText("승진","Promote","昇進")+"    "+exact,()=>
+            var purchase=CareButton(req,"Staff promote",ColonyText("승진","Promote","昇進")+"    "+UiFmt.Money(cost),()=>
             {
                 if(!StaffOpen || selectedStaff!=a || staffPromotion!=pane || a.Stars!=stars) return;
                 CommitStaffName();
                 if(!w.Promote(a,cost)) { MineAudio.Cue("reject"); return; }
                 SaveStaff();
-                MineAudio.Cue("upgrade");
+                MineAudio.Cue("promote");
                 // Preserve the comparison after payment. No second purchase
                 // can replace the confirmation under a double click.
                 req.gameObject.SetActive(false);
@@ -313,10 +383,10 @@ namespace DeepMine
                 FieldText(pane,ColonyText("개인 강화와 장비가 유지됐어요.","Training and equipment retained.","個人強化と装備を維持しました。"),
                     20,326,762,63,Theme.F18,Theme.Bone,TextAnchor.MiddleCenter);
                 CareButton(pane,"Staff promotion done",ColonyText("확인","Done","確認"),
-                    ()=>TryBackFromStaffPromotion(),208,415,386,64).SetKind(ButtonKind.Light);
+                    ()=>{ if (TryBackFromStaffPromotion()) MineAudio.Cue("back"); },208,415,386,64).SetKind(ButtonKind.Light);
                 UpdateTraining();
                 RefreshStaffExperience();
-                rankProgress.text=StaffGrade(a);
+                rankProgress.text=GradeFraction(a);
                 reviewRank.SetText(ColonyText("이월 경험치   ","Carried over   ","繰り越し   ")+a.StarXp+" XP");
                 reviewRank.SetInteractable(false);
                 if(!DeviceSettings.ReduceMotion) newRank.StartCoroutine(LiftPromotion(newRank.rectTransform));
@@ -329,7 +399,7 @@ namespace DeepMine
                 CareButton(req,"Review materials",ColonyText("보관함에서 가공","Process materials","保管庫で加工"),()=>
                 {
                     if(!StaffOpen || selectedStaff!=a || staffPromotion!=pane || stageBusy) return;
-                    CloseStaff();
+                    HideStaffCard(false);
                     OpenResumes();
                     if(!ResumesOpen) return;
                     recipient=a;

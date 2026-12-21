@@ -147,7 +147,7 @@ namespace DeepMine
             m.Group.interactable = false;
             m.Group.alpha = 0f;
             // Not named "Bubble": that name belongs to the speech bubbles (the PlayMode test looks them up by it).
-            string glyph = f.kind == FacilityKind.UpgradeTerminal ? "upgrade" : "sell";
+            string glyph = f.kind == FacilityKind.UpgradeTerminal ? "upgrade" : w.ContinuousMining ? "backpack" : "sell";
             Image bubble = w.StageRules ? MineArt.ShiftEmblem(m.Rt, UiKit.Ic(glyph, Theme.IconRail))
                 : UiKit.Pill("MarkerDisc", m.Rt, Theme.Ink800);
             bubble.name = "MarkerDisc";
@@ -244,7 +244,7 @@ namespace DeepMine
             bool plates = now < PlatesForSeconds;
             bool saleRelevant = saleVisits < VisitsToLearn || w.Player.Backpack.Fill01 >= 0.9f;
             bool upgradeRelevant = stationVisits < VisitsToLearn || (affordable && now - lastBuyAt >= UpgradeIdleSeconds);
-            markSale = step == TutorialController.Sell || saleRelevant ? MarkFull : (plates ? MarkPlate : MarkNone);
+            markSale = !w.ContinuousMining && step == TutorialController.Sell || saleRelevant ? MarkFull : (plates ? MarkPlate : MarkNone);
             markUpgrade = upgradeRelevant ? MarkFull : (plates ? MarkPlate : MarkNone);
             if (step >= 0 && step <= TutorialController.Sell)
             {

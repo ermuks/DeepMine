@@ -74,7 +74,17 @@ namespace DeepMine
             ghostDeck = MakeWhite("GhostDeck", 470);
             ghostEnd0 = MakeWhite("GhostEnd", 471);
             ghostEnd1 = MakeWhite("GhostEnd", 471);
+            ringView = MakeWhite("BrushRing", BrushOrder);
+            reserveView = MakeWhite("ReserveRing", BrushOrder - 1);
+            ringMaterial = new Material(Resources.Load<Shader>("DeepMineAimRing"));
+            ringView.sharedMaterial = reserveView.sharedMaterial = ringMaterial;
+            ringProperties = new MaterialPropertyBlock();
             HideAll();
+        }
+
+        private void OnDestroy()
+        {
+            if (ringMaterial != null) Destroy(ringMaterial);
         }
 
         private SpriteRenderer MakeWhite(string name, int order)
@@ -183,27 +193,36 @@ namespace DeepMine
         }
 
         private SpriteRenderer ringView;
-        private const int RingPixels = 128;
+        private SpriteRenderer reserveView;
+        private Material ringMaterial;
+        private MaterialPropertyBlock ringProperties;
+        private static readonly int RingShape = Shader.PropertyToID("_RingShape");
+        private static readonly int Stroke = Shader.PropertyToID("_Stroke");
+        private enum RingStyle { Solid, Approach, Reservation }
 
         /// <summary>
-        /// Stage rules: what a strike here takes, as a ring (the strike is a ragged circle, not a box). One sprite, a
-        /// bright line with a dark one outside it, scaled to the diameter.
+        /// Keep the footprint centred on the actual strike. The overlay adds room for ink and
+        /// confirmation ticks outside it. Its stroke is measured in screen pixels at every zoom.
         /// </summary>
-        public void ShowRing(double x, double y, double radius, Color c)
+        private void DrawRing(SpriteRenderer view, double x, double y, double radius, Color c, RingStyle style, bool hazard = false)
         {
-            if (ringView == null)
-            {
-                ringView = MakeWhite("BrushRing", BrushOrder);
-                ringView.sprite = BrushRingSprite();
-            }
-            float minRadius = BrushMinPixels * 0.5f * MetersPerPixel;
-            float size = 2f * Mathf.Max((float)radius, minRadius);
-            ringView.enabled = true;
-            ringView.color = c;
+            float mpp = MetersPerPixel;
+            float radiusPx = Mathf.Max((float)radius / mpp, BrushMinPixels * .5f);
+            float extentPx = radiusPx + (hazard ? 24f : style == RingStyle.Reservation ? 8f : 3f);
+            float size = 2f * extentPx * mpp;
+            ringProperties.SetVector(RingShape, new Vector4(extentPx, radiusPx, (float)style, hazard ? 1f : 0f));
+            ringProperties.SetColor(Stroke, c);
+            view.SetPropertyBlock(ringProperties);
+            view.transform.position = origin.ToUnity(x, y, 0f);
+            view.transform.localScale = new Vector3(size, size, 1f);
+            view.enabled = true;
+        }
+
+        public void ShowRing(double x, double y, double radius, Color c, bool inReach, bool hazard)
+        {
             RingX = x;
             RingY = y;
-            ringView.transform.position = origin.ToUnity(x, y, 0f);
-            ringView.transform.localScale = new Vector3(size, size, 1f);
+            DrawRing(ringView, x, y, radius, c, inReach ? RingStyle.Solid : RingStyle.Approach, hazard);
         }
 
         /// <summary>The pointer's ring: shown, and where (meters). Read by automation runs.</summary>
@@ -215,26 +234,13 @@ namespace DeepMine
         public double RingX;
         public double RingY;
 
-        private Sprite brushRingSprite;
-        private SpriteRenderer reserveView;
-
         /// <summary>
-        /// The place my miner is to dig (stage rules: one at a time), drawn like the pointer's ring, under it, in its own
-        /// colour; it stays where it is when the pointer moves on.
+        /// The reservation stays under the pointer. Its four outer ticks remain visible even
+        /// when the player leaves the cursor on the confirmed strike.
         /// </summary>
         public void ShowReserve(double x, double y, double radius, Color c)
         {
-            if (reserveView == null)
-            {
-                reserveView = MakeWhite("ReserveRing", BrushOrder - 1);
-                reserveView.sprite = BrushRingSprite();
-            }
-            float minRadius = BrushMinPixels * 0.5f * MetersPerPixel;
-            float size = 2f * Mathf.Max((float)radius, minRadius);
-            reserveView.enabled = true;
-            reserveView.color = c;
-            reserveView.transform.position = origin.ToUnity(x, y, 0f);
-            reserveView.transform.localScale = new Vector3(size, size, 1f);
+            DrawRing(reserveView, x, y, radius, c, RingStyle.Reservation);
         }
 
         public void HideReserve()
@@ -243,32 +249,6 @@ namespace DeepMine
             {
                 reserveView.enabled = false;
             }
-        }
-
-        private Sprite BrushRingSprite()
-        {
-            if (brushRingSprite == null)
-            {
-                Texture2D tex = new Texture2D(RingPixels, RingPixels, TextureFormat.RGBA32, false);
-                tex.filterMode = FilterMode.Bilinear;
-                Color32[] px = new Color32[RingPixels * RingPixels];
-                float mid = (RingPixels - 1) * 0.5f;
-                for (int j = 0; j < RingPixels; j++)
-                {
-                    for (int i = 0; i < RingPixels; i++)
-                    {
-                        float d = Mathf.Sqrt((i - mid) * (i - mid) + (j - mid) * (j - mid));
-                        float line = Mathf.Clamp01(1.6f - Mathf.Abs(d - (mid - 4f)));
-                        float ink = Mathf.Clamp01(1.6f - Mathf.Abs(d - (mid - 1.5f)));
-                        byte v = (byte)(255f * line);
-                        px[j * RingPixels + i] = new Color32(v, v, v, (byte)(255f * Mathf.Max(line, ink * 0.7f)));
-                    }
-                }
-                tex.SetPixels32(px);
-                tex.Apply(false, true);
-                brushRingSprite = Sprite.Create(tex, new Rect(0, 0, RingPixels, RingPixels), new Vector2(0.5f, 0.5f), RingPixels);
-            }
-            return brushRingSprite;
         }
 
         public void HideBrush()

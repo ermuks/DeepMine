@@ -20,7 +20,8 @@ namespace DeepMine
         private int roomStaff;
         private static readonly Rect DoorLeaf = new Rect(1704, 216, 160, 360);
         private RectTransform officeRoom, officeControls, officeTargets, officePrompt, officeLeaf, officeOpening;
-        private readonly OfficeProp[] officeProps = new OfficeProp[5];
+        // The bathhouse has its own permanent sign and button instead of a floating label.
+        private readonly OfficeProp[] officeProps = new OfficeProp[(int)OfficeItem.Bathhouse];
         private RectTransform officeLesson, guideArea;
         private OfficeDetails officeDetails;
         private bool officeLocked;
@@ -30,9 +31,10 @@ namespace DeepMine
         private Vector2 staffView;
         private int displayedCrew;
         private UiKit.UiButton skipCheck;
-        private UiKit.UiButton observeCrew;
+        private UiKit.UiButton observeCrew, manageCrew;
+        private bool reportCrewGrowth, reportFirstDraw;
         private Text panCaption;
-        private Image guideKey;
+        private Image guideKey, guideEye;
         private float officeSensitivity = 1f;
         private OfficeDiamondWipe commuteWipe;
         private const float RunSeconds = 6f;
@@ -165,23 +167,35 @@ namespace DeepMine
                 });
             }
 
-            var desk = Bind(OfficeItem.Desk, "Manager desk", new Rect(663, 210, 563, 199),
-                "upgrade", loc.T("stage.skills"), new Vector2(938, 316), 226, OpenNotebook);
-            // The lamp and the small notebook are part of the same work surface.
-            var lamp = UiKit.Flat("Reading lamp", desk.Bounds, Color.clear);
-            UiKit.Place(lamp.rectTransform, Vector2.zero, Vector2.zero, Vector2.zero,
-                new Vector2(31, 199), new Vector2(115, 94));
-            lamp.raycastTarget = true;
+            // The left drawer opens personal gear, the right one opens shared upgrades.
+            // Keep the old notebook link too, so Back returns to the actual entry point.
+            const float split = 119 * MineArt.OfficeDot;
+            var desk = Bind(OfficeItem.Desk, "Manager desk", new Rect(663, 210, split - 663, 199),
+                "backpack", EquipmentTitle(), new Vector2(808, 296), 208, OpenNotebook);
+            desk.AddSign(202);
+            var operations = Bind(OfficeItem.Operations, "Office management", new Rect(split, 210, 1226 - split, 199),
+                "coin", ColonyText("사무소 운영","Manage office","事務所経営"), new Vector2(1088, 296), 214, OpenSkillWeb);
+            operations.AddSign(210);
+            if (w.ContinuousMining) BuildMarketMonitor();
+            else
+            {
+                var lamp = UiKit.Flat("Reading lamp", desk.Bounds, Color.clear);
+                UiKit.Place(lamp.rectTransform, Vector2.zero, Vector2.zero, Vector2.zero,
+                    new Vector2(31, 199), new Vector2(115, 94));
+                lamp.raycastTarget = true;
+            }
             bool next = !w.ContinuousMining && !w.FinalStage && w.StageCleared && w.NextStageUnlocked;
-            Bind(OfficeItem.Door, "Office exit", new Rect(1683, 215, 206, 389), "pickaxe",
+            var door = Bind(OfficeItem.Door, "Office exit", new Rect(1683, 215, 206, 389), "pickaxe",
                 w.ContinuousMining ? JoinFieldText() : loc.T(next ? "stage.dig_next" : "stage.dig"),
-                new Vector2(1786, 174), 222, StartDig);
-            Bind(OfficeItem.Board, "Resume board", new Rect(1263, 311, 382, 291),
-                "recruit", loc.T("stage.resumes"), new Vector2(1454, 432), 198, () =>
+                new Vector2(1784, 284), 168, StartDig);
+            if (w.ContinuousMining) door.AddSign(158);
+            var board = Bind(OfficeItem.Board, "Resume board", new Rect(1263, 311, 382, 291),
+                "supplies", loc.T("stage.resumes"), new Vector2(1456, 356), 198, () =>
                 {
                     if (StageResumesOpen) OpenResumes();
                     else MineAudio.Cue("reject");
                 });
+            board.AddSign(182);
             Bind(OfficeItem.Window, "Mine window", new Rect(65, 430, 383, 217),
                 "exit", loc.T("stage.main"), new Vector2(254, 689), 202, ReturnToTitle);
             var ledger = Bind(OfficeItem.Ledger, "Relic ledger", new Rect(1076, 391, 119, 143),
@@ -190,6 +204,7 @@ namespace DeepMine
             hubRelicCount = ledger.Detail;
             RefreshRelicCounts();
             officeControls = OfficeLayer("Office controls", hubRoot);
+            if (w.ContinuousMining) BuildOfficeBathhouse();
             BuildStaff();
         }
 
@@ -203,11 +218,6 @@ namespace DeepMine
             UiKit.Place(title.rectTransform,Vector2.zero,Vector2.zero,Vector2.zero,
                 new Vector2(164,568),new Vector2(176,40));
             displayedCrew = w.Crew.ActiveCount;
-            hubCrewCount = UiKit.Line(behind,CrewCountText(),Theme.F18,Theme.Bone,TextAnchor.MiddleCenter);
-            hubCrewCount.name = "Crew total";
-            hubCrewCount.raycastTarget = false;
-            UiKit.Place(hubCrewCount.rectTransform,Vector2.zero,Vector2.zero,Vector2.zero,
-                new Vector2(1384,336),new Vector2(144,40));
 
             var cover = UiKit.Rect("Ledger on stand",behind).gameObject.AddComponent<RawImage>();
             UiKit.Place(cover.rectTransform,Vector2.zero,Vector2.zero,Vector2.zero,
@@ -219,20 +229,25 @@ namespace DeepMine
         private void BuildOfficeControls(RectTransform header)
         {
             BuildWorkshopLauncher();
-            // Keep the floor clear. Only the current wheel value temporarily replaces the hint.
+            BuildCrewLauncher();
+            // Keep the key visible. Its legend expands towards the left on inspection.
             var guide = UiKit.Rect("Office guide", officeControls);
-            UiKit.Place(guide, Vector2.right, Vector2.right, Vector2.right, new Vector2(-24,24), new Vector2(236,54));
+            UiKit.Place(guide, Vector2.right, Vector2.right, Vector2.right, new Vector2(-24,24), new Vector2(124,54));
             MineArt.ShiftPlate(guide);
             guideKey = MineArt.ShiftKey(guide,"Alt",56);
-            UiKit.Center(guideKey.rectTransform,-77,1,56,34);
+            UiKit.TopLeft(guideKey.rectTransform, 12, 9, 56, 34);
+            guideEye = UiKit.Icon(guide, UiKit.Ic("observe"), 32, Color.white);
+            guideEye.raycastTarget = false;
+            UiKit.TopLeft(guideEye.rectTransform, 78, 11, 32, 32);
             guideArea = guide;
             panCaption = UiKit.Line(guide, GuideText(), Theme.F18, Theme.Bone, TextAnchor.MiddleCenter);
             UiKit.Stretch(panCaption.rectTransform, 70, 2, 8, 0);
             panCaption.raycastTarget = false;
+            panCaption.enabled = false;
             panNotice = 0f;
             if (w.ContinuousMining)
             {
-                observeCrew = UiKit.Button(header, UiKit.Ic("map"), WatchFieldText(), Theme.F18,
+                observeCrew = UiKit.Button(header, UiKit.Ic("observe"), WatchFieldText(), Theme.F18,
                     ButtonKind.Secondary, () => WatchHaul());
                 observeCrew.Rt.name = "Observe mine";
                 MineArt.ShiftButton(observeCrew);
@@ -273,7 +288,7 @@ namespace DeepMine
         }
 
         private string JoinFieldText() => ColonyText("현장 합류", "Join crew", "現場合流");
-        private string WatchFieldText() => ColonyText("현장 보기", "Watch crew", "現場を見る");
+        private string WatchFieldText() => ColonyText("현장 관전", "Watch crew", "現場を観戦");
         private string GuideText() => ColonyText("소품 안내", "Show actions", "操作ガイド");
 
         private void PlaceObserveButton()
@@ -298,8 +313,10 @@ namespace DeepMine
         {
             staffView = hud.LogicalSize;
             float frame = staffView.x / RoomScale(staffView);
-            officePan.Frame((AnnexWidth + (RoomSize.x - frame) * (frame > RoomSize.x ? .87f : .68f)) /
-                Mathf.Max(1, OfficeWidth - frame));
+            float left = (RoomSize.x - frame) * (frame > RoomSize.x ? .87f : .68f);
+            // Keep the inset door sign readable at 4:3 without losing the window.
+            if (frame < RoomSize.x) left = Mathf.Max(left, Mathf.Min(364, DoorLeaf.xMax + 8 - frame));
+            officePan.Frame((AnnexWidth + left) / Mathf.Max(1, OfficeWidth - frame));
         }
 
         private static float RoomScale(Vector2 view)
@@ -308,7 +325,7 @@ namespace DeepMine
             // The extra ceiling and floor strips give us 205 units of vertical leeway.
             float height = view.y - 80;
             float standard = Mathf.Max(height / 952f, view.x * 1.04f / RoomSize.x);
-            float narrow = Mathf.Max(height / 1024f, view.x * 1.30f / RoomSize.x);
+            float narrow = Mathf.Max(height / 1024f, view.x * 1.26f / RoomSize.x);
             float wide = Mathf.Max(height / 884f, view.x * 1.03f / OriginalWidth);
             return Mathf.Max(view.x / OriginalWidth, Mathf.Min(wide, Mathf.Min(standard, narrow)));
         }
@@ -335,13 +352,54 @@ namespace DeepMine
             officeDetails.gameObject.SetActive(visible);
         }
 
+        // Sample real costs and stock with the mine report, not once per rendered frame.
+        private bool CanImproveCrew()
+        {
+            // One owned food suffices to test eligibility. All portions stop at the same promotion gate.
+            int food = 0;
+            while (food < SupplyCatalog.FoodCount && w.SupplyCount(food) == 0) ++food;
+            foreach (var worker in w.Crew.Workers)
+            {
+                if (worker.Dismissing || worker.Dismissed) continue;
+                if (w.CanPromote(worker) || (food < SupplyCatalog.FoodCount && w.FeedLimit(worker, food) > 0))
+                    return true;
+                for (int i = 0; i < trainingRows.Length; ++i)
+                {
+                    long price = w.StaffPrice(worker, (StaffStat)i);
+                    if (price > 0 && w.Wallet.CanAfford(price)) return true;
+                }
+            }
+            return false;
+        }
+
+        private void StyleOfficeActions(OfficeProp board)
+        {
+            // Once the first load arrives, the terminal takes over from Watch.
+            bool free = officeLesson == null && !w.CanInstallOilPipe;
+            bool live = free && w.ContinuousMining && host.TutorialStep < 0;
+            bool manage = manageCrew.Interactable && (w.ContinuousMining ? live && reportCrewGrowth : free);
+            bool supply = live && !manage && reportFirstDraw && !board.Locked;
+            bool watch = live && !manage && !supply && !host.IsPaused && observeCrew.Interactable &&
+                !stockLight.gameObject.activeSelf && w.StageNumber == 1 && !w.HasLeftOffice &&
+                w.DrawCount == 0 && w.Wallet.LifetimeEarnedCents.IsZero;
+            manageCrew.SetKind(manage ? ButtonKind.Primary : ButtonKind.Secondary);
+            observeCrew?.SetKind(watch ? ButtonKind.Primary : ButtonKind.Secondary);
+            board.SetSignPriority(supply);
+        }
+
         private void TickOffice(float dt)
         {
+            if (MarketOpen) return;
+            if (w.ContinuousMining) TickOfficeBathhouse();
+            if (BathhouseOpen) return;
             if (TickStaff(dt)) return;
             int count=w.Crew.ActiveCount;
             bool showWorkshop = ShowWorkshopLauncher;
             if (workshopLauncher.gameObject.activeSelf != showWorkshop)
+            {
                 workshopLauncher.gameObject.SetActive(showWorkshop);
+                PlaceCrewLauncher(showWorkshop);
+            }
             if (staffView != hud.LogicalSize || count != roomStaff)
             {
                 PlaceObserveButton();
@@ -366,7 +424,7 @@ namespace DeepMine
                     ColonyText("복귀 후 이용 가능", "Available after return", "帰還後に利用可能") : loc.T("stage.resumes"));
             }
 
-            bool ready = !stageBusy && !ColonyMapOpen && !ConfirmOpen && !RelicRewardOpen;
+            bool ready = !stageBusy && !ColonyMapOpen && !ConfirmOpen;
             Vector2 view = hud.LogicalSize;
             if (ready)
             {
@@ -392,7 +450,8 @@ namespace DeepMine
             if (displayedCrew != officeActors.WaitingCount)
             {
                 displayedCrew = officeActors.WaitingCount;
-                hubCrewCount.text = CrewCountText();
+                hubCrewCount.text = UiFmt.Count(w.Crew.ActiveCount);
+                manageCrew.SetInteractable(displayedCrew > 0);
             }
             float scale = officeRoom.localScale.x;
             Vector2 origin = -officeRoom.anchoredPosition / scale;
@@ -402,6 +461,16 @@ namespace DeepMine
             bool all = inspect && ((keyboard != null && keyboard.leftAltKey.isPressed) ||
                 RectTransformUtility.RectangleContainsScreenPoint(guideArea, host.PointerScreen,
                     ViewSize.Offscreen ? host.CameraCtl.Cam : null));
+            bool expand = all || panNotice > 0;
+            if (panCaption.enabled != expand)
+            {
+                panCaption.enabled = expand;
+                guideEye.enabled = !expand;
+                guideArea.sizeDelta = new Vector2(expand ? 236 : 124, 54);
+            }
+            if (w.ContinuousMining) ShowReportNames(all || (inspect &&
+                RectTransformUtility.RectangleContainsScreenPoint(officeReport, host.PointerScreen,
+                    ViewSize.Offscreen ? host.CameraCtl.Cam : null)));
             int hover = -1, lesson = -1, available = 0;
             for (int i = 0; i < officeProps.Length; i++)
             {
@@ -411,10 +480,35 @@ namespace DeepMine
                 if (inspect && officeLesson == prop.Bounds) lesson = i;
                 prop.ShowLabel(all || (inspect && prop.Hovered), visible);
             }
+            // Alt clamps labels to the viewport. Stack the two desk labels only
+            // if a cropped view would place them on top of each other.
+            if (all)
+            {
+                var left = officeProps[(int)OfficeItem.Desk].Label;
+                var right = officeProps[(int)OfficeItem.Operations].Label;
+                if (right.anchoredPosition.x - left.anchoredPosition.x < (left.rect.width + right.rect.width) * .5f)
+                    right.anchoredPosition += Vector2.down * 56;
+            }
+            if (ready && w.ContinuousMining && bathDoor.Interactable)
+            {
+                available |= 1 << (int)OfficeItem.Bathhouse;
+                if (inspect && bathDoor.Fx.Hover) hover = (int)OfficeItem.Bathhouse;
+            }
+            if (w.ContinuousMining)
+            {
+                TickMarketMonitor(all);
+                if (ready) available |= 1 << (int)OfficeItem.Market;
+                if (inspect && marketDoor.Fx.Hover) hover = (int)OfficeItem.Market;
+                if (inspect && (officeLesson == marketDoor.Rt ||
+                    (host.TutorialStep < 0 && w.Market.Trades == 0 && stockLight.gameObject.activeSelf &&
+                     !reportCrewGrowth && !reportFirstDraw && !w.CanInstallOilPipe)))
+                    lesson = (int)OfficeItem.Market;
+            }
             officeActors.RespectCaptions(officeProps);
             bool teaching = hover < 0 && !all && lesson >= 0;
             int focus = teaching ? lesson : hover;
             if (focus >= 0 && (available & (1 << focus)) == 0) focus = -1;
+            StyleOfficeActions(board);
             officeDetails.Tick(available, focus,
                 inspect && !all && hover < 0 && !teaching && !DeviceSettings.ReduceMotion, dt);
         }

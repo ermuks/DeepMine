@@ -16,51 +16,21 @@ namespace DeepMine
         public int LanternScanPercent => ScanBoost(LanternRank);
         public int LanternSignalMeters => SignalBoost(LanternRank);
 
-        // Supply exactly the same coarse bearing to the HUD and to auto-play.
-        // Neither helper moves the find or alters the 10 m exposure rule.
+        // Older playthroughs ask for a steering vector. No deposit can steer
+        // a miner now that only excavation depth unlocks relics.
         public bool RelicBearing(out int side, out int vertical) =>
             RelicBearing(out side, out vertical, out _);
 
-        public bool RelicBearing(out int side, out int vertical, out int band) =>
-            SenseRelic(out side, out vertical, out band) >= 0;
-
-        // Preserve the four navigation bands. A trained lantern also distinguishes
-        // distant signals in 5 m steps, never revealing the buried cell itself.
         public bool RelicBearing(out int side, out int vertical, out int band, out int farRange)
         {
-            int site = SenseRelic(out side, out vertical, out band);
             farRange = 0;
-            if (site < 0) return false;
-            if (band == 4 && LanternSignalMeters > 0)
-            {
-                double dx = (Relics[site].BuriedX + .5) * WorldConstants.CellSize - Player.Motor.X;
-                double dy = (Relics[site].BuriedY + .5) * WorldConstants.CellSize - Player.Motor.Y;
-                farRange = 5 * (int)(Math.Sqrt(dx * dx + dy * dy) / 5);
-            }
-            return true;
+            return RelicBearing(out side, out vertical, out band);
         }
 
-        private int SenseRelic(out int side, out int vertical, out int band)
+        public bool RelicBearing(out int side, out int vertical, out int band)
         {
             side = vertical = band = 0;
-            if (!StageRules || Player == null || SurveyRadius <= 0) return -1;
-            double nearest = SurveyRadius * SurveyRadius;
-            int found = -1;
-            for (int i = 0; i < Relics.Length; ++i)
-            {
-                RelicState item = Relics[i];
-                if (item == null || item.Revealed || item.Owned || item.BuriedY < StageFloorCellY) continue;
-                double dx = (item.BuriedX + .5) * WorldConstants.CellSize - Player.Motor.X;
-                double dy = (item.BuriedY + .5) * WorldConstants.CellSize - Player.Motor.Y;
-                double d = dx * dx + dy * dy;
-                if (d > nearest) continue;
-                found = i;
-                nearest = d;
-                side = Math.Abs(dx) < Math.Max(2, Math.Abs(dy) * .4) ? 0 : Math.Sign(dx);
-                vertical = Math.Abs(dy) < Math.Max(2, Math.Abs(dx) * .4) ? 0 : Math.Sign(dy);
-                band = d < 8 * 8 ? 1 : d < 15 * 15 ? 2 : d < 25 * 25 ? 3 : 4;
-            }
-            return found;
+            return false;
         }
 
         // The normal sale pipeline preserves rounded prices, rare materials

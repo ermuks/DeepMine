@@ -472,7 +472,7 @@ namespace DeepMine.Tests
         }
 
         [Test]
-        public void ThreeDistinctSellersTriggerGlassAndSealHatchesOncePerStage()
+        public void ThreeDistinctDeliveriesTriggerGlassButSealDoesNotHireUnasked()
         {
             var w = Shift(3);
             w.Relics[RelicCatalog.Seal].Owned = true;
@@ -488,13 +488,13 @@ namespace DeepMine.Tests
             Assert.AreEqual(3, crew.Count);
             w.RestoreStage(1, false, 540, 0, 0);
             w.StartStage();
-            Assert.AreEqual(4, crew.Count);
-            Assert.AreEqual(1, w.CrewHatches);
+            Assert.AreEqual(3, crew.Count);
+            Assert.Zero(w.CrewHatches);
             Assert.Zero(w.CrewRushSeconds);
             for (int i = 0; i < 18; ++i) Sell(w, crew[0]);
             w.RestoreStage(1, false, 540, 0, 0);
             w.StartStage();
-            Assert.AreEqual(4, crew.Count);
+            Assert.AreEqual(3, crew.Count);
         }
     }
 }

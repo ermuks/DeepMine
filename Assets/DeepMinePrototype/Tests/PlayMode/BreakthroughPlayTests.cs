@@ -75,6 +75,45 @@ namespace DeepMine.Tests
             }
         }
 
+        [UnityTest]
+        public IEnumerator FinalStratumPointsToOilInsteadOfANonexistentPost()
+        {
+            bool previous = GameBootstrap.TestMode;
+            GameBootstrap.TestMode = true;
+            try
+            {
+                SceneManager.LoadScene("Assets/DeepMinePrototype/Scenes/Main.unity");
+                for (int i = 0; i < 24; ++i) yield return null;
+                var host = GameBootstrap.Instance;
+                host.CloseMainMenu();
+                host.EndTutorial();
+                host.SetLanguage(Language.Korean);
+                if (host.IsPaused) host.TogglePause();
+                var w = host.World;
+                w.RestoreStage(w.FinalStageNumber - 1, false, 800, -89980, 0);
+                w.ResumeCargoRun(null);
+                yield return new WaitForSecondsRealtime(1.1f);
+                GameObject.Find("Observe mine").GetComponent<Button>().onClick.Invoke();
+                yield return StagePlayWait.AfterDeparture(host);
+                yield return null;
+                long floor = w.StageFloorCellY;
+                Assert.AreEqual(-90000, floor);
+                w.Terrain.BeginBatch();
+                try { w.Terrain.SetCell(800, floor, w.Defs.Materials.IdOf("Stone")); }
+                finally { w.Terrain.EndBatch(); }
+                var shape = MiningShape.Make(MiningShapeType.Square, 1, 1, 800, floor, 0, -1);
+                var result = w.Mining.Strike(shape, w.Player.Gate, w.Player.Backpack, new StrikeResult(w.Defs.Materials.Count));
+                w.OnStrikeCompleted(w.Player, shape, result);
+                yield return new WaitForSecondsRealtime(.35f);
+                Assert.True(w.FinalStage && !w.OilFieldReached);
+                var banner = GameObject.Find("DeepRush").GetComponentInChildren<Text>().text;
+                StringAssert.Contains("900 m", banner);
+                StringAssert.Contains("유전까지 100 m", banner);
+                Capture("rush-oil-goal");
+            }
+            finally { GameBootstrap.TestMode = previous; }
+        }
+
         static void Capture(string name)
         {
             string dir = GameBootstrap.Arg("-dmLobbyFrames");

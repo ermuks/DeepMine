@@ -171,6 +171,8 @@ namespace DeepMine
         public bool oilPipeInstalled;
         public long relicSeed; // Zero in saves with the old, stage-assigned locations.
         public RelicState[] relics;
+        public int relicMinedCm;
+        public long relicExtraCells;
         public ColonySave colony;
         public ExplorationSave exploration;
         public int expeditionKit; // Only a legacy benefit, never a new selection.
@@ -187,6 +189,7 @@ namespace DeepMine
         public int stageNumber;
         public bool stageCleared;
         public string pendingHeartSales;
+        public OreMarketSave market;
         public long stageDeepX;
         public long stageDeepY;
         public int stagePost;
@@ -195,6 +198,8 @@ namespace DeepMine
         public WorkshopSave workshop;
         public DrawSave draws;
         public SupplySave supplies;
+        public BakerySave bakery; // Migration only. All new saves use bathhouse.
+        public BathhouseSave bathhouse;
         /// <summary>Highest stage paid for (absent in older saves = 0: they had no prices, see Apply).</summary>
         public int stageUnlocked;
         /// <summary>Table 2 introduced the longer depth bands. Earlier saves have 0 or 1.</summary>
@@ -251,6 +256,8 @@ namespace DeepMine
     /// </summary>
     public static class SaveSystem
     {
+        internal const string MainSlot = "slot0";
+
         /// <summary>What one nav cell of climbing frame cost while it was bought (footingCostPerCellCents then).</summary>
         private const long LegacyFootingCents = 100;
         public static string DefaultDirectory
@@ -288,6 +295,8 @@ namespace DeepMine
             d.goalReached = w.GoalReached;
             d.oilPipeInstalled = w.OilPipeInstalled;
             d.relics = w.CaptureRelics();
+            d.relicMinedCm = w.RelicMinedCm;
+            d.relicExtraCells = w.RelicExtraCells;
             d.colony = w.CaptureColony();
             d.exploration = w.CaptureExploration();
             d.expeditionKit = w.LegacyToolId;
@@ -305,8 +314,10 @@ namespace DeepMine
             d.workshop = w.CaptureWorkshop();
             d.draws = w.CaptureDraws();
             d.supplies = w.CaptureSupplies();
+            d.bathhouse = w.CaptureBathhouse();
             d.stageCleared = w.StageCleared;
             d.pendingHeartSales = w.PendingHeartSales.ToString();
+            d.market = w.Market.Capture();
             d.stageDeepX = w.StageDeepCellX;
             d.stageDeepY = w.StageDeepCellY;
             d.stagePost = w.StagePostId;
@@ -570,7 +581,11 @@ namespace DeepMine
             w.Recruitment.NextResumeAt = d.recruitUnlocked ? d.nextResumeAt : double.MaxValue;
             w.Recruitment.Serial = d.resumeSerial;
             w.Recruitment.HiredCount = d.hiredCount;
-            w.RestoreRelics(d.relics, unchecked((ulong)d.relicSeed));
+            // Stage depth may include an open cave or omit the sweep of a strike.
+            // Only position-based legacy saves lack an exact excavation depth.
+            long relicY = d.relics != null && Array.Exists(d.relics, r => r != null && r.FindAtCm > 0)
+                ? -(long)Math.Max(0, d.relicMinedCm) : d.stageDeepY;
+            w.RestoreRelics(d.relics, unchecked((ulong)d.relicSeed), relicY, d.relicExtraCells);
             w.RestoreColony(d.colony);
             w.RestoreExploration(d.exploration);
             w.RestoreLegacyTool(d.stageNumber >= 2 || d.workerGradeVersion > 0 ? d.expeditionKit : -1);
@@ -578,6 +593,7 @@ namespace DeepMine
             w.RestoreCrewLife(d.crewLife);
             w.RestoreDraws(d.draws);
             w.RestoreSupplies(d.supplies,d.cargoRun!=null && d.cargoRun.run>0);
+            w.RestoreBathhouse(d.bathhouse, d.bakery);
             w.ApplyAllStats();
             // Upgrades and tools are back: an old save's crew power decides its workers' start level (once; the next save stores levels).
             int legacyStart = ProgressionMigration.Begin(w, d);
@@ -665,7 +681,9 @@ namespace DeepMine
             // Older interrupted saves can prove a second run even on stage one.
             w.RestoreCommute(d.hasLeftOffice || interrupted?.run > 1, d.skipCommute);
             w.RestoreMineLamp(d.mineLamp);
-            w.PendingHeartSales = !w.HasRelic(RelicCatalog.Heart) && BigInteger.TryParse(d.pendingHeartSales, out var previousSales)
+            w.Market.Restore(d.market);
+            w.Sales.SalesCount = w.Market.Trades;
+            w.PendingHeartSales = !w.ContinuousMining && !w.HasRelic(RelicCatalog.Heart) && BigInteger.TryParse(d.pendingHeartSales, out var previousSales)
                 ? BigInteger.Max(0, BigInteger.Min(w.Wallet.LifetimeEarnedCents, previousSales)) : BigInteger.Zero;
             w.HiresThisRound = Math.Max(0, d.stageHires);
             if (w.StageRules) unlocked = Math.Min(unlocked, w.FinalStageNumber);
@@ -832,7 +850,7 @@ namespace DeepMine
                 {
                     dir = DefaultDirectory;
                 }
-                main = SlotPath(dir, "slot0");
+                main = SlotPath(dir, MainSlot);
                 if (!File.Exists(main) && !File.Exists(main + ".bak"))
                 { return; }
             }

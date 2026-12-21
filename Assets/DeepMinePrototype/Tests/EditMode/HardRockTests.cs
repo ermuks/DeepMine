@@ -1,57 +1,11 @@
 using System;
-using System.IO;
-using System.Reflection;
-using System.Runtime.CompilerServices;
 using NUnit.Framework;
 
 namespace DeepMine.Tests
 {
-    /// <summary>Shared set-up of the WP6u tests. Hub patches are detected from the source, so a missing patch is an Ignore with its name.</summary>
+    /// <summary>Common world, terrain and worker setup for hard-rock and upgrade tests.</summary>
     public static class HardKit
     {
-        private static readonly ConditionalWeakTable<GameWorld, HardRockService> Own = new ConditionalWeakTable<GameWorld, HardRockService>();
-
-        /// <summary>The world's service; before the GameWorld patch, one made here and set as the world's effect gate.</summary>
-        public static HardRockService Of(GameWorld w)
-        {
-            FieldInfo f = typeof(GameWorld).GetField("HardRock");
-            if (f != null)
-            { return (HardRockService)f.GetValue(w); }
-            HardRockService s;
-            if (!Own.TryGetValue(w, out s))
-            {
-                s = new HardRockService(w);
-                Own.Add(w, s);
-                w.Upgrades.EffectGate = s;
-            }
-            return s;
-        }
-
-        public static bool Has(string relative, string text)
-        {
-            return File.ReadAllText(Path.Combine("Assets/DeepMinePrototype", relative)).Contains(text);
-        }
-
-        public static void NeedSwingPatch()
-        {
-            if (typeof(GameWorld).GetField("HardRock") == null)
-            {
-                Assert.Ignore("needs patch WP6u_to_WP2b 1-a/1-b (GameWorld.HardRock)");
-            }
-            if (!Has("Scripts/Characters/Agent.cs", "HardRock.PlanSwing"))
-            {
-                Assert.Ignore("needs patch WP6u_to_WP4a 2-a (Agent.BeginSwing calls HardRock.PlanSwing)");
-            }
-        }
-
-        public static void NeedMoveSpeedPatch()
-        {
-            if (!Has("Scripts/Core/GameWorld.cs", "UpgradeOr(\"crew.moveSpeed\""))
-            {
-                Assert.Ignore("needs patch WP6u_to_WP2b 1-c (WorkerStatsOf multiplies crew.moveSpeed)");
-            }
-        }
-
         public static GameWorld World(ulong seed)
         {
             GameWorld w = TestWorlds.NewWithoutCaves(seed);
@@ -157,7 +111,7 @@ namespace DeepMine.Tests
         {
             // U1. step 500, cap 4000. P3: H1,3 -> 1000, H4 -> 1500, H5 -> 2000, H6 -> 2500, H7 -> 3000, H9 -> 4000, H12 -> 4000.
             GameWorld w = HardKit.World(601);
-            HardRockService s = HardKit.Of(w);
+            HardRockService s = w.HardRock;
             Assert.AreEqual(3, s.CrewPower);
             Assert.AreEqual(1000, s.PermilleOf(HardKit.Mat(w, "Soil")));
             Assert.AreEqual(1000, s.PermilleOf(HardKit.Mat(w, "Stone")));
@@ -186,7 +140,7 @@ namespace DeepMine.Tests
         {
             // U2. Basalt 6 + stone 4 at P3 -> (6 x 2000 + 4 x 1000) / 10 = 1600.
             GameWorld w = HardKit.World(602);
-            HardRockService s = HardKit.Of(w);
+            HardRockService s = w.HardRock;
             long[] by = new long[w.Defs.Materials.Count];
             Assert.AreEqual(1000, s.MeanPermille(by, 3), "nothing removed");
             by[HardKit.Mat(w, "Basalt")] = 6;
@@ -204,7 +158,6 @@ namespace DeepMine.Tests
         public void SwingTimeFollowsPredictedHardness()
         {
             // U3. Lv30, first swing at basalt. P3: 2.0 s, blow at 1.10 s. P5: 1.0 s, blow at 0.55 s.
-            HardKit.NeedSwingPatch();
             GameWorld w = HardKit.World(603);
             WorkerAgent a = HardKit.Hire(w, 30);
             long fx;
@@ -237,7 +190,6 @@ namespace DeepMine.Tests
         public void IronSwingIsOneAndAHalf()
         {
             // U18. Lv30, P3, iron (hardness 4): 1.5 x base.
-            HardKit.NeedSwingPatch();
             GameWorld w = HardKit.World(618);
             WorkerAgent a = HardKit.Hire(w, 30);
             long fx;
@@ -253,7 +205,7 @@ namespace DeepMine.Tests
         {
             // U21. The player's swing has no hard factor, and its power gate is as before.
             GameWorld w = HardKit.World(621);
-            HardRockService s = HardKit.Of(w);
+            HardRockService s = w.HardRock;
             PlayerAgent p = w.Player;
             // Away from the camp: its foundations are protected cells.
             TestWorlds.PlaceAt(w, p, 60.0, 0.0);
@@ -286,7 +238,7 @@ namespace DeepMine.Tests
         {
             // U4, base 1.0 s, same work spot unless stated.
             GameWorld w = HardKit.World(604);
-            HardRockService s = HardKit.Of(w);
+            HardRockService s = w.HardRock;
             byte stone = HardKit.Mat(w, "Stone");
             WorkerAgent a = HardKit.Hire(w, 50);
             long fx;
@@ -358,7 +310,6 @@ namespace DeepMine.Tests
         {
             // U5. Range L14 (257 x 257): the large-job path. Stone: as before. Basalt at P3: blow at 1.10 x base, the
             // swing ends the frame the job completes (no extra wait on top of the predicted length).
-            HardKit.NeedSwingPatch();
             GameWorld w = HardKit.World(605);
             w.Upgrades.SetLevel("crew.range", 14);
             w.ApplyAllStats();
@@ -379,7 +330,7 @@ namespace DeepMine.Tests
             Assert.Greater(a.LastStrike.Removed, 20000);
 
             GameWorld w2 = HardKit.World(605);
-            HardRockService s2 = HardKit.Of(w2);
+            HardRockService s2 = w2.HardRock;
             w2.Upgrades.SetLevel("crew.range", 14);
             w2.ApplyAllStats();
             WorkerAgent b = HardKit.Hire(w2, 30);
@@ -399,7 +350,7 @@ namespace DeepMine.Tests
         {
             // U6. crew.power L10 (P13) and range L14 give a Lv1 or Lv9 worker no stone; Lv10 mines it.
             GameWorld w = HardKit.World(606);
-            HardRockService s = HardKit.Of(w);
+            HardRockService s = w.HardRock;
             w.Upgrades.SetLevel("crew.power", 10);
             w.Upgrades.SetLevel("crew.range", 14);
             w.ApplyAllStats();
@@ -446,7 +397,7 @@ namespace DeepMine.Tests
 
             // Lv20 at P3: copper goes (at 1500 permille), basalt stays level-blocked.
             GameWorld w2 = HardKit.World(606);
-            HardRockService s2 = HardKit.Of(w2);
+            HardRockService s2 = w2.HardRock;
             w2.Upgrades.SetLevel("crew.range", 2);
             w2.ApplyAllStats();
             WorkerAgent c = HardKit.Hire(w2, 20);
@@ -471,7 +422,7 @@ namespace DeepMine.Tests
         {
             // U7.
             GameWorld w = HardKit.World(607);
-            HardRockService s = HardKit.Of(w);
+            HardRockService s = w.HardRock;
             UpgradeDef power = w.Defs.GetUpgrade("crew.power");
             byte stone = HardKit.Mat(w, "Stone");
             byte basalt = HardKit.Mat(w, "Basalt");
@@ -574,7 +525,7 @@ namespace DeepMine.Tests
         {
             // U7 (d), (e), (f), (h): the reason shown, never the sale rule.
             GameWorld w = HardKit.World(617);
-            HardRockService s = HardKit.Of(w);
+            HardRockService s = w.HardRock;
             UpgradeDef power = w.Defs.GetUpgrade("crew.power");
             byte stone = HardKit.Mat(w, "Stone");
             byte basalt = HardKit.Mat(w, "Basalt");
@@ -627,7 +578,7 @@ namespace DeepMine.Tests
         {
             // U16. The icon is the hard ore that costs the mix the most time; old digging fades x0.9 a snapshot.
             GameWorld w = HardKit.World(616);
-            HardRockService s = HardKit.Of(w);
+            HardRockService s = w.HardRock;
             byte basalt = HardKit.Mat(w, "Basalt");
             byte copper = HardKit.Mat(w, "CopperOre");
             s.AddMined(basalt, 100);
@@ -653,7 +604,7 @@ namespace DeepMine.Tests
         {
             // The Struck path: worker cells enter the mix, and the first snapshot is taken at 500 cells, not before.
             GameWorld w = HardKit.World(619);
-            HardRockService s = HardKit.Of(w);
+            HardRockService s = w.HardRock;
             byte basalt = HardKit.Mat(w, "Basalt");
             WorkerAgent a = HardKit.Hire(w, 30);
             StrikeResult r = new StrikeResult(w.Defs.Materials.Count);
@@ -677,14 +628,13 @@ namespace DeepMine.Tests
         public void HardRockEndToEnd()
         {
             // U17 (a): Lv30 in basalt, range 0. Swing time per removed cell at P3 is twice that at P5.
-            HardKit.NeedSwingPatch();
             float perCell3 = TimePerCell(0);
             float perCell5 = TimePerCell(2);
             Assert.AreEqual(2.0f, perCell3 / perCell5, 0.1f);
             // (b): 5 x 5 blows on a face that flips between stone and basalt, so the same-spot prediction is wrong every
             // time. Sum of swing lengths = base x sum of the real means - the account left over.
             GameWorld w = HardKit.World(627);
-            HardRockService s = HardKit.Of(w);
+            HardRockService s = w.HardRock;
             w.Upgrades.SetLevel("crew.range", 2);
             w.ApplyAllStats();
             WorkerAgent a = HardKit.Hire(w, 30);
@@ -740,7 +690,7 @@ namespace DeepMine.Tests
             // U15 at the service: planning and settling 200,000 swings of 50 workers allocates nothing, with the
             // hard factor on or bypassed. (The 5,000-worker frame A/B is WP8's.)
             GameWorld w = HardKit.World(615);
-            HardRockService s = HardKit.Of(w);
+            HardRockService s = w.HardRock;
             byte basalt = HardKit.Mat(w, "Basalt");
             WorkerAgent[] crew = new WorkerAgent[50];
             for (int i = 0; i < crew.Length; i++)
@@ -812,7 +762,7 @@ namespace DeepMine.Tests
         {
             // The account table would otherwise grow by one entry per worker ever hired (Ids only go up).
             GameWorld w = HardKit.World(617);
-            HardRockService s = HardKit.Of(w);
+            HardRockService s = w.HardRock;
             WorkerAgent stay = HardKit.Hire(w, 30);
             WorkerAgent leave = HardKit.Hire(w, 30);
             long fx;

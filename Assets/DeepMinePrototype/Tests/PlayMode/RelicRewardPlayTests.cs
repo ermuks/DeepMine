@@ -27,7 +27,7 @@ namespace DeepMine.Tests
             float until = UiTime.Now + seconds;
             float deadline = Time.realtimeSinceStartup + 12f;
             while (UiTime.Now < until && Time.realtimeSinceStartup < deadline) yield return null;
-            Assert.GreaterOrEqual(UiTime.Now, until, "Title animation clock stalled");
+            Assert.GreaterOrEqual(UiTime.Now, until, "Pickup clock stalled");
             yield return null;
             string folder = GameBootstrap.Arg("-dmLobbyFrames");
             if (name != null && !string.IsNullOrEmpty(folder))
@@ -54,74 +54,49 @@ namespace DeepMine.Tests
             return Regex.Replace(label.text, @"<[^>]+>|\s+", "");
         }
 
-        private static void Check(FrontEnd front, int id, int index, int count, string lang = "ko")
+        [UnityTest]
+        public IEnumerator MarketKeepsItsControlsWhenCrewDiscoversRelic()
         {
-            Assert.IsTrue(front.RelicRewardOpen);
-            Assert.IsNull(GameObject.Find("Switchboard"));
-#if UNITY_EDITOR
-            Assert.IsFalse(front.MenuAudioOpen);
-            Assert.IsFalse(front.MenuAudioButton.gameObject.activeInHierarchy);
-#endif
-            Assert.AreEqual(index, front.RewardIndex);
-            var hero = GameObject.Find("RewardHero").GetComponent<Image>();
-            Assert.NotNull(hero.sprite);
-            var light = GameObject.Find("Mineral light").GetComponent<Graphic>();
-            Assert.IsNotNull(light.canvasRenderer);
-            Assert.IsTrue(light.isActiveAndEnabled && !light.raycastTarget);
-            Assert.AreSame(UiKit.Ic("relic_" + id), hero.sprite);
-            Assert.GreaterOrEqual(hero.rectTransform.rect.width, 192);
-            Assert.AreEqual(0f, hero.rectTransform.anchoredPosition.x, .01f);
-            Assert.AreEqual(1f, hero.rectTransform.localScale.x, .01f);
-            Assert.AreEqual(1f, hero.color.a, .01f);
-            if (lang == "ko") Assert.AreEqual("유물획득!", Label("RewardTitle"));
-            Assert.AreEqual(RelicCatalog.Name(id, lang).Replace(" ", ""), Label("RewardName"));
-            Assert.AreEqual(RelicCatalog.Effect(id, lang).Replace(" ", ""), Label("RewardEffect"));
-            if (count > 1) Assert.AreEqual($"{index + 1}/{count}", Label("RewardPosition"));
-        }
-
-        private static GameWorld Reload(GameWorld w)
-        {
-            var data = SaveSystem.Read(GameBootstrap.ActiveSaveDir, "slot0");
-            Assert.NotNull(data);
-            var loaded = new GameWorld(w.Defs, w.Seed);
-            loaded.NewGame();
-            SaveSystem.Apply(loaded, data);
-            return loaded;
-        }
-
-        // Optional deterministic capture of the same live canvas used by players.
-        private static IEnumerator Film(FrontEnd front, int count)
-        {
-            string folder = GameBootstrap.Arg("-dmRewardFilm");
-            if (string.IsNullOrEmpty(folder) || (count != 1 && count != 20)) yield break;
-            float oldStep = UiTime.FixedStep;
-            int fps = Time.captureFramerate;
+            bool previous = GameBootstrap.TestMode;
+            GameBootstrap.TestMode = true;
             try
             {
-                Time.captureFramerate = 30;
-                UiTime.FixedStep = 1f / 30;
-                for (int f=0; f < (count == 1 ? 72 : 158); ++f)
-                {
-                    if (count == 20)
-                    {
-                        if (f == 52) Click(front.RewardSlotRect(4));
-                        if (f == 88) Click(front.RewardSlotRect(17));
-                        if (f == 124) Click(front.RewardSlotRect(0));
-                    }
-                    yield return null;
-                    ViewSize.Capture(Path.Combine(folder, "batch" + count, f.ToString("D3")+".png"));
-                }
+                SceneManager.LoadScene("Assets/DeepMinePrototype/Scenes/Main.unity");
+                for (int i=0; i<24; ++i) yield return null;
+                var host = GameBootstrap.Instance;
+                host.CloseMainMenu();
+                host.EndTutorial();
+                if (host.IsPaused) host.TogglePause();
+                yield return Frame(null,1.25f);
+                var front = host.Hud.Front;
+                Click((RectTransform)GameObject.Find("Open market").transform);
+                yield return Frame(null,.25f);
+                Assert.IsTrue(front.MarketOpen);
+                var w = host.World;
+                w.Relics[RelicCatalog.Wheel].Revealed = true;
+                w.Tick(1f/60f);
+                yield return Frame("market",.42f);
+                Assert.IsTrue(front.MarketOpen && front.RelicNoticeVisible);
+                var rt = (RectTransform)GameObject.Find("Relic discovery").transform;
+                Assert.IsFalse(rt.GetComponent<CanvasGroup>().blocksRaycasts);
+                var panel = (RectTransform)GameObject.Find("Market panel").transform;
+                Assert.GreaterOrEqual(rt.TransformPoint(rt.rect.min).y, panel.TransformPoint(panel.rect.max).y);
+                Click((RectTransform)GameObject.Find("Market close").transform);
+                yield return Frame(null,.32f);
+                Assert.IsFalse(front.MarketOpen);
+                var snapshot = SaveSystem.Capture(w, null);
+                host.InitAll(snapshot);
+                host.CloseMainMenu();
+                yield return Frame(null,.65f);
+                Assert.IsTrue(host.World.HasRelic(RelicCatalog.Wheel));
+                Assert.IsFalse(host.Hud.Front.RelicNoticeVisible);
             }
-            finally
-            {
-                UiTime.FixedStep = oldStep;
-                Time.captureFramerate = fps;
-            }
+            finally { GameBootstrap.TestMode = previous; }
         }
 
-        [UnityTest] public IEnumerator AutomaticPickupWaitsForTheTitlePresentation() => Play(1, "single");
-        [UnityTest] public IEnumerator TwoClaimsSurviveLanguageChanges() => Play(2, "double");
-        [UnityTest] public IEnumerator ReducedMotionBatchCanBeDismissedTogether() => Play(6, "batch");
+        [UnityTest] public IEnumerator PickupAppearsImmediatelyInField() => Play(1, "single");
+        [UnityTest] public IEnumerator OfficePickupSurvivesLanguageChanges() => Play(2, "double");
+        [UnityTest] public IEnumerator ReducedMotionBatchIsNotModal() => Play(6, "batch");
         [UnityTest] public IEnumerator FullCollectionAllowsDirectSelection() => Play(20, "full");
 
         private static IEnumerator Play(int count, string shot)
@@ -139,118 +114,85 @@ namespace DeepMine.Tests
                 var host = GameBootstrap.Instance;
                 host.SetLanguage(Language.Korean);
                 host.CloseMainMenu();
+                host.EndTutorial();
                 if (host.IsPaused) host.TogglePause();
                 var w = host.World;
                 var front = host.Hud.Front;
-                if (w.StagePhase == StagePhase.Hub) w.StartStage();
-                yield return Frame(null, .6f);
-                Assert.AreEqual(0, w.RelicCount);
-
-                int first = count == 1 ? RelicCatalog.Seed : Order[0];
-                if (count == 1)
+                if (count == 1 || count == 6)
                 {
-                    w.Relics[first].Revealed = true;
-                    yield return Frame(null, .25f);
-                    Assert.IsTrue(w.HasRelic(first));
-                    Click(front.RelicBookButtonRect);
-                    Click(front.RelicSlotRect(first));
-                    Assert.IsTrue(w.HasRelic(first) && front.RelicBookOpen);
-                    Assert.IsFalse(front.RelicRewardOpen);
-                    Click(front.RelicCloseRect);
+                    if (w.StagePhase == StagePhase.Hub) w.StartStage();
+                    yield return StagePlayWait.AfterDeparture(host);
                 }
                 else
                 {
-                    for (int i = 0; i < count; ++i)
-                    {
-                        int id = Order[i];
-                        w.Relics[id].Revealed = true;
-                        w.Tick(1f / 60f);
-                        Assert.IsTrue(w.HasRelic(id));
-                        Assert.AreEqual(i + 1, w.Relics[id].PendingOrder);
-                    }
+                    yield return Frame(null, 1.25f);
+                    Assert.IsTrue(front.StageHubOpen);
+                }
+                Assert.AreEqual(0, w.RelicCount);
+                var cash = w.Wallet.BalanceCents;
+                for (int i = 0; i < count; ++i)
+                {
+                    int id = count == 1 ? RelicCatalog.Seed : Order[i];
+                    w.Relics[id].Revealed = true;
+                    Assert.IsTrue(w.CollectRelic(id));
+                    Assert.IsFalse(w.CollectRelic(id));
                 }
                 yield return null;
-                Assert.IsFalse(front.RelicRewardOpen);
-                w.RequestStageEnd();
-                float deadline = Time.realtimeSinceStartup + 12;
-                while ((!front.StageHubOpen || front.StageFading) && Time.realtimeSinceStartup < deadline)
-                    yield return null;
-                Assert.IsTrue(front.StageHubOpen && !front.StageFading);
-                Assert.IsFalse(front.RelicRewardOpen);
-                var balance = w.Wallet.BalanceCents;
-                Click(front.StageHubRect(3));
-                var hero = GameObject.Find("RewardHero").GetComponent<Image>();
-                float startY = hero.rectTransform.anchoredPosition.y;
-                if (count == 1)
+                yield return null;
+                Assert.IsTrue(front.RelicNoticeVisible);
+                Assert.IsFalse(host.MenuOpen || host.IsPaused);
+                Assert.AreEqual(cash, w.Wallet.BalanceCents);
+                var notice = GameObject.Find("Relic discovery");
+                Assert.IsNotNull(notice);
+                Assert.IsFalse(notice.GetComponent<CanvasGroup>().blocksRaycasts);
+                Assert.IsFalse(notice.GetComponent<CanvasGroup>().interactable);
+                Assert.IsNotNull(notice.GetComponentInChildren<RelicLight>());
+                Assert.AreEqual(count,w.RelicCount);
+                if (count > 1) StringAssert.Contains("×" + count, Label("RelicNoticeTitle"));
+                yield return Frame(shot,.32f);
+                Assert.IsTrue(front.RelicNoticeVisible);
+                int last = count == 1 ? RelicCatalog.Seed : Order[count-1];
+                Assert.AreEqual(Regex.Replace(RelicCatalog.Effect(last, "ko"), @"\s+", ""),Label("RelicNoticeEffect"));
+                if (count == 2)
                 {
-                    Assert.Less(hero.rectTransform.localScale.x, .95f);
-                    Assert.IsFalse(front.RewardConfirmRect.GetComponent<Button>().IsInteractable());
-                    yield return Film(front,count);
-                    yield return Frame("entrance", .19f);
-                    Assert.Greater(hero.rectTransform.anchoredPosition.y, startY);
-                }
-                if (count == 20) yield return Film(front,count);
-                if (count == 6) Assert.AreEqual(1f, hero.rectTransform.localScale.x, .01f);
-                yield return Frame(shot, 1.1f);
-                Assert.IsTrue(host.MenuOpen);
-                Check(front, first, 0, count);
-                if (count == 6) Assert.AreEqual(startY, hero.rectTransform.anchoredPosition.y, .01f);
-                if (count == 1)
-                {
-                    var r = w.Relics[first];
-                    Assert.AreEqual("50→62.5", Label("RewardDetail"));
-                    var restored = Reload(w).Relics[first];
-                    Assert.AreEqual(1, restored.PendingOrder);
-                    Assert.AreEqual(r.ValueBefore, restored.ValueBefore);
-                    Assert.AreEqual(r.ValueAfter, restored.ValueAfter);
-                }
-                else
-                {
-                    for (int i = 0; i < count; ++i) Assert.NotNull(front.RewardSlotRect(i), $"slot {i}");
-                    front.MoveReward(1);
-                    front.MoveReward(-1);
-                    yield return Frame(null, .4f);
-                    Check(front, first, 0, count);
-                    Click(front.RewardSlotRect(count - 1));
-                    yield return Frame(shot + "-last", .4f);
-                    Check(front, Order[count - 1], count - 1, count);
-                    if (count == 2)
+                    host.SetLanguage(Language.English);
+                    // Language changes rebuild the office, including its ledger hit box.
+                    float deadline = Time.realtimeSinceStartup + 10f;
+                    do
                     {
-                        foreach (var language in new[] { Language.English, Language.Japanese, Language.Korean })
-                        {
-                            host.SetLanguage(language);
-                            front = host.Hud.Front;
-                            yield return Frame(null, 1f);
-                            string lang = language == Language.English ? "en" : language == Language.Japanese ? "ja" : "ko";
-                            Click(front.RewardSlotRect(1));
-                            yield return Frame("double-" + lang, .4f);
-                            Check(front, Order[1], 1, count, lang);
-                        }
+                        yield return null;
+                        front = host.Hud.Front;
                     }
+                    while ((!front.StageHubOpen || front.StageFading || front.RelicBookButtonRect == null)
+                           && Time.realtimeSinceStartup < deadline);
+                    Assert.IsTrue(front.StageHubOpen);
+                    Assert.IsFalse(front.StageFading);
+                    Assert.IsNotNull(front.RelicBookButtonRect);
+                    yield return Frame("office-english",.15f);
+                    Assert.AreEqual(2,w.RelicCount);
                 }
-#if UNITY_EDITOR
-                if (count == 20) front.RewardInput(true); // Escape also closes the unread items.
-                else
-#endif
-                if (count == 6) front.AcknowledgeRewards();
-                else Click(front.RewardConfirmRect);
-                yield return Frame(null, .45f);
-                Assert.IsTrue(host.MenuOpen && !front.RelicRewardOpen);
-                Assert.NotNull(GameObject.Find("Switchboard"));
-                Assert.AreEqual(balance, w.Wallet.BalanceCents);
-                Assert.AreEqual(count, w.RelicCount);
-                foreach (var r in w.Relics) Assert.Zero(r.PendingOrder);
-                if (count == 1 || count == 20)
+                Click(front.RelicBookButtonRect);
+                yield return Frame(shot+"-book",.3f);
+                Assert.IsTrue(front.RelicBookOpen);
+                for (int i = 0; i < count; ++i)
                 {
-                    var restored = Reload(w);
-                    Assert.AreEqual(count, restored.RelicCount);
-                    foreach (var r in restored.Relics) Assert.Zero(r.PendingOrder);
+                    int id = count == 1 ? RelicCatalog.Seed : Order[i];
+                    Click(front.RelicSlotRect(id));
+                    Assert.AreEqual(Regex.Replace(RelicCatalog.Name(id,count == 2 ? "en":"ko"),@"\s+",""),Label("RelicName"));
+                    Assert.AreEqual(i+1,w.Relics[id].PendingOrder);
                 }
-                host.CloseMainMenu();
+                Click(front.RelicCloseRect);
                 yield return null;
                 host.OpenMainMenu();
-                yield return Frame(null, .4f);
-                Assert.IsFalse(front.RelicRewardOpen, "Previously acknowledged relics reappeared");
+                yield return Frame(shot+"-title",.75f);
+                Assert.IsTrue(host.MenuOpen);
+                Assert.IsFalse(host.Hud.Front.RelicNoticeVisible);
+                Assert.IsNull(GameObject.Find("RewardHero"));
+                Assert.AreEqual(count,w.RelicCount);
+                Assert.AreEqual(cash,w.Wallet.BalanceCents);
+                host.CloseMainMenu();
+                yield return Frame(null,.4f);
+                Assert.IsFalse(host.Hud.Front.RelicNoticeVisible);
             }
             finally
             {

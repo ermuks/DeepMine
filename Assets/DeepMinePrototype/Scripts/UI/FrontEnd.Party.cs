@@ -231,7 +231,7 @@ namespace DeepMine
 
         private void TickParty(float dt)
         {
-            if (!stripOn || stageBusy || Commuting || StagePageOpen || ColonyMapOpen || RelicRewardOpen)
+            if (!stripOn || stageBusy || Commuting || StagePageOpen || ColonyMapOpen)
             {
                 if (partyRoot != null && partyRoot.gameObject.activeSelf)
                 {

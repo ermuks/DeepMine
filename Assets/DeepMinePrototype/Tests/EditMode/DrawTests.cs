@@ -25,22 +25,31 @@ namespace DeepMine.Tests
         }
 
         [Test]
-        public void TenEqualsTenSinglesWithPriceLockedAndNoSecondStarter()
+        public void TenEqualsTenEscalatingSinglesWithNoSecondStarter()
         {
             var bulk=Office();
             var one=Office();
             long quote=bulk.DrawCost(0,1);
-            Assert.AreEqual(10*quote,bulk.DrawCost(0,10));
+            long invoice=bulk.DrawCost(0,10);
+            Assert.Greater(invoice,10*quote);
+            long total=0,prior=0;
             var lot=Paid(bulk,0,10);
             int staff=0;
             foreach(var card in lot)
             {
+                long next=one.DrawCost(0,1);
+                Assert.Greater(next,prior);
+                prior=next;
+                total+=next;
                 var test=Paid(one)[0];
                 Assert.AreEqual(card.Item,test.Item);
                 Assert.AreEqual(card.Quantity,test.Quantity);
                 Assert.AreEqual(card.Guaranteed,test.Guaranteed);
                 if(card.IsWorker) ++staff;
             }
+            Assert.AreEqual(invoice,total);
+            Assert.AreEqual(one.Wallet.BalanceCents,bulk.Wallet.BalanceCents);
+            Assert.AreEqual(one.DrawCost(0,1),bulk.DrawCost(0,1));
             Assert.Greater(staff,0);
             Assert.AreEqual(staff,bulk.DrawHires);
             Assert.AreEqual(staff,bulk.Crew.ActiveCount);
@@ -70,29 +79,54 @@ namespace DeepMine.Tests
         }
 
         [Test]
-        public void CrossTierFirstGuaranteeThenIndependentCountersAndReload()
+        public void SinglePoolCarriesProgressAndPriceAcrossLayersAndReload()
         {
-            var w=Office(14);
-            for(int i=0;i<10;i++) Paid(w,i%8);
+            var w=Office();
+            for(int i=0;i<3;i++) Paid(w);
+            long current=w.DrawCost(0,1);
+            w.RestoreStage(14,false,540,0,0);
+            Assert.AreEqual(current,w.DrawCost(0,1));
+            Assert.AreEqual(7,w.DrawBand);
+            for(int i=1;i<DrawCatalog.TierCount;i++)
+            {
+                Assert.IsFalse(w.DrawUnlocked(i));
+                Assert.IsFalse(w.TryDraw(i,10,w.DrawCost(0,10),out _));
+            }
+            for(int i=3;i<10;i++) Paid(w);
             Assert.Greater(w.DrawHires,0);
-            int before=w.DrawRemaining(0);
-            Paid(w,7);
-            Assert.AreEqual(before,w.DrawRemaining(0));
             var json=JsonUtility.ToJson(SaveSystem.Capture(w,null));
-            var loaded=Office();
+            var loaded=Office(14);
             SaveSystem.Apply(loaded,JsonUtility.FromJson<SaveData>(json));
             Assert.AreEqual(w.Crew.ActiveCount,loaded.Crew.ActiveCount);
             Assert.AreEqual(w.DrawCount,loaded.DrawCount);
             Assert.AreEqual(w.DrawHires,loaded.DrawHires);
-            for(int t=0;t<8;t++)
-            {
-                Assert.AreEqual(w.DrawRemaining(t),loaded.DrawRemaining(t));
-                Assert.AreEqual(w.DrawCost(t,1),loaded.DrawCost(t,1));
-            }
-            var a=Paid(w,7,10);
-            var b=Paid(loaded,7,10);
+            Assert.AreEqual(w.DrawRemaining(0),loaded.DrawRemaining(0));
+            Assert.AreEqual(w.DrawCost(0,10),loaded.DrawCost(0,10));
+            var a=Paid(w,0,10);
+            var b=Paid(loaded,0,10);
             for(int i=0;i<10;i++) Assert.AreEqual(a[i].Item,b[i].Item);
             for(int i=0;i<SupplyCatalog.Count;i++) Assert.AreEqual(w.SupplyCount(i),loaded.SupplyCount(i));
+        }
+
+        [Test]
+        public void OldBoxMissesMergeOnlyOnceAndPriceNeverResets()
+        {
+            var w=Office();
+            var save=SaveSystem.Capture(w,null);
+            save.draws=new DrawSave{count=18,hired=1,misses=new[]{3,2,0,0,0,0,0,0}};
+            SaveSystem.Apply(w,save);
+            Assert.AreEqual(18,w.DrawCount);
+            Assert.AreEqual(w.DrawGuarantee(0)-5,w.DrawRemaining(0));
+            long cost=w.DrawCost(0,1);
+            Assert.Greater(cost,Office().DrawCost(0,1));
+            var next=SaveSystem.Capture(w,null);
+            Assert.AreEqual(1,next.draws.misses.Length);
+            SaveSystem.Apply(w,next);
+            Assert.AreEqual(w.DrawGuarantee(0)-5,w.DrawRemaining(0));
+            Assert.AreEqual(cost,w.DrawCost(0,1));
+            Paid(w);
+            Assert.Greater(w.DrawCost(0,1),cost);
+            Assert.IsFalse(w.TryDraw(0,1,cost,out _));
         }
 
         [Test]
@@ -115,6 +149,28 @@ namespace DeepMine.Tests
         }
 
         [Test]
+        public void EveryPurchasedGuaranteeLevelAndTheSealImproveEveryLayer()
+        {
+            var w=Office();
+            int max=UpgradeService.MaxLevel(w.Defs.GetUpgrade("crew.slots"));
+            for(int stage=1;stage<=14;stage++)
+            {
+                w.RestoreStage(stage,false,540,0,0);
+                int previous=int.MaxValue;
+                for(int level=0;level<=max;level++)
+                {
+                    w.Upgrades.SetLevel("crew.slots",level);
+                    w.Relics[RelicCatalog.Seal].Owned=false;
+                    int plain=w.DrawGuarantee(0);
+                    Assert.Less(plain,previous,$"layer {stage} level {level}");
+                    w.Relics[RelicCatalog.Seal].Owned=true;
+                    Assert.AreEqual(plain-1,w.DrawGuarantee(0));
+                    previous=plain;
+                }
+            }
+        }
+
+        [Test]
         public void SealStillHelpsWithMaxOfficeAndNeverChangesAnExistingQuote()
         {
             var w=Office(14);
@@ -124,10 +180,19 @@ namespace DeepMine.Tests
             int before=w.DrawGuarantee(0);
             w.Relics[RelicCatalog.Seal].Owned=true;
             Assert.AreEqual(before-1,w.DrawGuarantee(0));
-            Assert.AreEqual(quote*4/5,w.DrawCost(0,10));
+            long discounted=0;
+            for(int i=0;i<10;i++)
+            {
+                w.Relics[RelicCatalog.Seal].Owned=false;
+                long step=w.DrawUnitAfter(i);
+                discounted+=step-step/5;
+            }
+            w.Relics[RelicCatalog.Seal].Owned=true;
+            Assert.AreEqual(discounted,w.DrawCost(0,10));
+            Assert.Less(discounted,quote);
             Assert.IsFalse(w.TryDraw(0,10,quote,out _));
             Assert.AreEqual(0,w.DrawCount);
-            Assert.Greater(w.DrawCost(7,10),w.DrawCost(0,10));
+            Assert.AreEqual(-1,w.DrawCost(7,10));
             Assert.AreNotEqual(w.DrawStaminaRange(7),w.DrawStaminaRange(0));
         }
 
@@ -159,6 +224,55 @@ namespace DeepMine.Tests
             Assert.AreEqual(0,w.DrawCount);
             Assert.AreEqual(balance,w.Wallet.BalanceCents);
             Assert.AreEqual(0,w.Crew.ActiveCount);
+        }
+
+        [Test]
+        public void NewCratesIntroduceOneMealAndOnePartAtATime()
+        {
+            for(int tier=0;tier<DrawCatalog.TierCount;tier++)
+            {
+                int meals=0,parts=0,foodWeight=0,partWeight=0;
+                for(int id=0;id<SupplyCatalog.Count;id++)
+                {
+                    int weight=DrawCatalog.Weight(tier,id);
+                    Assert.GreaterOrEqual(weight,0);
+                    if(tier>0 && DrawCatalog.Weight(tier-1,id)>0) Assert.Positive(weight);
+                    if(weight==0) continue;
+                    if(SupplyCatalog.IsFood(id)) { ++meals; foodWeight+=weight; }
+                    else { ++parts; partWeight+=weight; }
+                }
+                Assert.AreEqual(1+System.Math.Min(tier,4),meals);
+                Assert.AreEqual(3+System.Math.Min(tier,4),parts);
+                Assert.AreEqual(700,foodWeight);
+                Assert.AreEqual(700,partWeight);
+            }
+            foreach(int id in new[]{0,12,13,16}) Assert.Positive(DrawCatalog.Weight(0,id));
+        }
+
+        [Test]
+        public void RetiredSuppliesStillLoadAndRemainUsable()
+        {
+            var game=Office();
+            Paid(game,0,10);
+            var save=SaveSystem.Capture(game,null);
+            for(int id=0;id<SupplyCatalog.Count;id++) save.supplies.stock[id]=2;
+            var loaded=Office();
+            SaveSystem.Apply(loaded,JsonUtility.FromJson<SaveData>(JsonUtility.ToJson(save)));
+            var worker=loaded.Crew.Workers[0];
+            int xp=worker.StarXp;
+            for(int id=0;id<SupplyCatalog.Count;id++)
+            {
+                Assert.AreEqual(2,loaded.SupplyCount(id));
+                if(DrawCatalog.Weight(DrawCatalog.TierCount-1,id)>0) continue;
+                if(SupplyCatalog.IsFood(id))
+                {
+                    Assert.IsTrue(loaded.FeedWorker(worker,id));
+                    xp+=SupplyCatalog.FoodXp(id);
+                    Assert.AreEqual(xp,worker.StarXp);
+                }
+                else Assert.IsTrue(loaded.UseSupply(id));
+                Assert.AreEqual(1,loaded.SupplyCount(id));
+            }
         }
 
         [Test]

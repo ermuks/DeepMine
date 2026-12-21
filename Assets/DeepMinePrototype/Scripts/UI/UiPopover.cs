@@ -7,7 +7,7 @@ namespace DeepMine
     /// <summary>
     /// A small panel that hangs on the control that opened it: the locked states of the rail and my miner's details.
     /// It grows out of the corner next to its anchor (fade + scale 0.96 to 1, 110 ms) and fades away in 80 ms; IsOpen
-    /// and its raycasts follow the logical state at once. Modal: a clear full-screen blocker closes it on an outside
+    /// and its raycasts follow the logical state at once. Modal: a dim full-screen blocker closes it on an outside
     /// click and keeps that click from the world. Not modal: it stays up beside the game until its owner closes it.
     /// </summary>
     public sealed class UiPopover
@@ -32,14 +32,9 @@ namespace DeepMine
             Transform parent = layer;
             if (modal)
             {
-                blocker = UiKit.Flat("PopBlocker", layer, Theme.Clear);
+                blocker = UiKit.Flat("PopBlocker", layer, Theme.SideScrim);
                 UiKit.Stretch(blocker.rectTransform, 0, 0, 0, 0);
-                Button b = blocker.gameObject.AddComponent<Button>();
-                b.transition = Selectable.Transition.None;
-                Navigation nav = b.navigation;
-                nav.mode = Navigation.Mode.None;
-                b.navigation = nav;
-                b.onClick.AddListener(Close);
+                WindowDismiss.Bind(blocker, Close);
                 blocker.gameObject.SetActive(false);
                 parent = blocker.transform;
             }
@@ -48,11 +43,8 @@ namespace DeepMine
             Panel.anchorMax = Vector2.zero;
             group = Panel.gameObject.AddComponent<CanvasGroup>();
             group.alpha = 0f;
-            UiKit.Shadow(Panel);
             // Solid: it may lie over a sheet, and text under a translucent surface would show through.
-            Image bg = UiKit.Panel("Bg", Panel, Theme.Ink800Solid);
-            UiKit.Stretch(bg.rectTransform, 0, 0, 0, 0);
-            UiKit.Outline(Panel, 12);
+            MineArt.WindowPlate(Panel).raycastTarget = true;
             if (!modal)
             {
                 Panel.gameObject.SetActive(false);

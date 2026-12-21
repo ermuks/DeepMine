@@ -430,7 +430,6 @@ namespace DeepMine
         private RectTransform ring;
         private Image ringImage;
         private Sprite rockGlyph;
-        private readonly Sprite[] bodies = new Sprite[8];
         private readonly Sprite[] tierOres = new Sprite[16];
         private Phase phase;
         private WorkerAgent agent;
@@ -666,16 +665,11 @@ namespace DeepMine
             stripDisc.rectTransform.pivot = new Vector2(0.5f, 0.5f);
             stripDisc.rectTransform.anchoredPosition = portraitAt - stripRect.min;
             stripDisc.rectTransform.sizeDelta = pr.size;
-            stripFace.Show(a.Variant);
+            stripFace.Show(a.Variant,a.Stars);
             stripDisc.color = discColor;
-            uiGhostFace.Show(a.Variant);
+            uiGhostFace.Show(a.Variant,a.Stars);
             uiGhostDisc.color = discColor;
-            int v = Mathf.Clamp(a.Variant, 0, bodies.Length - 1);
-            if (bodies[v] == null)
-            {
-                bodies[v] = MinerPortrait.Standing(v);
-            }
-            worldGhostImage.sprite = bodies[v] != null ? bodies[v] : face;
+            worldGhostImage.sprite = stripFace.Sprite != null ? stripFace.Sprite : face;
             leftSheet = false;
             LastDropped = null;
             shown = (DeployVerdict)255;
@@ -1007,7 +1001,7 @@ namespace DeepMine
             Sprite body = worldGhostImage.sprite;
             float aspect = body != null && body.rect.height > 0f ? body.rect.width / body.rect.height : 0.8f;
             worldGhost.anchoredPosition = feet;
-            if (body != null && body == bodies[Mathf.Clamp(agent != null ? agent.Variant : 0, 0, bodies.Length - 1)])
+            if (body != null && body == stripFace.Sprite)
             {
                 // The standing figure's picture is larger than the body (feelers, tool, margin): its pivot is the feet and
                 // the body is ArtHeightMeters of its pixels tall.
@@ -1080,11 +1074,11 @@ namespace DeepMine
                 case DeployVerdict.Terrain:
                     glyph = rockGlyph != null ? rockGlyph : UiKit.Ic("pickaxe");
                     tint = rockGlyph != null ? Color.white : Theme.Bone;
-                    text = words ? Word("deploy.reason_terrain", "지형 안", "Inside rock") : null;
+                    text = words ? hud.Word("deploy.reason_terrain", "지형 안", "Inside rock") : null;
                     break;
                 case DeployVerdict.Unexplored:
                     glyph = UiKit.Ic("eye_off");
-                    text = words ? Word("deploy.reason_unexplored", "미탐사", "Unexplored") : null;
+                    text = words ? hud.Word("deploy.reason_unexplored", "미탐사", "Unexplored") : null;
                     break;
                 case DeployVerdict.Level:
                     glyph = UiKit.Ic("lock");
@@ -1095,7 +1089,7 @@ namespace DeepMine
                     break;
                 case DeployVerdict.NoReturn:
                     glyph = UiKit.Ic("walking");
-                    text = words ? Word("deploy.reason_no_return", "돌아올 길 없음", "No way back") : null;
+                    text = words ? hud.Word("deploy.reason_no_return", "돌아올 길 없음", "No way back") : null;
                     break;
             }
             bool on = glyph != null;
@@ -1126,11 +1120,6 @@ namespace DeepMine
                 x += 6f + width;
             }
             chip.sizeDelta = new Vector2(x + Theme.S8, ChipHeight);
-        }
-
-        private string Word(string key, string ko, string en)
-        {
-            return loc.Has(key) ? loc.T(key) : (loc.IsKorean ? ko : en);
         }
 
         /// <summary>Back to the row: the held portrait goes home over 0.12 s (at once with reduced motion), then the sheet returns.</summary>

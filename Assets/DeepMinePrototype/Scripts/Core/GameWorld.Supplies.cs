@@ -167,9 +167,7 @@ namespace DeepMine
                 if(n==0) continue;
                 if(n<0 || !CanBatchSupply(i) || n!=supplies[i]) return false;
                 any=true;
-                iron+=(long)SupplyCatalog.Part(i,0)*n;
-                copper+=(long)SupplyCatalog.Part(i,1)*n;
-                crystal+=(long)SupplyCatalog.Part(i,2)*n;
+                AddProcessedParts(i,n,ref iron,ref copper,ref crystal);
             }
             return any && iron<=int.MaxValue && copper<=int.MaxValue && crystal<=int.MaxValue;
         }
@@ -185,9 +183,15 @@ namespace DeepMine
         private void ProcessMaterial(int id,int quantity)
         {
             supplies[id]-=quantity;
-            shop.iron+=(long)SupplyCatalog.Part(id,0)*quantity;
-            shop.copper+=(long)SupplyCatalog.Part(id,1)*quantity;
-            shop.crystal+=(long)SupplyCatalog.Part(id,2)*quantity;
+            AddProcessedParts(id,quantity,ref shop.iron,ref shop.copper,ref shop.crystal);
+        }
+
+        // Preview into local totals and commit to stock with the same wide arithmetic.
+        private static void AddProcessedParts(int id,int quantity,ref long iron,ref long copper,ref long crystal)
+        {
+            iron+=(long)SupplyCatalog.Part(id,0)*quantity;
+            copper+=(long)SupplyCatalog.Part(id,1)*quantity;
+            crystal+=(long)SupplyCatalog.Part(id,2)*quantity;
         }
 
         internal SupplySave CaptureSupplies() => new SupplySave {

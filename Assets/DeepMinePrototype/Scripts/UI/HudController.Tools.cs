@@ -274,7 +274,9 @@ namespace DeepMine
         /// </summary>
         private void SetPlayerSpeed(float speed)
         {
+            float previous = host.SpeedMultiplier;
             host.SetSpeed(speed);
+            if (host.SpeedMultiplier != previous) MineAudio.Cue("toggle", .72f);
             slowTimer = 0f;
         }
 

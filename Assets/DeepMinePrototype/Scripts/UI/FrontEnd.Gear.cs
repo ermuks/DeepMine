@@ -31,6 +31,14 @@ namespace DeepMine
             _ => ColonyText("기본 장비","Standard kit","基本装備")
         };
 
+        private string GearDuty(StaffGear gear) => gear switch
+        {
+            StaffGear.Pick => ColonyText("갱도 개척","Tunneling","坑道開拓"),
+            StaffGear.Survey => ColonyText("광석 탐색","Prospecting","鉱石探し"),
+            StaffGear.Cart => ColonyText("동료 짐 운반","Crew pickup","仲間の荷物を運搬"),
+            _ => ColonyText("일반 채굴","Mining","通常採掘")
+        };
+
         private string ToolGrade(int rank) => rank == 0 ? ColonyText("미제작","Not crafted","未製作")
             : rank == 3 ? ColonyText("3강  ·  명인","Rank 3  ·  Master","3強  ·  名人")
             : ColonyText(rank + "강","Rank " + rank,rank + "強");
@@ -39,7 +47,7 @@ namespace DeepMine
         {
             if (!StaffOpen || selectedStaff == null) return;
             benchWorkerId = selectedStaff.Id;
-            CloseStaff();
+            HideStaffCard(false);
             OpenWorkshop();
         }
 
@@ -72,6 +80,8 @@ namespace DeepMine
             gearWorkerName = FieldText(inset,"",158,44,200,48,Theme.F24,Theme.Bone);
             gearWorkerName.supportRichText = false;
             wearing = FieldText(inset,"",158,94,200,34,Theme.F15,Theme.Positive);
+            gearWorkerName.horizontalOverflow = wearing.horizontalOverflow = HorizontalWrapMode.Wrap;
+            gearWorkerName.verticalOverflow = wearing.verticalOverflow = VerticalWrapMode.Truncate;
             wearing.name="Worn equipment";
             for (int i=0;i<StaffTools.Length;i++)
             {
@@ -129,6 +139,7 @@ namespace DeepMine
                 "他の作業員はこの装備の2強に必要な実績が半分になります。"),
                 82,40,548,32,Theme.F15,Theme.Bone);
             toolStatus = FieldText(personalBench,"",486,393,646,46,Theme.F15,Theme.Mid,TextAnchor.MiddleCenter);
+            toolStatus.name = "Gear action status";
             equipTool = UiKit.Button(personalBench,null,"",Theme.F18,ButtonKind.Secondary,ToggleTool);
             equipTool.Rt.name = "Equip gear";
             UiKit.TopLeft(equipTool.Rt,486,448,202,72);
@@ -145,6 +156,20 @@ namespace DeepMine
         }
 
         private static bool AvailableForGear(WorkerAgent a) => a != null && !a.Dismissing && !a.Dismissed;
+
+        // The depot is only reachable from the office. A matching item can
+        // contribute to the recipe without necessarily covering every cost.
+        private bool CanProcessMissingPart(WorkerAgent owner)
+        {
+            if (!StageResumesOpen) return false;
+            for (int part=0; part<3; part++)
+            {
+                if (w.GearStock(part)>=w.GearPart(owner,benchTool,part)) continue;
+                for (int id=SupplyCatalog.FoodCount; id<SupplyCatalog.Count; id++)
+                    if (SupplyCatalog.Part(id,part)>0 && w.CanUseSupply(id)) return true;
+            }
+            return false;
+        }
 
         private void SelectBench()
         {
@@ -243,7 +268,7 @@ namespace DeepMine
                 toolAge = 0;
                 if(plan) ClearGearReceipt();
                 else ShowGearReceipt(prior);
-                MineAudio.Cue(plan ? "click" : "upgrade");
+                MineAudio.Cue(plan ? "click" : "forge");
                 SaveWorkshop();
             }
             else MineAudio.Cue("reject");
@@ -357,15 +382,18 @@ namespace DeepMine
             }
             nextUpgrade.SetText(ColonyText("강화 가능 " + ready + "명","Ready  " + ready,"強化可能 " + ready + "人"));
             nextUpgrade.SetInteractable(ready>0);
+            nextUpgrade.Rt.gameObject.SetActive(ready>0);
             rosterTab.SetInteractable(count>1);
             if (gearRoster.gameObject.activeSelf)
             {
                 PaintGearRoster(count);
                 return;
             }
-            gearWorkerIndex.text = index+" / "+count+"    "+StaffGrade(a);
+            gearWorkerIndex.text = (count>1 ? index+" / "+count+"    " : "")+JobTitle(a.Stars);
             gearWorkerName.text = a.Name(loc.IsKorean);
-            wearing.text = ToolTitle(a.EquippedGear)+(a.EquippedGear==StaffGear.None ? "" : "  +"+w.GearRank(a,a.EquippedGear));
+            var currentGear = a.EquippedGear;
+            string currentTool = ToolTitle(currentGear) + (currentGear == StaffGear.None ? "" : " +" + w.GearRank(a,currentGear));
+            wearing.text = currentTool;
             gearBack.SetInteractable(count>1);
             gearForward.SetInteractable(count>1);
             for (int i=0;i<StaffTools.Length;i++)
@@ -375,10 +403,10 @@ namespace DeepMine
                 bool current = tool == benchTool;
                 bool equipped = a.EquippedGear == tool;
                 toolArt[i].sprite = MineArt.StaffTool(tool,grade);
-                toolSlots[i].SetSelected(current,true);
+                toolSlots[i].SetCardSelected(current);
                 PaintGradePlate(i,grade);
                 bool engraved = grade==3 && w.GearMarks(a,tool)==2;
-                string state = grade==0 ? ToolGrade(0) : equipped
+                string state = grade==0 ? GearDuty(tool) : equipped
                     ? ColonyText("착용 중","Equipped","装備中") : ColonyText("보관 중","Stored","保管中");
                 if(engraved) state += ColonyText("  ·  금장","  ·  Gold","  ·  金の刻印");
                 else if(grade==3) state += ColonyText("  ·  명인","  ·  Master","  ·  名人");
@@ -390,7 +418,7 @@ namespace DeepMine
             bool worn = a.EquippedGear == benchTool;
             bool master = rank >= 3;
             toolName.text = ToolTitle(benchTool);
-            toolRank.text = rank==0 ? ToolGrade(rank) : ColonyText("현재  ","Current  ","現在  ")+ToolGrade(rank);
+            toolRank.text = ToolGrade(rank);
             toolRank.color=rank==0 ? Theme.Mid : Theme.Amber;
             DescribeTool(rank);
 
@@ -432,8 +460,8 @@ namespace DeepMine
                         "Distinct 4 m sections opened","異なる区画の開拓  ·  4 m単位"),
                     StaffGear.Survey => ColonyText("채굴한 광석의 종류",
                         "Distinct ore types mined","採掘した鉱石の種類"),
-                    _ => ColonyText("동료의 짐을 판매소까지 배송",
-                        "Coworker loads delivered","売り場へ届けた仲間の荷物")
+                    _ => ColonyText("동료의 짐을 집하장까지 배송",
+                        "Coworker loads delivered","集荷場へ届けた仲間の荷物")
                 };
                 toolProofProgress.text = UiFmt.Count(proof) + " / " + UiFmt.Count(proofNeed);
                 toolProofProgress.color = proof>=proofNeed ? Theme.Positive : Theme.Amber;
@@ -460,7 +488,7 @@ namespace DeepMine
                 {
                     int have = w.GearStock(i);
                     int cost = w.GearPart(a,benchTool,i);
-                    toolStock[i].text = cost==0 ? ColonyText("필요 없음","Not needed","不要")
+                    toolStock[i].text = cost==0 ? "—"
                         : UiFmt.Count(have) + " / " + UiFmt.Count(cost);
                     toolStock[i].color = cost==0 ? Theme.Mid : have>=cost ? Theme.Positive : Theme.Amber;
                     if (have<cost) stocked = false;
@@ -471,8 +499,12 @@ namespace DeepMine
             bool canPlan = master && w.CanCycleGearPlan(a,benchTool);
             bool canEquip = rank>0 && w.CanEquipGear(a,worn ? StaffGear.None : benchTool);
             equipTool.SetInteractable(canEquip);
-            equipTool.SetText(worn ? ColonyText("장착 해제","Unequip","外す") : ColonyText("장착","Equip","装備"));
-            equipTool.SetKind(canEquip && !worn ? ButtonKind.Light : ButtonKind.Secondary);
+            bool replacing = !worn && currentGear != StaffGear.None;
+            equipTool.SetText(worn ? ColonyText("장착 해제","Unequip","外す") :
+                replacing && rank > 0 ? ColonyText("교체","Swap","交換") : ColonyText("장착","Equip","装備"));
+            bool offerEquip = canEquip && !worn;
+            equipTool.SetKind(offerEquip ? ButtonKind.Light : ButtonKind.Secondary);
+            craftTool.SetKind(offerEquip ? ButtonKind.Buy : ButtonKind.Light);
             craftTool.SetText(master ? PlanTitle(a) :
                 (rank==0 ? ColonyText("제작 후 장착","Craft & equip","製作して装備") :
                     ColonyText("강화","Upgrade","強化")) + "   " + UiFmt.Money(price));
@@ -484,20 +516,18 @@ namespace DeepMine
                 toolStatus.text = ColonyText("복귀 후 사무실에서 장비를 손볼 수 있어요.",
                     "Return to the office to work on gear.","帰還後に事務所で装備を整えられます。");
             else if (master && !worn && !canPlan)
-                toolStatus.text = ColonyText("사무실에서 이 장비를 장착하면 명인의 우선 업무를 바꿀 수 있어요.",
-                    "Equip this tool at the office to change work priorities.",
-                    "事務所でこの装備を着けると作業の優先順位を変えられます。");
+                toolStatus.text = ColonyText("사무실에서 장착 후 우선 업무 변경",
+                    "Equip at the office to change priority.","事務所で装備後、優先作業を変更");
             else if (master && benchTool==StaffGear.Cart && !canPlan)
                 toolStatus.text = ColonyText("함께 채굴할 동료가 있어야 먼저 짐을 받을 인부를 고를 수 있어요.",
                     "Add a miner to the crew to choose who gets picked up first.",
                     "採掘する仲間がいると、集荷を優先する相手を選べます。");
             else if (master)
-                toolStatus.text = ColonyText("아래 버튼을 눌러 우선 업무를 바꿔요. 대상이 없으면 다른 일을 해요.",
-                    "Click below to change priority. Other work continues if no target is available.",
-                    "下のボタンで優先する作業を変更。対象がなければ別の仕事をします。");
+                toolStatus.text = ColonyText("우선 대상이 없으면 다른 업무를 진행합니다.",
+                    "Other work continues if no target is available.","対象がなければ別の仕事をします。");
             else if (w.DispatchRun && w.DispatchOnly && !worn)
-                toolStatus.text = ColonyText("파견 중에는 착용 중인 장비만 강화할 수 있어요.",
-                    "Only equipped tools can be upgraded during a shift.","派遣中は装備中の道具のみ強化できます。");
+                toolStatus.text = ColonyText("파견 중에는 착용 장비만 강화 가능",
+                    "On shift, upgrade equipped tools only.","派遣中は装備中の道具のみ強化可能");
             else if (rank==2 && !w.OilPipeInstalled)
                 toolStatus.text = ColonyText("1 km 유전에 송유관을 설치하면 명인 실적이 쌓여요.",
                     "Install the 1 km oil pipe to start earning mastery.","1 km の油田にパイプを設置すると名人の実績を記録できます。");
@@ -507,24 +537,27 @@ namespace DeepMine
                         "Progress complete. Finish this tool's field task.","実績達成。残りの名人課題を達成しましょう。")
                     : toolCredit.text;
             else if ((progress<need && rank>0) || (rank==2 && proof<proofNeed))
-                toolStatus.text = worn ? ColonyText("이 장비를 착용하고 일하면 실적이 쌓여요.",
-                    "Work with this tool equipped to earn progress.","この装備で働くと実績がたまります。")
-                    : ColonyText("장비를 장착하면 작업 실적이 쌓여요.",
-                        "Equip this tool to earn progress.","装備して働くと実績がたまります。");
+                toolStatus.text = worn ? "" : ColonyText("장착 후 실적 누적",
+                    "Equip to earn progress.","装備後に実績を記録");
             else if (!stocked)
-                toolStatus.text = ColonyText("광물을 판매하면 부족한 재료를 얻을 수 있어요.",
-                    "Sell ore to collect missing parts.","鉱石を売ると足りない材料が手に入ります。");
+            {
+                toolStatus.color = Theme.Amber;
+                toolStatus.text = CanProcessMissingPart(a)
+                    ? loc.T("stage.resumes") + ColonyText(" → 보관함 → 강화 재료에서 가공",
+                        " → Inventory → Materials → Process"," → 保管庫 → 強化素材で加工")
+                    : ColonyText("광물 입고 시 재료 획득",
+                        "Deliver ore to collect parts.","鉱石の入庫で材料を獲得");
+            }
             else if (!w.Wallet.CanAfford(price))
             {
-                string gap = DepotPrice((long)(price-w.Wallet.BalanceCents));
+                string gap = UiFmt.Money(price-w.Wallet.BalanceCents);
                 toolStatus.color = Theme.Amber;
                 toolStatus.text = ColonyText(gap+" 부족",gap+" short",gap+" 不足");
             }
-            else if (rank==0)
-                toolStatus.text = ColonyText("장비는 한 번에 하나씩 착용해요. 교체해도 기존 장비는 남습니다.",
-                    "One tool per worker. Swapping tools keeps your upgrades.","装備は一人一つ。交換しても元の装備は残ります。");
-            else
-                toolStatus.text = ColonyText("강화 준비 완료","Ready to upgrade","強化できます");
+            else if (rank==0 && replacing)
+                toolStatus.text = currentTool + "  →  " + ToolTitle(benchTool) +
+                    ColonyText(" +1   ·   기존 장비는 보관됩니다"," +1   ·   Current tool kept"," +1   ·   元の装備は保管されます");
+            else toolStatus.text = ""; // The enabled button states the action and its cost.
         }
 
         private void DescribeTool(int rank)
@@ -534,26 +567,23 @@ namespace DeepMine
                 : (rank*step+n) + unit + " → " + ((rank+1)*step+n) + unit;
             if (benchTool == StaffGear.Cart)
             {
-                toolRole.text = ColonyText("짐을 든 동료를 찾아 광물을 싣고 판매소로 운반해요.",
-                    "Collects ore from coworkers and delivers it to the post.",
-                    "荷物のある仲間から鉱石を受け取り、売り場へ運びます。");
+                toolRole.text = ColonyText("동료 광물 수거 → 집하장 배송",
+                    "Crew pickup → Delivery to depot","仲間の鉱石を集荷 → 集荷場へ配達");
                 toolEffect.text = ColonyText("집하 ","Stops ","集荷 ") + Step(0,1,"") +
                     ColonyText("    적재 ","    Load ","    積載 ") + "×" + Step(1,1,"") +
                     ColonyText("    운반 속도 +","    Haul +","    運搬速度 +") + Step(0,20,"%");
-                toolCredit.text = ColonyText("판매소 배송 +1   ·   동료의 짐을 배송하면 추가 실적 +2, 구리 +1",
-                    "Delivery +1   ·   A coworker’s cargo adds 2 progress and 1 copper",
-                    "配達 +1   ·   仲間の荷物を届けると実績 +2、銅 +1 を追加");
+                toolCredit.text = ColonyText("배송 +1   ·   동료 짐 포함 시 실적 +2, 구리 +1 추가",
+                    "Delivery +1   ·   Crew cargo adds +2 progress, +1 copper",
+                    "配達 +1   ·   仲間の荷物で実績 +2、銅 +1 を追加");
             }
             else
             {
                 bool pick = benchTool == StaffGear.Pick;
                 toolRole.text = pick
-                    ? ColonyText("아래로 파고, 바닥에 닿으면 좌우로 굴을 넓혀요.",
-                        "Digs down, then opens side tunnels along the floor.",
-                        "下へ掘り、底に着いたら左右に坑道を広げます。")
-                    : ColonyText("주변에서 값비싼 광석을 찾아 우선 채굴해요.",
-                        "Seeks out valuable ore in the surrounding rock.",
-                        "周囲の高価な鉱石を探して優先的に採掘します。");
+                    ? ColonyText("아래로 굴진 → 바닥에서 좌우 개척",
+                        "Dig down → Open side tunnels at the bottom","下に掘る → 底で左右に開拓")
+                    : ColonyText("주변의 고가 광석 우선 채굴",
+                        "Prioritizes nearby high-value ore","周囲の高価な鉱石を優先採掘");
                 toolEffect.text = ColonyText("탐색 범위   ","Search range   ","探索範囲   ") +
                     Mathf.Max(1,rank)*2 + " m";
                 if (rank>0 && rank<3 && receiptTime<=0)

@@ -18,7 +18,6 @@ namespace DeepMine
         private UiTip layerSupplyTip;
         private int shownDigBoost = -1;
         private bool showDeepHelp;
-        private string layerDigCaption;
         private int shownRelayProgress = -1, shownRelayFrom, shownRelayTo, shownArrivals;
         private string relayRoute, relayCaption, relayArrival, relayReadout;
         private bool ReportingRelay => shownRelayProgress >= 0 || shownArrivals > 0;
@@ -131,8 +130,6 @@ namespace DeepMine
             }
             if(signAction.Rt.gameObject.activeSelf!=show) signAction.Rt.gameObject.SetActive(show);
             if(signHelp.gameObject.activeSelf!=PlacingCrewSign) signHelp.gameObject.SetActive(PlacingCrewSign);
-            if(relicNotice!=null && relicNotice.gameObject.activeSelf)
-                PlaceRelicNotice(show,PlacingCrewSign);
             int state=PlacingCrewSign ? 1 : w.SignPlaced ? 2 : 0;
             if(state!=signActionState)
             {
@@ -156,9 +153,6 @@ namespace DeepMine
         public bool ColonyMapOpen => colonyBoard != null && colonyBoard.gameObject.activeInHierarchy;
         public RectTransform ColonyButtonRect => colonyTab != null && colonyTab.gameObject.activeInHierarchy ? colonyTab : null;
         public RectTransform ColonyChartRect => ColonyMapOpen ? colonyChart.Plot : null;
-
-        private string ColonyText(string ko, string en, string ja) =>
-            loc.IsKorean ? ko : loc.Current == Language.Japanese ? ja : en;
 
         // Cumulative worker time at the ordinary loaded pace on the same
         // ground. Do not imply the trip shortened the player's clock.
@@ -223,14 +217,13 @@ namespace DeepMine
                 if (boost > 0)
                 {
                     string gain = " +" + boost + "%";
-                    layerDigCaption = ColonyText("현재 지층 · 인부 채굴 속도", "This layer · Crew dig speed",
+                    string layerDigCaption = ColonyText("현재 지층 · 인부 채굴 속도", "This layer · Crew dig speed",
                         "この地層 · 作業員の採掘速度") + gain;
                     shortcutCount.text = ColonyText("인부 채굴", "Crew dig", "作業員採掘") + gain;
                     layerSupplyTip.SetStatus(null, layerDigCaption, ColonyChart.ExpressInk);
                 }
                 else
                 {
-                    layerDigCaption = null;
                     layerSupplyTip?.SetStatus(null, null, ColonyChart.ExpressInk);
                 }
                 if (ReportingRelay)
@@ -266,9 +259,11 @@ namespace DeepMine
                 // Keep the two optional reference views together. The left
                 // edge below the wallet is also used by contextual hints.
                 ReferenceButton(tab, UiKit.Ic("map"), BookHeight + QuickGap, MapHeight);
-                colonyTitle = UiKit.Line(colonyTab, ColonyText("갱도 지도", "Mine map", "坑道地図"),
+                colonyTitle = UiKit.Line(colonyTab, ColonyText("지도", "Map", "地図"),
                     Theme.F18, UiKit.ActionInk, TextAnchor.MiddleLeft);
                 UiKit.TopLeft(colonyTitle.rectTransform, 52, 0, QuickWidth-60, MapHeight);
+                var more = UiKit.Icon(colonyTitle.transform, UiKit.Ic("chevron_right"), 18, UiKit.ActionInk);
+                UiKit.Center(more.rectTransform, 52, 0, 18, 18);
                 shortcutCount = UiKit.Line(colonyTab, "", Theme.F15, UiKit.ActionDetail, TextAnchor.MiddleLeft);
                 shortcutCount.name = "Loaded shortcut trips";
                 UiKit.TopLeft(shortcutCount.rectTransform, 52, 24, QuickWidth-60, 20);
@@ -345,7 +340,13 @@ namespace DeepMine
             if (!ReportingRelay && (first || w.PassageCount != colonyShownOpenings))
             {
                 colonyShownOpenings = w.PassageCount;
-                colonyOpeningLine.text = ColonyText("첫 통과 ", "First hauls ", "初通過 ") + colonyShownOpenings;
+                // One count per new shortcut used under load. Later trips
+                // through the same opening belong to the traffic row below.
+                colonyOpeningLine.text = w.ContinuousMining
+                    ? ColonyText("지름길 첫 통과 ", "New shortcuts ", "近道の初通過 ") + colonyShownOpenings
+                    : ColonyText("첫 통과 ", "First hauls ", "初通過 ") + colonyShownOpenings;
+                if (w.ContinuousMining && colonyOpeningLine.preferredWidth>colonyOpeningLine.rectTransform.rect.width)
+                    colonyOpeningLine.text = ColonyText("지름길 ", "Shortcuts ", "近道 ") + colonyShownOpenings;
             }
             if (shownPass != null) return;
             if (colonyChart.InspectRoad(out var road))
@@ -380,27 +381,41 @@ namespace DeepMine
                 string trips = UiFmt.Count(shownShortcutTrips), carts = UiFmt.Count(shownShortcutCarts);
                 string saved = HaulSaving();
                 colonyHint.color = ColonyChart.ExpressInk;
+                // A zero cart count distinguishes visits on foot from loaded cart trips.
                 colonyHint.text = ColonyText(
                     "지름길 " + trips + "회  ·  수레 " + carts + "회  ·  운반 시간 " + saved + " 절약",
                     "Shortcuts " + trips + "  ·  By cart " + carts + "  ·  Haul time saved " + saved,
                     "近道 " + trips + "回  ·  トロッコ " + carts + "回  ·  運搬時間を" + saved + "短縮");
+            }
+            else if (w.ContinuousMining && w.PassageOpenings>0 && w.PassageCount==0)
+            {
+                // A cut only opens a possible route. An empty crossing does
+                // not establish a shortcut or promise the crew will use it.
+                if (colonyHintState==4) return;
+                colonyHintState=4;
+                colonyHint.color=Theme.Mid;
+                colonyHint.text=ColonyText("짐 든 인부가 통과하면 지름길 등록",
+                    "A loaded worker must cross to log a shortcut",
+                    "荷物を運ぶ作業員が通ると近道に登録");
             }
             else if (w.ColonyMeters<=0)
             {
                 if (colonyHintState==2) return;
                 colonyHintState=2;
                 colonyHint.color=Theme.Mid;
-                colonyHint.text=ColonyText("광물을 운반하면 이동한 길이 지도에 남아요.",
-                    "Carry ore to leave a route on the map.",
-                    "鉱石を運ぶと通った道が地図に残ります。");
+                colonyHint.text=ColonyText("광물을 운반하면 경로 표시",
+                    "Haul ore to trace a route", "鉱石を運ぶと経路を表示");
             }
             else if (colonyHintState != 1)
             {
                 colonyHintState = 1;
                 colonyHint.color = Theme.Mid;
-                colonyHint.text = ColonyText("운반한 길 위에 마우스를 올려 통과 횟수를 확인하세요",
-                    "Hover over a route to see where ore travelled.",
-                    "荷物を運んだ道にカーソルを合わせると通過回数が分かります。");
+                colonyHint.text = w.ContinuousMining
+                    ? ColonyText("갱도를 이어 지름길 열기  ·  마우스를 올려 통과 횟수 확인",
+                        "Link tunnels for a shortcut  ·  Hover for trips",
+                        "坑道をつないで近道に  ·  カーソルで通過回数を確認")
+                    : ColonyText("길에 마우스를 올려 통과 횟수 확인",
+                        "Hover over a route for trips", "道にカーソルを合わせて通過回数を確認");
             }
         }
 
@@ -432,7 +447,7 @@ namespace DeepMine
             var cover = UiKit.Flat("Paper", colonyBoard, Color.clear);
             cover.raycastTarget = true;
             UiKit.Stretch(cover.rectTransform, 0, 0, 0, 0);
-            MineArt.ShiftPlate(colonyBoard, true);
+            MineArt.WindowPlate(colonyBoard);
             string title = ColonyText("갱도 지도", "Mine map", "坑道地図");
             var heading = UiKit.Line(colonyBoard, title, Theme.F24, Theme.Bone, TextAnchor.MiddleLeft);
             UiKit.TopLeft(heading.rectTransform, 22, 15, 144, 42);
@@ -454,7 +469,7 @@ namespace DeepMine
             colonyChart.Init(host, hud, colonyArt);
             void Tool(int slot, string icon, UnityEngine.Events.UnityAction action)
             {
-                var b = UiKit.IconButton(colonyBoard, UiKit.Ic(icon), 44, ButtonKind.Secondary, action);
+                var b = UiKit.IconButton(colonyBoard, UiKit.Ic(icon == "close" ? "window_close" : icon), 44, ButtonKind.Secondary, action);
                 b.Rt.name = "Colony_" + icon;
                 MineArt.ShiftButton(b);
                 UiKit.TopLeft(b.Rt, 280 + slot * 52, 14, 44, 44);
@@ -633,9 +648,9 @@ namespace DeepMine
             backdrop.raycastTarget = false;
             controls = backdrop.rectTransform;
             UiKit.BottomStrip(controls, 8, 8, 8, 34);
-            var help = UiKit.Line(controls, ko ? "휠로 확대   ·   드래그로 이동   ·   클릭해서 관전" :
-                ja ? "ホイールで拡大   ·   ドラッグで移動   ·   クリックで観察" :
-                "Scroll to zoom   ·   Drag to pan   ·   Click to watch",
+            var help = UiKit.Line(controls, ko ? "휠 확대   ·   드래그 이동   ·   클릭으로 위치 보기" :
+                ja ? "ホイールで拡大   ·   ドラッグで移動   ·   クリックで位置を表示" :
+                "Scroll to zoom   ·   Drag to pan   ·   Click to focus",
                 Theme.F15, Theme.Mid, TextAnchor.MiddleCenter);
             UiKit.Stretch(help.rectTransform, 0, 0, 0, 0);
         }

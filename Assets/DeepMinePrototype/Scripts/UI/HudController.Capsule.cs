@@ -19,11 +19,11 @@ namespace DeepMine
         private const float CapsuleInset = (CapsuleHeight - CapsuleButton) * 0.5f;
         private const float PortraitSize = CapsuleButton;
         private const float BarsX = CapsuleInset + PortraitSize + Theme.S12;
-        private const float BarWidth = 320f;
+        private float BarWidth => w.StageRules ? 296f : 320f;
         // A changing quote must never move the hit area under a stationary pointer.
-        private const float SellWidth = 112f;
-        private const float SellX = BarsX + BarWidth + Theme.S12;
-        private const float RecallX = SellX + SellWidth + Theme.S8;
+        private float SellWidth => w.StageRules ? 136f : 112f;
+        private float SellX => BarsX + BarWidth + Theme.S12;
+        private float RecallX => SellX + SellWidth + Theme.S8;
         // The glyph stays centered when the purchase chip collapses into a square.
         private const float RecallGlyphX = (CapsuleButton - Theme.IconInline) * .5f;
         private const float DetailRow = 28f;
@@ -69,6 +69,7 @@ namespace DeepMine
         private float gaugeWidth;
         private UiTip barsTip;
         private UiKit.UiButton sellButton;
+        private Text sellVerb;
         private UiTip sellTip;
         private UiKit.UiButton recallButton;
         private UiTip recallTip;
@@ -118,6 +119,7 @@ namespace DeepMine
         private long tipBagCapacity = -1;
         private long tipQuoteGrams = -1;
         private decimal tipBarsRate, tipQuoteRate;
+        private long tipBarsTick = -1, tipQuoteTick = -1;
         private ToolDef lastDetailTool;
         private int lastDetailRange = -1;
         private int lastDetailPower = -1;
@@ -197,13 +199,28 @@ namespace DeepMine
             detailButton.SetSelectedColors(Theme.Amber, Theme.OnAmber);
             detailButton.Tip(loc.T("tip.detail"), null, loc.T("tip.detail_desc")).At(TipSide.Above).Against(TipAnchor(detailButton.Rt, CapsuleInset));
             // Show the quote in the same slot for an empty, partially filled or full backpack.
-            sellButton = UiKit.Button(capsule, UiKit.Ic("sell"), "", Theme.F18, ButtonKind.Secondary, () => w.Player.IssueSell(w, null));
+            sellButton = UiKit.Button(capsule, w.StageRules ? null : UiKit.Ic("sell"), "", Theme.F18,
+                ButtonKind.Secondary, () => w.Player.IssueSell(w, null));
             MineArt.ShiftButton(sellButton);
             sellButton.Label.name = "PackQuote";
             HorizontalLayoutGroup sellRow = sellButton.Rt.GetComponent<HorizontalLayoutGroup>();
             sellRow.padding = new RectOffset(8, 8, 0, 0);
             sellRow.spacing = 6;
+            if (w.StageRules && !w.ContinuousMining)
+            {
+                // A bare sum beside the load reads as inventory value. Keep the live quote
+                // and name the action inside its hit area without moving the queue controls.
+                sellVerb = UiKit.Bold(sellButton.Rt, loc.T("tut.verb_sell"), Theme.F18, UiKit.ActionInk, TextAnchor.MiddleCenter);
+                sellVerb.raycastTarget = false;
+                sellVerb.transform.SetSiblingIndex(sellButton.Label.transform.GetSiblingIndex());
+                sellVerb.gameObject.AddComponent<LayoutElement>().minWidth = Mathf.Ceil(sellVerb.preferredWidth);
+            }
             sellButton.Label.fontStyle = FontStyle.Bold;
+            // Keep the hit area fixed while the quote grows to two decimals.
+            if (sellButton.Icon != null) sellButton.Icon.GetComponent<LayoutElement>().minWidth = Theme.IconInline;
+            sellButton.Label.resizeTextMinSize = 13;
+            sellButton.Label.resizeTextMaxSize = Theme.F18;
+            sellButton.Label.resizeTextForBestFit = true;
             UiKit.TopLeft(sellButton.Rt, SellX, CapsuleInset, SellWidth, CapsuleButton);
             sellTip = sellButton.Tip(loc.T(w.StageRules ? "tip.field_sell" : "tip.sell"), null,
                 loc.T(w.StageRules ? "tip.field_sell_desc" : "tip.sell_desc")).At(TipSide.Above).Against(TipAnchor(sellButton.Rt, CapsuleInset));
@@ -769,14 +786,18 @@ namespace DeepMine
             {
                 sellGrams = grams;
                 sellRate = rate;
-                if (grams <= 0 && sellQuote != SellNothing)
+                if (w.ContinuousMining)
+                {
+                    sellButton.SetText(loc.T("tut.verb_sell"));
+                }
+                else if (grams <= 0 && sellQuote != SellNothing)
                 {
                     sellQuote = SellNothing;
                     sellButton.SetText(SellNothing);
                 }
-                if (grams > 0)
+                else if (grams > 0)
                 {
-                    string quote = UiFmt.MoneyRough(w.Sales.Quote(p.Backpack, rate));
+                    string quote = UiFmt.Money(w.Sales.Quote(p.Backpack, rate));
                     if (quote != sellQuote)
                     {
                         sellQuote = quote;
@@ -790,6 +811,7 @@ namespace DeepMine
                 lastSellState = state;
                 sellButton.SetInteractable(state != 0);
                 sellButton.SetKind(state == 2 ? ButtonKind.Primary : ButtonKind.Secondary);
+                if (sellVerb != null) sellVerb.color = state == 0 ? UiKit.MutedInk : UiKit.ActionInk;
                 // The price is bold in every state (SetKind sets the weight by kind).
                 sellButton.Label.fontStyle = FontStyle.Bold;
                 if (turning)
@@ -961,8 +983,9 @@ namespace DeepMine
                 w.DynamiteRemainingSeconds <= w.AutoMiningTimeLeft ? Mathf.CeilToInt(w.DynamiteRemainingSeconds) : -1;
             float tipValue = w.ContinuousMining ? next : p.Stamina;
             float tipLimit = w.ContinuousMining ? (w.AutoDynamiteUnlocked ? 1 : 0) : p.MaxStamina;
-            if (tipValue == tipStamina && tipLimit == tipMaxStamina && grams == tipBagGrams && capacity == tipBagCapacity && rate == tipBarsRate)
+            if (tipValue == tipStamina && tipLimit == tipMaxStamina && grams == tipBagGrams && capacity == tipBagCapacity && rate == tipBarsRate && tipBarsTick == w.Market.TickIndex)
             { return; }
+            tipBarsTick = w.Market.TickIndex;
             tipStamina = tipValue;
             tipMaxStamina = tipLimit;
             tipBagGrams = grams;
@@ -976,7 +999,8 @@ namespace DeepMine
                     loc.F("stage.auto.tip", GameWorld.AutoMiningChargeHits, GameWorld.AutoMiningWindowSeconds)) + "\n" + text;
             if (grams > 0)
             {
-                text += " · " + loc.F("tip.sell_quote", UiFmt.Money(w.Sales.Quote(p.Backpack, rate)));
+                var value = w.ContinuousMining ? w.Market.Estimate(p.Backpack,rate) : w.Sales.Quote(p.Backpack, rate);
+                text += " · " + loc.F("tip.sell_quote", UiFmt.Money(value));
             }
             barsTip.Desc = text;
         }
@@ -986,11 +1010,17 @@ namespace DeepMine
             PlayerAgent p = w.Player;
             long grams = p.Backpack.MassGrams;
             var rate = w.SellMultiplierPermille;
-            if (grams == tipQuoteGrams && rate == tipQuoteRate)
+            if (grams == tipQuoteGrams && rate == tipQuoteRate && tipQuoteTick == w.Market.TickIndex)
             { return; }
+            tipQuoteTick = w.Market.TickIndex;
             tipQuoteGrams = grams;
             tipQuoteRate = rate;
-            if (grams > 0)
+            if (grams > 0 && w.ContinuousMining)
+            {
+                sellTip.SetStatus(UiKit.Ic("coin"), loc.F("tip.sell_quote",
+                    UiFmt.Money(w.Market.Estimate(p.Backpack,rate))), Theme.Positive);
+            }
+            else if (grams > 0)
             {
                 sellTip.SetStatus(UiKit.Ic("coin"), loc.F("tip.sell_quote", UiFmt.Money(w.Sales.Quote(p.Backpack, rate))), Theme.Amber);
             }

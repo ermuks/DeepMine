@@ -76,8 +76,8 @@ namespace DeepMine.Tests
             var w = TestWorlds.NewWithoutCaves(611);
             int range = w.FindRange;
             Give(w, RelicCatalog.Compass);
-            Assert.AreEqual(range * 3 / 2, w.FindRange);
-            DebugWorldTools.Carve(w, 11, -1.8, 13, -1.4);
+            Assert.AreEqual(range * 5 / 4, w.FindRange);
+            DebugWorldTools.Carve(w, 11, -1.8, 13, -1.36);
             var shape = MiningShape.Make(MiningShapeType.Blob, 14, 2, 1200, -100, 0, -1);
             w.Terrain.BeginBatch();
             try { w.Terrain.ReplaceCell(1200, -100, w.Defs.Materials.IdOf("Soil")); }
@@ -87,7 +87,7 @@ namespace DeepMine.Tests
             Assert.AreEqual(FindKind.Partition, w.ExploreAimFind(shape).Kind);
             Dig(w, w.Player, shape);
             Assert.AreEqual(1, w.Exploration.Collapses);
-            for (long y = -100; y >= -140; --y) Assert.IsFalse(w.Terrain.IsSolid(1200, y));
+            for (long y = -100; y >= -136; --y) Assert.IsFalse(w.Terrain.IsSolid(1200, y));
         }
 
         [Test]

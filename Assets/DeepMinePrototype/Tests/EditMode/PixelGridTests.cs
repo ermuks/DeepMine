@@ -103,6 +103,30 @@ namespace DeepMine.Tests
                 Assert.AreEqual(20, WorldArtGrid.Sprite(catalog, "WorldPolish/Cloud_Soft.png", i).pixelsPerUnit);
         }
 
+        [TestCase(FacilityKind.HQ)]
+        [TestCase(FacilityKind.Outpost)]
+        public void SalePointAtlasMatchesThePixelArtMaster(FacilityKind kind)
+        {
+            string path = FacilityRenderer.SpriteOf(kind);
+            var sprite = WorldArtGrid.Sprite(null, path);
+            var master = new Texture2D(2, 2, TextureFormat.RGBA32, false);
+            try
+            {
+                Assert.IsTrue(master.LoadImage(System.IO.File.ReadAllBytes("ArtSource/" + path)));
+                Assert.AreEqual(master.width, sprite.rect.width);
+                Assert.AreEqual(master.height, sprite.rect.height);
+                var source = master.GetPixels32();
+                var atlas = sprite.texture.GetPixels32();
+                for (int y = 0; y < master.height; y++)
+                {
+                    int row = ((int)sprite.rect.y + y) * sprite.texture.width + (int)sprite.rect.x;
+                    for (int x = 0; x < master.width; x++)
+                        Assert.AreEqual(source[y * master.width + x], atlas[row + x], $"{kind} dot ({x}, {y})");
+                }
+            }
+            finally { Object.DestroyImmediate(master); }
+        }
+
         [Test]
         public void DepositColoursFollowDotsWhileHolesAndBuiltSurfacesKeepTheirShape()
         {

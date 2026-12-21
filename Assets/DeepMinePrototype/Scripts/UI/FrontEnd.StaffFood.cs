@@ -13,11 +13,11 @@ namespace DeepMine
             public RankStars Stars;
         }
 
-        private RectTransform staffFood;
+        private RectTransform staffFood, foodControls;
         private readonly TrainingFood[] trainingFoods=new TrainingFood[SupplyCatalog.FoodCount];
         private UiKit.UiButton foodLess,foodMore,foodGrade,foodMax,foodMix,foodApply;
         private GameWorld.MealPlan staffMeal;
-        private Text foodUnits,foodPreview,foodNotice;
+        private Text foodUnits,foodPreview,foodNotice,foodEmpty;
         private int trainingFoodId,trainingFoodCount,shownFoodGain,shownFoodStock;
         private bool confirmingFoodLoss,showingFoodReceipt;
 
@@ -41,8 +41,8 @@ namespace DeepMine
         }
 
         private string MealSummary(GameWorld.MealPlan meal) => ColonyText(
-            $"금색 칸에서 총 {meal.Quantity}개 사용",$"Use {meal.Quantity} items in gold slots",
-            $"金色の枠から計{meal.Quantity}個使用");
+            $"조합에 총 {meal.Quantity}개 사용",$"Mix uses {meal.Quantity} items",
+            $"組み合わせに計{meal.Quantity}個使用");
 
         // Keep the item indivisible. A large portion can grant several grades.
         private int ToNextGrade(WorkerAgent a,int id)
@@ -67,6 +67,9 @@ namespace DeepMine
             UiKit.TopLeft(page,0,StaffPageTop,802,530);
 
             string lang=ColonyText("ko","en","ja");
+            foodEmpty=FieldText(page,ColonyText("훈련 음식은 사무실의 보급 뽑기에서 획득","Get training food at the office supply board","訓練用の食料は事務所の補給抽選で入手"),
+                0,237,802,76,Theme.F18,Theme.Bone,TextAnchor.MiddleCenter);
+            UiKit.Center(UiKit.Icon(foodEmpty.rectTransform,MineArt.DrawItem(0),80,Color.white).rectTransform,0,82,80,80);
             int first=-1;
             for(int i=0;i<trainingFoods.Length;i++)
             {
@@ -79,18 +82,16 @@ namespace DeepMine
                 });
                 tile.Cell.Rt.name="Staff food "+id;
                 var rt=tile.Cell.Rt;
-                UiKit.TopLeft(rt,270*(i%3),87*(i/3),262,82);
                 MineArt.ShiftButton(tile.Cell);
                 tile.Art=UiKit.Icon(rt,MineArt.DrawItem(id,stars),48,Color.white);
-                UiKit.TopLeft(tile.Art.rectTransform,8,17,48,48);
-                tile.Name=FieldText(rt,SupplyCatalog.Name(id,lang),62,6,104,34,Theme.F15,UiKit.ActionInk);
+                tile.Name=FitStaffLine(FieldText(rt,SupplyCatalog.Name(id,lang),62,6,104,34,Theme.F15,UiKit.ActionInk));
                 tile.Name.supportRichText=false;
                 tile.Stars=RankStars.Add(rt,stars,170,15,80,16);
                 tile.Gain=FieldText(rt,"+"+SupplyCatalog.FoodXp(id)+" XP",62,40,98,34,Theme.F15,UiKit.ActionGain);
                 tile.Stock=FitStaffLine(FieldText(rt,"",160,40,90,34,Theme.F15,UiKit.ActionDetail,TextAnchor.MiddleRight));
             }
 
-            var controls=FieldFrame(page,"Food amount",0,354,802,176);
+            var controls=foodControls=FieldFrame(page,"Food amount",0,354,802,176);
             foodLess=CareButton(controls,"Staff food less","−",()=>ChangeFoodCount(-1),14,16,50,60);
             foodUnits=FieldText(controls,"",64,16,76,60,Theme.F18,Theme.Bone,TextAnchor.MiddleCenter);
             foodUnits.name="Staff food count";
@@ -111,7 +112,10 @@ namespace DeepMine
 
         private void ChangeFoodCount(int delta)
         {
-            if(staffFood!=null) ChooseTrainingFood(trainingFoodId,trainingFoodCount+delta);
+            if (staffFood == null) return;
+            int before = trainingFoodCount;
+            ChooseTrainingFood(trainingFoodId,trainingFoodCount+delta);
+            if (before != trainingFoodCount) MineAudio.Cue("click", .58f);
         }
 
         private void ChooseTrainingFood(int id,int count)
@@ -128,6 +132,7 @@ namespace DeepMine
         private void ToggleMeal()
         {
             if(staffFood==null) return;
+            MineAudio.Cue("toggle", .64f);
             if(staffMeal!=null) { ChooseTrainingFood(trainingFoodId,trainingFoodCount); return; }
             staffMeal=w.PlanMeal(selectedStaff,false);
             showingFoodReceipt=confirmingFoodLoss=false;
@@ -139,16 +144,37 @@ namespace DeepMine
             if(staffFood==null) return;
             if(staffMeal==null)
             {
+                int before = trainingFoodCount;
                 ChooseTrainingFood(trainingFoodId,max ? w.FeedLimit(selectedStaff,trainingFoodId) :
                     ToNextGrade(selectedStaff,trainingFoodId));
+                if (before != trainingFoodCount) MineAudio.Cue("click", .58f);
                 return;
             }
+            if (staffMeal.ToPromotion != max) MineAudio.Cue("toggle", .64f);
             staffMeal=w.PlanMeal(selectedStaff,max);
             showingFoodReceipt=false;
             UpdateTrainingFood();
         }
 
         private string FoodDetail(int id) => SupplyCatalog.Name(id,ColonyText("ko","en","ja"));
+
+        private void PlaceTrainingFood(TrainingFood tile,int slot,int visible)
+        {
+            int columns=visible<=4 ? 1 : visible<=8 ? 2 : 3;
+            int width=810/columns-8;
+            int rows=(visible+columns-1)/columns;
+            int step=Mathf.Min(136,348/rows);
+            int top=(348-rows*step)/2;
+            UiKit.TopLeft(tile.Cell.Rt,(width+8)*(slot%columns),top+step*(slot/columns),width,step-5);
+            int mid=(step-5)/2;
+            int size=step>100 ? 72 : 48;
+            int x=size+14;
+            UiKit.TopLeft(tile.Art.rectTransform,8,mid-size/2,size,size);
+            UiKit.TopLeft(tile.Name.rectTransform,x,mid-35,width-x-96,34);
+            UiKit.TopLeft(tile.Stars.rectTransform,width-92,mid-26,80,16);
+            UiKit.TopLeft(tile.Gain.rectTransform,x,mid-1,98,34);
+            UiKit.TopLeft(tile.Stock.rectTransform,x+98,mid-1,width-x-110,34);
+        }
 
         private void UpdateTrainingFood()
         {
@@ -158,13 +184,22 @@ namespace DeepMine
             int id=trainingFoodId, count=staffMeal?.Quantity ?? trainingFoodCount;
             int need=w.PromotionXp(a);
             bool anyFood=false;
+            int visible=0,slot=0;
+            for(int i=0;i<trainingFoods.Length;i++)
+                if(w.SupplyCount(i)>0) ++visible;
+            bool empty=visible==0 && !showingFoodReceipt;
+            foodEmpty.gameObject.SetActive(empty);
+            foodControls.gameObject.SetActive(!empty);
             for(int i=0;i<trainingFoods.Length;i++)
             {
                 var tile=trainingFoods[i];
                 int owned=w.SupplyCount(i);
+                tile.Cell.Rt.gameObject.SetActive(owned>0);
+                if(owned==0) continue;
+                PlaceTrainingFood(tile,slot++,visible);
                 int used=staffMeal?.Count(i) ?? 0;
                 bool on=(mixed ? used>0 : i==id && count>0) && !showingFoodReceipt;
-                tile.Cell.SetSelected(on,true);
+                tile.Cell.SetCardSelected(on);
                 bool available=w.FeedLimit(a,i)>0;
                 anyFood|=available;
                 tile.Cell.SetInteractable(available);
@@ -176,6 +211,7 @@ namespace DeepMine
                 tile.Stars.canvasRenderer.SetAlpha(available ? 1f : UiKit.MutedIcon.a);
             }
 
+            if(empty) return;
             int limit=w.FeedLimit(a,id);
             bool canMix=CanMixFood(a);
             foodLess.Rt.gameObject.SetActive(!mixed);
@@ -204,8 +240,7 @@ namespace DeepMine
                     FoodDetail(id)+"  ×"+count)+"   ·   +"+shownFoodGain+" XP"+result;
                 foodNotice.text=reached>before ? TrainingSummary(a,before,reached) :
                     a.StarXp>=need && a.Stars==GameWorld.TopStars ? ColonyText("최고 등급 달성","Fully trained","最高等級達成") :
-                    a.StarXp>=need ? ColonyText("왼쪽에서 승진 심사를 진행하세요.","Review the promotion on the left.","左から昇進審査へ") :
-                    ColonyText("더 훈련하려면 사용할 음식을 선택하세요.","Select food to continue training.","続けるには食料を選択してください。");
+                    a.StarXp>=need ? ColonyText("승진 심사 가능","Ready for review","昇進審査へ") : "";
                 foodNotice.color=Theme.Positive;
                 return;
             }
@@ -228,7 +263,8 @@ namespace DeepMine
             int prior=w.Grade(a);
             int next=ProjectedGrade(a,after);
             float fill=Mathf.Clamp01((w.GradeXp(a)+shownFoodGain)/(float)GameWorld.XpPerGrade);
-            UiKit.TopLeft(xpPreview.rectTransform,0,0,Mathf.Round(502*fill),15);
+            UiKit.TopLeft(xpPreview.rectTransform,0,0,Mathf.Round(XpWidth*fill),10);
+            UiKit.TopLeft(gradePreview.rectTransform,0,0,Mathf.Round((float)GradeWidth*next/w.GradeCap(a)),18);
             xpHint.text=ColonyText("훈련 후   ","After training   ","訓練後   ")+ProjectedTraining(a,after);
             xpHint.color=Theme.Amber;
             string xp="   +"+shownFoodGain+" XP";
@@ -280,7 +316,7 @@ namespace DeepMine
             showingFoodReceipt=true;
             confirmingFoodLoss=false;
             SaveStaff();
-            MineAudio.Cue("upgrade");
+            MineAudio.Cue("meal");
             UpdateTraining();
             UpdateTrainingFood();
         }

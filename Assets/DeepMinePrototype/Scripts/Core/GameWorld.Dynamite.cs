@@ -260,8 +260,7 @@ namespace DeepMine
             DynamiteBlasts++;
             if (blastResult.Removed > 0)
             {
-                var paid = Sales.PayImpact(blastResult, SellMultiplierPermille);
-                RecordMiningIncome(paid);
+                var paid = SettleImpact(blastResult);
                 AutoMiningPaid?.Invoke(d.X, d.Y, paid);
             }
             if (DynamiteBlast != null)

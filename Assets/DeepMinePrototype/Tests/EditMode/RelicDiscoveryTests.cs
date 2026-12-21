@@ -24,325 +24,264 @@ namespace DeepMine.Tests
             return loaded;
         }
 
-        private static RelicState Bury(GameWorld w, int id, long x = 650, long y = -160)
+        private static GameWorld AtFirstMark(int cm)
         {
-            var r = w.Relics[id];
-            r.X = r.BuriedX = x;
-            r.Y = r.BuriedY = y;
-            return r;
+            var w = TestWorlds.New();
+            var save = SaveSystem.Capture(w,null);
+            save.relics[0].FindAtCm = cm;
+            var loaded = Load(w,save);
+            if (loaded.StagePhase == StagePhase.Hub) loaded.StartStage();
+            return loaded;
         }
 
-        [Test]
-        public void AllTwentySitesAreSeededAndDiggableAnywhereInTheMine()
+        [TestCase(611)]
+        [TestCase(1318)]
+        [TestCase(2165)]
+        [TestCase(34265)]
+        [TestCase(974316)]
+        public void SeededDepthsCoverAllTwentyWindowsWithoutCoordinates(int seed)
         {
-            GameWorld w = TestWorlds.New();
-            GameWorld same = TestWorlds.New(w.Seed);
-            GameWorld other = TestWorlds.New(w.Seed + 1);
-            Assert.AreEqual(20, w.Relics.Length);
-            Assert.AreEqual(0, w.RelicCount);
-            int different = 0;
-            for (int i = 0; i < w.Relics.Length; ++i)
+            var w = TestWorlds.New((ulong)seed);
+            var again = TestWorlds.New((ulong)seed);
+            Assert.AreEqual(20,w.Relics.Length);
+            var occupied = new bool[20];
+            foreach (var r in w.Relics)
             {
-                RelicState r = w.Relics[i];
-                Assert.AreEqual(i, r.Id);
-                Assert.AreEqual(r.BuriedX, r.X);
-                Assert.AreEqual(r.BuriedY, r.Y);
-                Assert.AreEqual(same.Relics[i].X, r.X);
-                Assert.AreEqual(same.Relics[i].Y, r.Y);
-                if (other.Relics[i].X != r.X || other.Relics[i].Y != r.Y) ++different;
+                Assert.AreEqual(r.FindAtCm,again.Relics[r.Id].FindAtCm);
                 Assert.IsFalse(r.Owned || r.Revealed);
-                Assert.IsFalse(w.CollectRelic(i));
-                Assert.That(-r.Y, Is.InRange(1L, 100000L));
-                Assert.That(r.X, Is.InRange(540L - 2000, 540L + 2000));
-                Assert.IsFalse(w.Mining.IsProtected(r.X, r.Y));
-                Assert.IsFalse(w.Generator.NextToMelt(r.X, r.Y));
-                byte material = w.Generator.MaterialAt(r.X, r.Y);
-                Assert.AreNotEqual(WorldConstants.Air, material);
-                Assert.Less(w.Defs.Materials.Get(material).Hardness, 99);
-                for (int j = 0; j < i; j++)
-                {
-                    long dx = r.X - w.Relics[j].X, dy = r.Y - w.Relics[j].Y;
-                    Assert.Greater(dx * dx + dy * dy, 2000L * 2000, "Overlapping discovery circles");
-                }
+                Assert.IsFalse(w.CollectRelic(r.Id));
+                Assert.Zero(r.BuriedX);
+                Assert.Zero(r.BuriedY);
+                Assert.That(r.FindAtCm,Is.InRange(500,99500));
+                Assert.That(r.FindAtCm % 5000,Is.InRange(500,4500));
+                int slot = r.FindAtCm / 5000;
+                Assert.IsFalse(occupied[slot]);
+                occupied[slot] = true;
             }
-            Assert.AreEqual(20, different);
+            CollectionAssert.DoesNotContain(occupied,false);
         }
 
         [Test]
-        public void ASeparateRollChangesAllGradesWithoutChangingTheTerrainOrAssigningStages()
+        public void OrderAndOffsetVaryIndependentlyOfTerrainAndGrade()
         {
-            var original = TestWorlds.New();
-            int[] shallow = new int[5], deep = new int[5];
-            bool empty = false, multiple = false, heartBeforeSeed = false;
-            for (ulong roll = 100; roll < 116; roll++)
+            var w = TestWorlds.New();
+            var shallow = new int[5];
+            var deep = new int[5];
+            bool heartFirst = false, seedFirst = false;
+            var offsets = new System.Collections.Generic.HashSet<int>();
+            for (ulong roll = 100; roll < 124; ++roll)
             {
-                var w = new GameWorld(original.Defs, original.Seed);
-                w.Terrain.UseBackgroundThreads = false;
-                w.NewGame(roll);
-                var counts = new int[w.FinalStageNumber];
-                foreach (var r in w.Relics)
+                var other = new GameWorld(w.Defs,w.Seed);
+                other.Terrain.UseBackgroundThreads = false;
+                other.NewGame(roll);
+                Assert.AreEqual(w.Generator.MaterialAt(600,-136),other.Generator.MaterialAt(600,-136));
+                foreach (var r in other.Relics)
                 {
-                    Assert.AreNotEqual(original.Relics[r.Id].Y, r.Y);
-                    Assert.AreEqual(original.Generator.MaterialAt(r.X, r.Y), w.Generator.MaterialAt(r.X, r.Y));
-                    double depth = -r.Y * WorldConstants.CellSize;
-                    if (depth < 200) shallow[RelicCatalog.Grade(r.Id)]++;
-                    if (depth > 800) deep[RelicCatalog.Grade(r.Id)]++;
-                    int i = 0;
-                    while (i < counts.Length - 1 && depth > w.StageDepthOf(i + 1)) i++;
-                    counts[i]++;
+                    if (r.FindAtCm < 20000) shallow[RelicCatalog.Grade(r.Id)]++;
+                    if (r.FindAtCm > 80000) deep[RelicCatalog.Grade(r.Id)]++;
+                    if (r.FindAtCm < 5000) offsets.Add(r.FindAtCm);
                 }
-                empty |= Array.Exists(counts, n => n == 0);
-                multiple |= Array.Exists(counts, n => n >= 3);
-                heartBeforeSeed |= w.Relics[RelicCatalog.Heart].Y > w.Relics[RelicCatalog.Seed].Y;
+                if (other.Relics[RelicCatalog.Heart].FindAtCm < other.Relics[RelicCatalog.Seed].FindAtCm)
+                    heartFirst = true;
+                else seedFirst = true;
             }
-            Assert.IsTrue(empty && multiple && heartBeforeSeed);
-            for (int grade = 0; grade < shallow.Length; grade++)
-            {
-                Assert.Positive(shallow[grade]);
-                Assert.Positive(deep[grade]);
-            }
+            Assert.IsTrue(heartFirst && seedFirst);
+            Assert.Greater(offsets.Count,20);
+            for (int i = 0; i < 5; ++i) { Assert.Positive(shallow[i]); Assert.Positive(deep[i]); }
         }
 
-        [Test]
-        public void OnlyAnActualRemovalWithinTenMetresFixesTheFirstFindEvenAcrossStageBoundaries()
+        [TestCase(540,true)]
+        [TestCase(-5800,false)]
+        [TestCase(7600,true)]
+        public void OnlyActualRemovalsAdvanceRegardlessOfPositionOrTool(long x, bool playerPick)
         {
-            GameWorld w = TestWorlds.New();
-            RelicState r = Bury(w, 0);
-            long x = r.X + 1000, y = r.Y;
-            Assert.AreEqual(1, Hit(w, x, y - 1)); // sqrt(1000^2 + 1) > 1000.
+            var w = AtFirstMark(160);
+            var r = w.Relics[0];
+            Assert.IsFalse(w.CollectRelic(-1));
+            Assert.IsFalse(w.CollectRelic(20));
+            Assert.AreEqual(1,Hit(w,x,-159,playerPick));
+            Assert.AreEqual(1,Hit(w,x+120,-159,playerPick));
+            Assert.AreEqual(0,Hit(w,x,-301,playerPick));
+            w.Terrain.RemoveCell(x+1,-161);
+            Assert.AreEqual(0,Hit(w,x+1,-161,playerPick));
             Assert.IsFalse(r.Revealed);
-            w.Terrain.RemoveCell(x - 1, y);
-            Assert.AreEqual(0, Hit(w, x - 1, y));
-            Assert.AreEqual(0, Hit(w, 0, -1), "protected camp foundation");
-            Assert.AreEqual(0, Hit(w, r.X, -301), "locked layer");
-            Assert.IsFalse(r.Revealed);
-            Assert.AreEqual(1, Hit(w, x, y));
+            Assert.AreEqual(1,Hit(w,x,-160,playerPick));
             Assert.IsTrue(r.Revealed);
             w.Tick(1f / 60f);
             Assert.IsTrue(r.Owned);
-            Assert.AreEqual(1, Hit(w, r.BuriedX, r.BuriedY));
-            Assert.AreEqual(x, r.X);
-            Assert.AreEqual(y, r.Y);
-
-            RelicState next = Bury(w, RelicCatalog.Heart, 4000, -450);
-            Assert.AreEqual(0, Hit(w, next.X, -301));
-            Assert.IsFalse(next.Revealed, "The stage floor still blocks the attempted dig.");
-            Assert.AreEqual(1, Hit(w, next.X, -300));
-            w.Tick(1f / 60f);
-            Assert.IsTrue(next.Revealed && next.Owned);
-            Assert.AreEqual(-300, next.Y);
-            Assert.AreEqual(-450, next.BuriedY);
-            w.RestoreStage(2, false, 540, -300, 0);
-            w.StartStage();
-            Assert.AreEqual(1, Hit(w, next.X, -400));
-            Assert.AreEqual(-300, next.Y, "Exposure never follows a later hit.");
+            Assert.IsFalse(w.CollectRelic(0));
+            Assert.AreEqual(1,Hit(w,x+20,-200,playerPick));
+            Assert.AreEqual(-160,r.Y);
+            Assert.AreEqual(1,w.RelicCount);
         }
 
-        [TestCase(false)]
         [TestCase(true)]
-        public void OnlyThePlayersActualSwingHasTheNearbyBonus(bool worker)
+        [TestCase(false)]
+        public void WorkerAndPlayerSwingHaveTheSameThreshold(bool worker)
         {
-            GameWorld w = TestWorlds.New();
-            RelicState r = Bury(w, 0);
+            var w = AtFirstMark(1);
             Agent a = w.Player;
             if (worker)
             {
-                WorkerAgent hired = DebugWorldTools.SpawnWorker(w, 5.4, 0);
+                var hired = DebugWorldTools.SpawnWorker(w,5.4,0);
                 w.Crew.StageBegin(hired);
                 a = hired;
             }
-            TestWorlds.PlaceAt(w, a, 5.4, 0);
-            a.BeginSwing(w, 540, -1);
-            a.UpdateSwing(w, a.SwingDuration);
-            Assert.Greater(a.LifetimeCellsMined, 0);
-            Assert.AreEqual(!worker, r.Revealed);
-            Assert.IsTrue(w.Terrain.IsSolid(r.BuriedX, r.BuriedY));
-            if (worker)
-            {
-                var shape = MiningShape.Make(MiningShapeType.Square, 1, 1, r.X, r.Y, 1f, 0f);
-                w.Mining.Strike(shape, a.Gate, a.Backpack, new StrikeResult(w.Defs.Materials.Count), committed: true);
-                Assert.IsTrue(r.Revealed);
-                Assert.AreEqual(r.BuriedX, r.X);
-                Assert.AreEqual(r.BuriedY, r.Y);
-            }
-            Assert.IsFalse(w.Terrain.IsSolid(r.X, r.Y));
+            TestWorlds.PlaceAt(w,a,5.4,0);
+            a.BeginSwing(w,540,-1);
+            a.UpdateSwing(w,a.SwingDuration);
+            Assert.Greater(a.LifetimeCellsMined,0);
+            Assert.IsTrue(w.Relics[0].Revealed);
             w.Tick(1f / 60f);
-            Assert.IsTrue(r.Owned);
-        }
-
-        [Test]
-        public void AThrowFromThePlayerOnlyRevealsTheExactCell()
-        {
-            GameWorld w = TestWorlds.New();
-            RelicState r = Bury(w, 0);
-            foreach (int offset in new[] { 500, 0 })
-            {
-                long x = r.X + offset, y = r.Y;
-                w.Dynamites.Add(new Dynamite
-                {
-                    Thrower = w.Player, Resting = true, Fuse = 0f,
-                    X = (x + 0.5) * WorldConstants.CellSize, Y = (y + 0.5) * WorldConstants.CellSize
-                });
-                w.Tick(1f / 60f);
-                Assert.IsFalse(w.Terrain.IsSolid(x, y));
-                Assert.AreEqual(offset == 0, r.Revealed);
-                Assert.AreEqual(offset == 0, r.Owned);
-            }
-            Assert.AreEqual(r.BuriedX, r.X);
-            Assert.AreEqual(r.BuriedY, r.Y);
-        }
-
-        [TestCase(false)]
-        [TestCase(true)]
-        public void WholeChunkShortcutSkipsOldAirAndPreservesTheJobSource(bool pick)
-        {
-            GameWorld w = TestWorlds.New();
-            RelicState r = w.Relics[0];
-            r.X = r.BuriedX = 680;
-            r.Y = r.BuriedY = -170;
-            w.Terrain.RemoveCell(512, -256);
-            var square = MiningShape.Make(MiningShapeType.Square, 256, 1, 640, -128, 1f, 0f);
-            MiningJob job = w.Mining.BeginJob(square, w.Player.Gate, w.Player.Backpack,
-                new StrikeResult(w.Defs.Materials.Count), committed: true, directPickaxe: pick);
-            Assert.IsFalse(r.Revealed);
-            Assert.IsTrue(w.Mining.StepJob(job, 512));
-            Assert.AreEqual(256 * 256 - 1, job.Result.Removed);
-            Assert.IsTrue(r.Revealed);
-            Assert.AreEqual(pick ? 513 : 680, r.X);
-            Assert.AreEqual(pick ? -256 : -170, r.Y);
-        }
-
-        [Test]
-        public void SlicedJobWaitsForTheExactRowAndNeverUsesItsBoundingBoxAsEvidence()
-        {
-            GameWorld w = TestWorlds.New();
-            RelicState r = w.Relics[0];
-            r.X = r.BuriedX = 640;
-            r.Y = r.BuriedY = -128;
-            var square = MiningShape.Make(MiningShapeType.Square, 160, 1, 640, -128, 1f, 0f);
-            MiningJob job = w.Mining.BeginJob(square, w.Player.Gate, w.Player.Backpack,
-                new StrikeResult(w.Defs.Materials.Count), committed: true);
-            Assert.IsFalse(w.Mining.StepJob(job, 80 * 160));
-            Assert.IsTrue(w.Terrain.IsSolid(r.X, r.Y));
-            Assert.IsFalse(r.Revealed);
-            Assert.IsFalse(w.Mining.StepJob(job, 160));
-            Assert.IsFalse(w.Terrain.IsSolid(r.X, r.Y));
-            Assert.IsTrue(r.Revealed);
-            Assert.IsTrue(w.Mining.StepJob(job, int.MaxValue));
-            Assert.AreEqual(-128, r.Y);
-        }
-
-        [TestCase(false)]
-        [TestCase(true)]
-        public void ThinGroundOnlyCountsWhenAMinerActuallyTakesIt(bool miner)
-        {
-            GameWorld w = TestWorlds.New();
-            RelicState r = Bury(w, 0);
-            long x = r.X, y = r.Y;
-            w.Terrain.RemoveCell(x - 1, y);
-            w.Terrain.RemoveCell(x + 1, y);
-            Assert.IsFalse(r.Revealed);
-            int removed = w.Mining.Sweep(x, y, x, y, w.Player.Gate, miner ? w.Player.Backpack : null, committed: true);
-            Assert.AreEqual(1, removed);
-            Assert.IsFalse(w.Terrain.IsSolid(x, y));
-            Assert.AreEqual(miner, r.Revealed);
-        }
-
-        [Test]
-        public void SaveSnapshotRetainsBurialAndFindByIdAndOnlyAllowsOneCollection()
-        {
-            var w = new GameWorld(TestWorlds.Load(), 12345);
-            w.Terrain.UseBackgroundThreads = false;
-            w.NewGame(0xEC2A73AB89102033UL);
-            RelicState first = Bury(w, 0, 5100);
-            Assert.IsFalse(w.CollectRelic(-1));
-            Assert.IsFalse(w.CollectRelic(20));
-            Assert.AreEqual(1, Hit(w, first.X + 100, first.Y));
-            SaveData waiting = SaveSystem.Capture(w, null);
-            w.Tick(1f / 60f);
-            Assert.IsFalse(waiting.relics[0].Owned, "A snapshot must not share mutable state with the mine.");
-            Assert.IsFalse(w.CollectRelic(0));
             Assert.IsTrue(w.HasRelic(0));
-            Assert.AreEqual(1, w.RelicCount);
-            Array.Reverse(waiting.relics);
-            GameWorld loaded = Load(w, waiting);
-            Assert.AreEqual(w.Seed, loaded.Seed);
-            Assert.AreEqual(w.RelicSeed, loaded.RelicSeed);
-            Assert.IsTrue(loaded.Relics[0].Revealed);
-            Assert.IsTrue(loaded.HasRelic(0));
-            Assert.IsFalse(loaded.CollectRelic(0));
-            GameWorld owned = Load(loaded, SaveSystem.Capture(loaded, null));
-            Assert.IsFalse(owned.CollectRelic(0));
-            Assert.IsTrue(owned.HasRelic(0));
-            Assert.AreEqual(1, owned.RelicCount);
-            for (int i = 0; i < w.Relics.Length; ++i)
+        }
+
+        [TestCase(false)]
+        [TestCase(true)]
+        public void ChunkShortcutDoesNotCreditAnEmptyBottomRow(bool pick)
+        {
+            var w = AtFirstMark(256);
+            for (long x=512; x<768; ++x) w.Terrain.RemoveCell(x,-256);
+            var square = MiningShape.Make(MiningShapeType.Square,256,1,640,-128,1f,0f);
+            var job = w.Mining.BeginJob(square,w.Player.Gate,w.Player.Backpack,
+                new StrikeResult(w.Defs.Materials.Count),committed:true,directPickaxe:pick);
+            Assert.IsTrue(w.Mining.StepJob(job,512));
+            Assert.AreEqual(256*255,job.Result.Removed);
+            Assert.AreEqual(-255,job.Result.MinCellY);
+            Assert.IsFalse(w.Relics[0].Revealed);
+            Assert.AreEqual(1,Hit(w,900,-256,pick));
+            Assert.IsTrue(w.Relics[0].Revealed);
+        }
+
+        [Test]
+        public void SlicedJobOnlyCountsActualGroundWithinItsBudget()
+        {
+            var w = AtFirstMark(208);
+            // The square starts on its deepest row, which must really contain rock.
+            var square = MiningShape.Make(MiningShapeType.Square,160,1,640,-128,1f,0f);
+            var job = w.Mining.BeginJob(square,w.Player.Gate,w.Player.Backpack,
+                new StrikeResult(w.Defs.Materials.Count),committed:true);
+            Assert.IsFalse(w.Relics[0].Revealed);
+            Assert.IsFalse(w.Mining.StepJob(job,160));
+            Assert.AreEqual(-208,job.Result.MinCellY);
+            Assert.IsTrue(w.Relics[0].Revealed);
+            Assert.IsTrue(w.Mining.StepJob(job,int.MaxValue));
+            Assert.AreEqual(-208,w.Relics[0].Y);
+        }
+
+        [TestCase(false)]
+        [TestCase(true)]
+        public void LooseRockOnlyCountsWhenMined(bool miner)
+        {
+            var w = AtFirstMark(160);
+            long x = 650, y = -160;
+            w.Terrain.RemoveCell(x-1,y);
+            w.Terrain.RemoveCell(x+1,y);
+            int removed = w.Mining.Sweep(x,y,x,y,w.Player.Gate,miner ? w.Player.Backpack : null,committed:true);
+            Assert.AreEqual(1,removed);
+            Assert.IsFalse(w.Terrain.IsSolid(x,y));
+            Assert.AreEqual(miner,w.Relics[0].Revealed);
+        }
+
+        [Test]
+        public void SnapshotBetweenCutAndClaimRestoresTheFindExactlyOnce()
+        {
+            var w = AtFirstMark(137);
+            Assert.AreEqual(1,Hit(w,540,-137));
+            var save = SaveSystem.Capture(w,null);
+            w.Tick(1f / 60f);
+            Assert.IsFalse(save.relics[0].Owned);
+            Assert.IsTrue(w.HasRelic(0));
+            Array.Reverse(save.relics);
+            var restored = Load(w,save);
+            Assert.IsTrue(restored.HasRelic(0));
+            Assert.IsFalse(restored.CollectRelic(0));
+            Assert.AreEqual(1,restored.RelicCount);
+            Assert.AreEqual(w.RelicSeed,restored.RelicSeed);
+            foreach (var r in w.Relics)
             {
-                RelicState a = w.Relics[i], b = owned.Relics[i];
-                Assert.AreEqual(a.Id, b.Id);
-                Assert.AreEqual(a.BuriedX, b.BuriedX);
-                Assert.AreEqual(a.BuriedY, b.BuriedY);
-                Assert.AreEqual(a.X, b.X);
-                Assert.AreEqual(a.Y, b.Y);
-                Assert.AreEqual(a.Revealed, b.Revealed);
-                Assert.AreEqual(a.Owned, b.Owned);
+                var copy = restored.Relics[r.Id];
+                Assert.AreEqual(r.FindAtCm,copy.FindAtCm);
+                Assert.AreEqual(r.Y,copy.Y);
+                Assert.AreEqual(r.Owned,copy.Owned);
             }
         }
 
         [Test]
-        public void StageAssignedSaveOnlyRerollsUndiscoveredSitesOnce()
+        public void CrossingADeeperCaveDoesNotMoveTheNextFindWhenReloading()
+        {
+            var w = AtFirstMark(137);
+            Assert.AreEqual(1,Hit(w,540,-136));
+            var save = SaveSystem.Capture(w,null);
+            Assert.AreEqual(136,save.relicMinedCm);
+            save.stageDeepY = -200;
+            var loaded = Load(w,save);
+            Assert.AreEqual(137,loaded.Relics[0].FindAtCm);
+            Assert.IsFalse(loaded.Relics[0].Revealed);
+            if (loaded.StagePhase == StagePhase.Hub) loaded.StartStage();
+            Assert.AreEqual(1,Hit(loaded,540,-137));
+            Assert.IsTrue(loaded.Relics[0].Revealed);
+        }
+
+        [TestCase(60000)]
+        [TestCase(99900)]
+        [TestCase(100000)]
+        public void OldPositionsMigrateOnlyRemainingFindsWithoutAnAwardBurst(int depth)
         {
             var w = TestWorlds.New();
-            var known = Bury(w, 0, 4000);
-            var pending = Bury(w, 1, -4000);
-            Assert.AreEqual(1, Hit(w, known.X + 30, known.Y));
-            Assert.AreEqual(1, Hit(w, pending.X - 80, pending.Y));
-            Assert.IsTrue(w.CollectRelic(0));
-            Bury(w, 2, 7500);
-            var old = SaveSystem.Capture(w, null);
-            old.relicSeed = 0;
-            var migrated = Load(w, old);
-            Assert.IsTrue(migrated.HasRelic(0));
-            Assert.AreEqual(4030, migrated.Relics[0].X);
-            Assert.IsTrue(migrated.Relics[1].Revealed);
-            Assert.AreEqual(-4080, migrated.Relics[1].X);
-            Assert.IsTrue(migrated.HasRelic(1));
-            Assert.AreEqual(2, migrated.Relics[1].PendingOrder);
-            Assert.AreNotEqual(7500, migrated.Relics[2].X);
-            Assert.IsFalse(migrated.Relics[2].Revealed);
-            var next = SaveSystem.Capture(migrated, null);
-            Assert.AreNotEqual(0, next.relicSeed);
-            var again = Load(migrated, next);
-            for (int i = 0; i < migrated.Relics.Length; i++)
+            var save = SaveSystem.Capture(w,null);
+            save.stageNumber = 14;
+            save.stageDeepY = -depth;
+            save.stageCleared = save.oilPipeInstalled = depth == 100000;
+            save.relicSeed = 0;
+            foreach (var r in save.relics)
             {
-                Assert.AreEqual(migrated.Relics[i].X, again.Relics[i].X);
-                Assert.AreEqual(migrated.Relics[i].Y, again.Relics[i].Y);
+                r.FindAtCm = 0;
+                r.BuriedY = -234;
+                r.BuriedX = 548;
             }
-        }
-
-        [Test]
-        public void OldClearedSaveGetsSolidSitesAndCanStillFindAnEarlierRelicAfterTheEnding()
-        {
-            GameWorld old = TestWorlds.New();
-            RelicState original = old.Relics[0];
-            old.Terrain.RemoveCell(original.X, original.Y);
-            SaveData legacy = SaveSystem.Capture(old, null);
-            legacy.relics = null;
-            legacy.stageNumber = 14;
-            legacy.stageCleared = true;
-            legacy.stageDeepY = -100000L;
-            legacy.oilPipeInstalled = true;
-            GameWorld loaded = Load(old, legacy);
-            Assert.IsTrue(loaded.OilPipeInstalled);
-            Assert.AreEqual(0, loaded.RelicCount);
-            RelicState r = loaded.Relics[0];
-            Assert.IsFalse(r.Revealed);
-            Assert.IsTrue(loaded.Terrain.IsSolid(r.X, r.Y));
-            Assert.IsFalse(loaded.Terrain.IsSolid(original.X, original.Y));
-            loaded.StartStage();
-            Assert.AreEqual(1, Hit(loaded, r.X, r.Y));
-            loaded.Tick(1f / 60f);
-            Assert.IsTrue(loaded.HasRelic(0));
-            Assert.IsTrue(loaded.OilPipeInstalled);
+            save.relics[8].Revealed = save.relics[8].Owned = true;
+            save.relics[13].Revealed = true;
+            var loaded = Load(w,save);
+            Assert.IsTrue(loaded.HasRelic(8));
+            Assert.IsTrue(loaded.HasRelic(13));
+            Assert.AreEqual(2,loaded.RelicCount);
+            var next = Load(loaded,SaveSystem.Capture(loaded,null));
+            Assert.AreEqual(2,next.RelicCount);
+            foreach (var r in next.Relics)
+            {
+                if (r.Owned) continue;
+                Assert.Greater(r.FindAtCm,depth);
+                Assert.AreEqual(loaded.Relics[r.Id].FindAtCm,r.FindAtCm);
+                if (depth == 60000) Assert.Less(r.FindAtCm,100000);
+            }
+            if (depth == 60000) return;
+            if (depth == 99900)
+            {
+                // Crossing a cave can reach the oil line without any rock at the boundary.
+                var cave = SaveSystem.Capture(next,null);
+                cave.stageCleared = cave.oilPipeInstalled = true;
+                cave.stageDeepY = -100000;
+                next = Load(next,cave);
+                Assert.AreEqual(99900,SaveSystem.Capture(next,null).relicMinedCm);
+                Assert.AreEqual(2,next.RelicCount);
+            }
+            Assert.IsTrue(next.OilPipeInstalled);
+            if (next.StagePhase == StagePhase.Hub) next.StartStage();
+            Assert.AreEqual(1,Hit(next,640,-115));
+            Assert.AreEqual(2,next.RelicCount);
+            var square = MiningShape.Make(MiningShapeType.Square,240,1,1220,-128,1f,0f);
+            var taken = next.Mining.Strike(square,next.Player.Gate,next.Player.Backpack,
+                new StrikeResult(next.Defs.Materials.Count),committed:true).Removed;
+            Assert.GreaterOrEqual(taken,45000);
+            next.Tick(1f/60f);
+            Assert.Greater(next.RelicCount,2);
+            Assert.LessOrEqual(next.RelicCount,4);
+            var latest = SaveSystem.Capture(next,null);
+            Assert.GreaterOrEqual(latest.relicExtraCells,taken);
+            var again = Load(next,latest);
+            Assert.AreEqual(next.RelicCount,again.RelicCount);
+            Assert.IsTrue(again.OilPipeInstalled);
         }
     }
 }

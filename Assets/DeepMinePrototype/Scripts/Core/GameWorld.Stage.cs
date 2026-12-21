@@ -286,11 +286,11 @@ namespace DeepMine
             { return table[table.Length - 1]; }
             double c = table[table.Length - 1];
             double growth = stage.unlockGrowthAfter;
-            for (int k = table.Length; k <= i && c < 4e18; k++)
+            for (int k = table.Length; k <= i && c < EconomyPrice.MaxCents; k++)
             {
                 c *= growth;
             }
-            return c >= 4e18 ? 4000000000000000000L : (long)Math.Round(c);
+            return EconomyPrice.RoundCents(c);
         }
 
         /// <summary>The stage after this one is paid for: the next dig goes down into it.</summary>
@@ -787,7 +787,6 @@ namespace DeepMine
             StagePostId = f.id;
             RestoreFoundations();
             BuildStarterGallery(centre, floorY);
-            EnsureRelicGround();
             Paths.ClearCache();
             // A new stage starts from its own sale point: the places where the stage above was dug are no front any more.
             Crew.ClearWorkFront();

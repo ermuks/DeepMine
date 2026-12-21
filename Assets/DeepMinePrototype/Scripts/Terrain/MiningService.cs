@@ -259,7 +259,6 @@ namespace DeepMine
         public Backpack Backpack;
         internal bool FullReward;
         internal bool DirectPick;
-        internal RelicProbe RelicProbe;
         public StrikeResult Result;
         public readonly List<ChunkCoord> Chunks = new List<ChunkCoord>();
         public int ChunkIndex;
@@ -285,7 +284,7 @@ namespace DeepMine
         private readonly TerrainStore terrain;
         private readonly MaterialDatabase materials;
         private readonly MiningRights rights;
-        internal RelicState[] Relics;
+        internal Action<long, int> RockMined;
         internal GameWorld.PassageProbe Passages;
         internal Func<MiningShape, Backpack, bool> IsDirectFind;
         private readonly List<long> offsets = new List<long>(4096);
@@ -550,7 +549,7 @@ namespace DeepMine
             if (marked == 0)
             { return 0; }
             int removed = 0;
-            var probe = new RelicProbe(backpack == null && payout == null ? null : Relics, directPickaxe && gate.IsPlayer, x0, y0, x0 + w - 1, y0 + h - 1);
+            long lowest = long.MaxValue;
             var openings = directPickaxe && gate.IsPlayer ? Passages?.Begin(x0, y0, x0 + w - 1, y0 + h - 1) : null;
             terrain.BeginBatch();
             try
@@ -587,7 +586,7 @@ namespace DeepMine
                         if (terrain.RemoveCell(cx, cy) != mat)
                         { continue; }
                         openings?.Removed(cx, cy);
-                        if (probe.Active) probe.Removed(cx, cy);
+                        if (cy < lowest) lowest = cy;
                         removed++;
                         if (backpack != null)
                         {
@@ -610,6 +609,7 @@ namespace DeepMine
             {
                 terrain.EndBatch();
             }
+            if (removed > 0 && (backpack != null || payout != null)) RockMined?.Invoke(lowest, removed);
             TotalCellsSwept += removed;
             openings?.Finish();
             return removed;
@@ -711,7 +711,6 @@ namespace DeepMine
             backpack = Destination(shape, gate, backpack, result, directPickaxe, fullReward);
             long[] offs = GetOffsets(shape);
             shape.Bounds(out long minX, out long minY, out long maxX, out long maxY);
-            var probe = new RelicProbe(Relics, directPickaxe && gate.IsPlayer, minX, minY, maxX, maxY);
             var openings = directPickaxe && gate.IsPlayer ? Passages?.Begin(minX, minY, maxX, maxY) : null;
             terrain.BeginBatch();
             try
@@ -723,7 +722,6 @@ namespace DeepMine
                     if (TryTakeCell(x, y, gate, backpack, result, fullReward, x == shape.CenterX && y == shape.CenterY))
                     {
                         openings?.Removed(x, y);
-                        if (probe.Active) probe.Removed(x, y);
                     }
                     if (!fullReward && backpack.FreeGrams < materials.LightestMassGrams)
                     {
@@ -736,6 +734,7 @@ namespace DeepMine
             {
                 terrain.EndBatch();
             }
+            if (result.Removed > 0) RockMined?.Invoke(result.MinCellY, result.Removed);
             TotalCellsMined += result.Removed;
             openings?.Finish();
             return result;
@@ -820,7 +819,6 @@ namespace DeepMine
             long maxX;
             long maxY;
             shape.Bounds(out minX, out minY, out maxX, out maxY);
-            job.RelicProbe = new RelicProbe(Relics, directPickaxe && gate.IsPlayer, minX, minY, maxX, maxY);
             int cx0 = (int)(minX >> WorldConstants.ChunkShift);
             int cx1 = (int)(maxX >> WorldConstants.ChunkShift);
             int cy0 = (int)(minY >> WorldConstants.ChunkShift);
@@ -867,6 +865,7 @@ namespace DeepMine
             long maxY;
             job.Shape.Bounds(out minX, out minY, out maxX, out maxY);
             int budget = cellBudget;
+            int removedBefore = job.Result.Removed;
             // Independent slices: never include another agent's edits between steps.
             var openings = job.DirectPick ? Passages?.Begin(minX, minY, maxX, maxY) : null;
             terrain.BeginBatch();
@@ -912,7 +911,6 @@ namespace DeepMine
                                     x == job.Shape.CenterX && y == job.Shape.CenterY))
                                 {
                                     openings?.Removed(x, y);
-                                    if (job.RelicProbe.Active) job.RelicProbe.Removed(x, y);
                                 }
                             }
                         }
@@ -931,6 +929,8 @@ namespace DeepMine
             {
                 terrain.EndBatch();
             }
+            int taken = job.Result.Removed - removedBefore;
+            if (taken > 0) RockMined?.Invoke(job.Result.MinCellY, taken);
             openings?.Finish();
             if (job.ChunkIndex >= job.Chunks.Count)
             {
@@ -983,19 +983,15 @@ namespace DeepMine
                     job.Result.BestMaterial = (byte)m;
                 }
             }
+            // A partially dug chunk may have several empty rows at its bottom.
+            // Use the deepest non-air cell before returning the buffer to the pool.
             if (ch.Coord.OriginCellY < job.Result.MinCellY)
             {
-                job.Result.MinCellY = ch.Coord.OriginCellY;
-            }
-            // This entire chunk is committed. Inspect only non-air cells in the ordinary job's row order
-            // before ClearChunk returns the buffer to the pool.
-            if (job.RelicProbe.Active)
-            {
-                for (int i = 0; i < WorldConstants.ChunkCellCount && job.RelicProbe.Active; ++i)
+                for (int i = 0; i < WorldConstants.ChunkCellCount; ++i)
                 {
                     if (ch.Cells[i] == WorldConstants.Air) continue;
-                    job.RelicProbe.Removed(ch.Coord.OriginCellX + (i & WorldConstants.ChunkMask),
-                        ch.Coord.OriginCellY + (i >> WorldConstants.ChunkShift));
+                    job.Result.MinCellY = Math.Min(job.Result.MinCellY, ch.Coord.OriginCellY + (i >> WorldConstants.ChunkShift));
+                    break;
                 }
             }
             if (openings != null)

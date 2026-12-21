@@ -11,7 +11,7 @@ namespace DeepMine
     /// and of the ten-draw button and results. Levels and money are set by function call; the purchase
     /// press is an injected click. Run with -dmNewGame -dmNoMenu -dmSaveDir dir.
     /// Add -dmPixelReview for the title, settings, hub and a full round of UI input checks.
-    /// Add -dmRelicReview to check the new-game reward tray with pointer clicks after stage two opens.
+    /// Add -dmRelicReview to check instant, non-blocking pickups and an unobstructed title.
     /// With -dmPixelReview, add -dmShaftReview for mid-progression and full skill maps in a separate new game.
     /// </summary>
     public sealed partial class AutomationRunner
@@ -315,31 +315,22 @@ namespace DeepMine
             if (review && GameBootstrap.HasArg("-dmRelicReview") && GameBootstrap.HasArg("-dmNewGame")
                 && !string.IsNullOrEmpty(GameBootstrap.Arg("-dmSaveDir")))
             {
-                // Inject the discoveries in a fresh save. Navigation uses the player input system.
+                w.RequestStageEnd();
+                yield return StageWaitHub(w, front, 20);
                 foreach (int id in new[] { RelicCatalog.Seed, RelicCatalog.Strap, RelicCatalog.Boots })
                 {
                     w.Relics[id].Revealed = true;
                     w.CollectRelic(id);
                 }
-                w.RequestStageEnd();
-                yield return StageWaitHub(w, front, 20);
-                Check(log, "hub stays usable until the title opens", front.StageHubOpen && !front.RelicRewardOpen, "");
+                yield return WaitReal(.45f);
+                Check(log, "non-blocking pickup while in office", front.StageHubOpen && front.RelicNoticeVisible && !host.MenuOpen, "");
+                yield return UiBShot(outDir, "relic-office");
                 var balance = w.Wallet.BalanceCents;
-                yield return ClickOfficeProp(log, front, 3);
-                yield return WaitReal(1.2f);
-                Check(log, "title shows the first of three relics", host.MenuOpen && front.RewardIndex == 0
-                    && front.RewardSlotRect(2) != null && front.RewardSlotRect(3) == null, "");
-                yield return UiBShot(outDir, "relic-first");
-                yield return UiBClick(front.RewardSlotRect(2));
-                yield return WaitReal(.3f);
-                Check(log, "click jumps to the third relic", front.RewardIndex == 2, "");
-                yield return UiBShot(outDir, "relic-third");
-                yield return UiBClick(front.RewardConfirmRect);
+                host.OpenMainMenu();
                 yield return WaitReal(.55f);
-                Check(log, "confirm returns to the title with reward paid once", host.MenuOpen
-                    && !front.RelicRewardOpen && w.Wallet.BalanceCents == balance
-                    && w.Relics[RelicCatalog.Boots].Owned && w.Relics[RelicCatalog.Seed].PendingOrder == 0, "");
-                yield return UiBShot(outDir, "relic-confirmed");
+                Check(log, "title does not present or pay relics again", host.MenuOpen && !front.RelicNoticeVisible &&
+                    w.Wallet.BalanceCents == balance && w.HasRelic(RelicCatalog.Boots), "");
+                yield return UiBShot(outDir, "relic-title");
             }
             if (review && GameBootstrap.HasArg("-dmShaftReview"))
             {

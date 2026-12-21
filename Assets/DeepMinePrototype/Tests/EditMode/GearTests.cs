@@ -26,6 +26,26 @@ namespace DeepMine.Tests
             SaveSystem.Apply(w,JsonUtility.FromJson<SaveData>(json));
         }
 
+        [TestCase(StaffGear.Pick)]
+        [TestCase(StaffGear.Survey)]
+        [TestCase(StaffGear.Cart)]
+        public void WorkshopDebitsExactlyTheDisplayedRecipe(StaffGear gear)
+        {
+            var w = Office(1);
+            var worker = w.Crew.Workers[0];
+            var remaining = w.Wallet.BalanceCents - w.GearPrice(worker, gear);
+            var stock = new int[3];
+            for (int i = 0; i < stock.Length; i++)
+                stock[i] = w.GearStock(i) - w.GearPart(worker, gear, i);
+            Assert.Zero(w.GearPart(worker, gear, -1));
+            Assert.Zero(w.GearPart(worker, gear, stock.Length));
+
+            Assert.IsTrue(w.MakeGear(worker, gear));
+            Assert.AreEqual(remaining, w.Wallet.BalanceCents);
+            for (int i = 0; i < stock.Length; i++)
+                Assert.AreEqual(stock[i], w.GearStock(i), $"part {i}");
+        }
+
         private static long FirstCut(StaffGear tool,int plan=0)
         {
             var w = Office(1);

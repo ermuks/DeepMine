@@ -87,36 +87,37 @@ namespace DeepMine
             var fit = room.gameObject.AddComponent<AspectRatioFitter>();
             fit.aspectRatio = (float)room.texture.width / room.texture.height;
             fit.aspectMode = AspectRatioFitter.AspectMode.EnvelopeParent;
-            var shade = UiKit.Flat("Quiet room",workshopRoot,new Color32(19,12,28,198));
-            shade.raycastTarget = true;
-            UiKit.Stretch(shade.rectTransform,0,0,0,0);
+            var shade = UiKit.WindowShade("Quiet room", workshopRoot);
             var header = StageHeader(workshopRoot,ColonyText("광산 공방","Mine workshop","鉱山工房"),out workshopMoney);
-            var close = UiKit.IconButton(header,UiKit.Ic("close"),48,ButtonKind.Secondary,() => StageBack());
+            var close = WindowClose(header, shade, 48, () => StageBack(), "Esc");
             close.Rt.name = "Close workshop";
             UiKit.Place(close.Rt,Vector2.one,Vector2.one,Vector2.one,new Vector2(-24,-11),new Vector2(48,48));
             MineArt.ShiftButton(close);
-            close.Tip(loc.T("tip.close"),"Esc");
 
             var frame = UiKit.Rect("Workbench",workshopRoot);
             UiKit.Center(frame,0,-44,1168,678);
-            MineArt.ShiftPlate(frame,true);
+            MineArt.WindowPlate(frame).raycastTarget = true;
             for(int i=0;i<4;i++) MineArt.Rivet(frame,12+i%2*1138,12+i/2*648);
             BuildGearBench(frame);
             var dispatch = FieldFrame(frame,"Dispatch desk",30,542,1102,104);
             shopShift = FieldText(dispatch,"",22,10,540,42,Theme.F18,Theme.Bone);
+            shopShift.supportRichText = false;
             shopNote = FieldText(dispatch,"",22,52,540,38,Theme.F15,Theme.Mid);
+            // Keep long custom names and translated delivery counts inside the desk.
+            shopShift.horizontalOverflow = shopNote.horizontalOverflow = HorizontalWrapMode.Wrap;
+            shopShift.verticalOverflow = shopNote.verticalOverflow = VerticalWrapMode.Truncate;
             sendCrew = UiKit.Button(dispatch,UiKit.Ic("crew"),ColonyText("인부만 출근","Send crew only","作業員のみ派遣"),
                 Theme.F24,ButtonKind.Light,SendCrewToWork);
             sendCrew.Rt.name = "Dispatch crew";
             UiKit.TopLeft(sendCrew.Rt,588,18,492,68);
             MineArt.ShiftButton(sendCrew);
-            watchCrew = UiKit.Button(dispatch,UiKit.Ic("map"),WatchFieldText(),
-                Theme.F18,ButtonKind.Secondary,() => WatchHaul(benchWorkerId));
+            watchCrew = UiKit.Button(dispatch,UiKit.Ic("observe"),WatchFieldText(),
+                Theme.F18,ButtonKind.Secondary,() => WatchHaul(personalBench.gameObject.activeSelf ? benchWorkerId : -1));
             watchCrew.Rt.name = "Watch crew";
             UiKit.TopLeft(watchCrew.Rt,588,18,222,68);
             MineArt.ShiftButton(watchCrew);
             joinCrew = UiKit.Button(dispatch,UiKit.Ic("pickaxe"),JoinFieldText(),
-                Theme.F18,ButtonKind.Light,JoinFromWorkshop);
+                Theme.F18,ButtonKind.Secondary,JoinFromWorkshop);
             joinCrew.Rt.name = "Join crew";
             UiKit.TopLeft(joinCrew.Rt,822,18,258,68);
             MineArt.ShiftButton(joinCrew);
@@ -149,6 +150,30 @@ namespace DeepMine
             host.JoinDispatch();
         }
 
+        private static bool CanWatchWorker(WorkerAgent a) =>
+            AvailableForGear(a) && !a.StageOut && !a.StageHidden;
+
+        // Both entering the mine and finding the crew again target the working
+        // face, including workers outside the current camera's culling bounds.
+        private WorkerAgent FindWatchTarget()
+        {
+            var camera = host.CameraCtl;
+            double x = w.ContinuousMining ? w.StageDeepCellX * WorldConstants.CellSize : camera.FocusX;
+            double y = w.ContinuousMining ? w.StageDeepCellY * WorldConstants.CellSize : camera.FocusY;
+            WorkerAgent target = null;
+            double nearest = double.MaxValue;
+            foreach (var worker in w.Crew.Workers)
+            {
+                if (!CanWatchWorker(worker)) continue;
+                double dx = worker.Motor.X - x, dy = worker.Motor.Y - y;
+                double distance = dx * dx + dy * dy;
+                if (distance >= nearest) continue;
+                nearest = distance;
+                target = worker;
+            }
+            return target;
+        }
+
         private void WatchHaul(int selected = -1)
         {
             if (stageBusy || host.MenuOpen || SystemOpen || ConfirmOpen || w.ReturningToPost ||
@@ -164,23 +189,12 @@ namespace DeepMine
             WorkerAgent target = selected >= 0 ? w.Crew.Get(selected) : null;
             // Visible is the renderer's culling bit. An off-camera driver is
             // exactly who we want to find after opening the workshop.
-            if (target == null || target.StageOut || target.StageHidden || target.Dismissing || target.Dismissed)
+            if (CanWatchWorker(target) && w.ContinuousMining)
             {
-                target = null;
-                double nearest = double.MaxValue;
-                foreach (var worker in w.Crew.Workers)
-                {
-                    if (worker.StageOut || worker.StageHidden || worker.Dismissing || worker.Dismissed) continue;
-                    // Find the active face when entering from the office,
-                    // not the last position of the hidden player.
-                    double dx = worker.Motor.X - (w.ContinuousMining ? w.StageDeepCellX * WorldConstants.CellSize : camera.FocusX);
-                    double dy = worker.Motor.Y - (w.ContinuousMining ? w.StageDeepCellY * WorldConstants.CellSize : camera.FocusY);
-                    double distance = dx * dx + dy * dy;
-                    if (distance >= nearest) continue;
-                    nearest = distance;
-                    target = worker;
-                }
+                camera.ObserveWorker(target);
+                return;
             }
+            if (!CanWatchWorker(target)) target = FindWatchTarget();
             if (target != null) camera.LookAt(target.Motor.X, target.Motor.Y + .6);
         }
 
@@ -207,6 +221,67 @@ namespace DeepMine
             RefreshDispatch(working,available);
         }
 
+        private bool HasNonDriver(WorkerAgent except = null)
+        {
+            foreach (var a in w.Crew.Workers)
+                if (a != except && AvailableForGear(a) && a.EquippedGear != StaffGear.Cart) return true;
+            return false;
+        }
+
+        private string WorkshopRecord(WorkerAgent a)
+        {
+            if (a.EquippedGear != StaffGear.Cart)
+                return ColonyText("채굴  ","Mined  ","採掘  ") + UiFmt.Mass(a.ShiftMinedGrams) +
+                    ColonyText("    ·    입고  ","    ·    Delivered  ","    ·    入庫  ") + UiFmt.Mass(a.ShiftSoldGrams);
+
+            // A pickup is still in transit. Only paid trips belong in these counts.
+            string total = UiFmt.Count(a.CartHauls);
+            string shared = UiFmt.Count(a.Loadout.deliveredByCrew);
+            string record = ColonyText("배송 " + total + "회   ·   동료 짐 포함 " + shared + "회",
+                "Trips " + total + "   ·   With crew cargo " + shared,
+                "配達 " + total + "回   ·   仲間の荷物を含む " + shared + "回");
+            return a.Loadout.relayCargo ? record + ColonyText("   ·   동료 짐 적재 중",
+                "   ·   Crew cargo on board","   ·   仲間の荷物を積載中") : record;
+        }
+
+        private void RefreshWorkshopCrew(bool onlyDrivers)
+        {
+            var a = w.Crew.Get(benchWorkerId);
+            bool personal = personalBench.gameObject.activeSelf && AvailableForGear(a);
+            bool watchSelected = personal && CanWatchWorker(a);
+            watchCrew.SetInteractable(w.Crew.ActiveCount > w.RecoveringCrew && !w.ReturningToPost);
+            watchCrew.SetText(watchSelected ? ColonyText("이 인부 보기","Watch worker","この人を見る") : WatchFieldText());
+            if (personal)
+            {
+                string duty = a.IsPorter ? ColonyText("운반 담당","Porter","運搬係") :
+                    a.EquippedGear == StaffGear.Cart ? ToolTitle(StaffGear.Cart) : GearDuty(a.EquippedGear);
+                shopShift.text = duty + "   ·   " +
+                    PartyActivity((int)(a.StageOut ? WorkerState.Count : a.State));
+                shopShift.color = watchSelected ? Theme.Positive : Theme.Mid;
+            }
+            else
+            {
+                shopShift.text = UiFmt.Length(w.StageDeepMeters) + "    ·    " + CrewActivity(out _, out _);
+                shopShift.color = Theme.Positive;
+            }
+
+            bool lastMiner = personal && benchTool == StaffGear.Cart && a.EquippedGear != StaffGear.Cart &&
+                !HasNonDriver(a);
+            shopNote.color = onlyDrivers || lastMiner ? Theme.Amber : Theme.Mid;
+            if (onlyDrivers)
+                shopNote.text = ColonyText("전원 수레 담당   ·   동료 짐을 모으려면 수레 없는 인부가 필요해요.",
+                    "All drive carts. Crew pickup needs a miner without a cart.",
+                    "全員が運搬担当です。集荷にはトロッコのない仲間が必要です。");
+            else if (lastMiner)
+                shopNote.text = ColonyText("지금 수레를 맡기면 자신이 캔 광물만 운반해요.",
+                    "This driver would have only their own ore to haul.",
+                    "今装備すると、自分で掘った鉱石だけを運びます。");
+            else if (personal)
+                shopNote.text = WorkshopRecord(a);
+            else
+                shopNote.text = w.BulkTargetTonnes > 0 ? BulkProgress() : "";
+        }
+
         private void RefreshDispatch(bool working,bool available)
         {
             sendCrew.Rt.gameObject.SetActive(!working);
@@ -214,16 +289,10 @@ namespace DeepMine
             watchCrew.Rt.gameObject.SetActive(working);
             joinCrew.Rt.gameObject.SetActive(working);
             joinCrew.SetInteractable(working && !w.ReturningToPost);
+            bool onlyDrivers = available && !HasNonDriver();
             if (w.ContinuousMining)
             {
-                watchCrew.SetInteractable(w.Crew.ActiveCount > w.RecoveringCrew && !w.ReturningToPost);
-                shopShift.text = UiFmt.Length(w.StageDeepMeters) + "    ·    " + CrewActivity(out _, out _);
-                shopShift.color = Theme.Positive;
-                shopNote.text = w.BulkTargetTonnes > 0 ? BulkProgress() :
-                    ColonyText("공방에서도 채굴과 운반은 계속돼요.",
-                        "Your crew keeps working while you upgrade.",
-                        "工房にいても採掘と運搬は続きます。");
-                shopNote.color = Theme.Mid;
+                RefreshWorkshopCrew(onlyDrivers);
                 return;
             }
             string here = loc.F("stage.title",w.StageNumber)+"    ·    "+CrewCountText();
@@ -232,13 +301,6 @@ namespace DeepMine
                 : sawDispatch ? ColonyText("파견 완료","Crew returned","派遣完了")+"   ·   "+here : here;
             if(w.BulkTargetTonnes>0) shopShift.text+="\n"+BulkProgress();
             shopShift.color = working ? Theme.Positive : Theme.Bone;
-            bool onlyDrivers = available;
-            foreach (var worker in w.Crew.Workers)
-            {
-                if (!AvailableForGear(worker) || worker.EquippedGear==StaffGear.Cart) continue;
-                onlyDrivers = false;
-                break;
-            }
             shopNote.color = onlyDrivers ? Theme.Amber : Theme.Mid;
             shopNote.text = onlyDrivers ? ColonyText("전원이 수레 담당이에요. 동료 짐을 받으려면 채굴 인부가 필요해요.",
                 "All are drivers. Keep a miner to supply the carts.",

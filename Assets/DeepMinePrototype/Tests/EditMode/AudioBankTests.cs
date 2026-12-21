@@ -91,6 +91,90 @@ namespace DeepMine.Tests
         }
 
         [Test]
+        public void OfficeAndFieldEffectsAreShortMonoTakesWithHeadroom()
+        {
+            var names = new HashSet<string>();
+            foreach (string name in new[] { "join", "forge", "winch", "passage", "reservoir", "promote" })
+                names.Add(name);
+            foreach (string group in new[] { "chip", "cart", "train", "meal", "bathe" })
+                for (int i = 1; i <= (group is "meal" or "bathe" ? 2 : 3); i++)
+                    names.Add(group + "_" + i);
+            foreach (var clip in Resources.LoadAll<AudioClip>("ShiftSound"))
+            {
+                Assert.IsTrue(names.Remove(clip.name), clip.name);
+                Assert.AreEqual(1, clip.channels, clip.name);
+                Assert.AreEqual(48000, clip.frequency, clip.name);
+                Assert.That(clip.length, Is.InRange(.1f, 1.6f), clip.name);
+                var samples = new float[clip.samples];
+                Assert.IsTrue(clip.GetData(samples, 0), clip.name);
+                float peak = 0;
+                foreach (float sample in samples) peak = Mathf.Max(peak, Mathf.Abs(sample));
+                Assert.That(peak, Is.InRange(.1f, .631f), clip.name);
+                Assert.Less(Mathf.Abs(samples[samples.Length-1]), .001f, clip.name);
+            }
+            CollectionAssert.IsEmpty(names, string.Join(", ", names));
+        }
+
+        [Test]
+        public void FirstOilStereoPartsCoverTheJourneyAndMedal()
+        {
+            foreach (string part in new[] { "Score", "Foley", "Steady", "Pressure" })
+            {
+                var clip = Resources.Load<AudioClip>("FirstOil/FirstOil" + part);
+                Assert.NotNull(clip, part);
+                Assert.AreEqual(2, clip.channels, part);
+                Assert.AreEqual(48000, clip.frequency, part);
+                Assert.AreEqual(AudioClipLoadType.DecompressOnLoad, clip.loadType, part);
+                Assert.AreEqual(part == "Score" || part == "Foley" ? 17.6f : 3.6f, clip.length, .005f, part);
+                var samples = new float[clip.channels * clip.frequency / 10];
+                // Check 100 ms of decoded audio at each sync point, not just the file name.
+                float[] markers = part switch
+                {
+                    "Foley" => new[] { 0f, 2.3f, 4.4f, 6.4f, 8.35f, 10.24f, 11.5f,
+                        12.4f, 12.74f, 13.08f, 13.42f, 13.76f, 15.2f },
+                    "Score" => new[] { .2f, 5.2f, 12.4f, 15.2f, 16f },
+                    "Steady" => new[] { .35f, 1.03f, 1.71f, 2.39f, 2.5f },
+                    _ => new[] { .4f, .54f, .9f, 1.2f, 1.85f, 2.66f }
+                };
+                void ReadWindow(float at) =>
+                    Assert.IsTrue(clip.GetData(samples, Mathf.RoundToInt(at * clip.frequency)), part);
+                float PowerAt(float at)
+                {
+                    ReadWindow(at);
+                    float power = 0;
+                    foreach (float sample in samples) power += sample * sample;
+                    return power / samples.Length;
+                }
+                foreach (float at in markers)
+                    Assert.Greater(PowerAt(at), .0001f, $"{part} at {at}s");
+                // Pressure has a lull before its last release, unlike the regular pump.
+                if (part == "Pressure")
+                    Assert.Greater(PowerAt(2.66f), 4 * PowerAt(2.5f));
+                if (part == "Foley")
+                {
+                    // OilAnimation.Print lights section 4 on the right first,
+                    // then travels through the centre to section 0 on the left.
+                    float previous = float.PositiveInfinity;
+                    for (int i = 0; i < 5; i++)
+                    {
+                        ReadWindow(12.4f + .34f * i);
+                        float left = 0, right = 0;
+                        for (int j = 0; j < samples.Length; j += 2)
+                        {
+                            left += samples[j] * samples[j];
+                            right += samples[j+1] * samples[j+1];
+                        }
+                        float balance = right / left;
+                        Assert.Less(balance, previous, $"Light {i}");
+                        if (i == 0) Assert.Greater(balance, 1f);
+                        if (i == 4) Assert.Less(balance, 1f);
+                        previous = balance;
+                    }
+                }
+            }
+        }
+
+        [Test]
         public void OneTwoMinuteTrackStreamsFromDisk()
         {
             var song = Resources.Load<AudioClip>("MineSound/music");

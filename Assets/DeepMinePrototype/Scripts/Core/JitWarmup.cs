@@ -119,7 +119,6 @@ namespace DeepMine
             Add(typeof(TerrainStore), "BeginBatch", "RemoveCell", "CheckCaveOpening", "EndBatch", "Flush");
             Add(typeof(TerrainChunk), "MarkDirty");
             Add(typeof(GameWorld.PassageProbe), "Begin", "Removed", "Finish", "Fits", "Scan", "Connect");
-            Add(typeof(RelicProbe), ".ctor", "Removed");
             Add(typeof(NavGrid), "OnCellsChanged", "InvalidateDerived", "ForgetFallRuns");
             Add(typeof(HierarchicalPlanner), "OnDerivedChanged", "InvalidateGround");
             Add(typeof(JumpEdgeRules), "OnDerivedChanged");

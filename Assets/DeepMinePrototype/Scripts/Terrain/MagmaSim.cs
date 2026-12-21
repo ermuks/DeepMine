@@ -196,10 +196,17 @@ namespace DeepMine
             nextStep = now + StepSeconds;
             if (!on)
             { return; }
+            // TouchesAir can load a neighbour at a chunk boundary. Finish
+            // enumerating the terrain before any scan can grow its dictionary.
+            var candidates = new List<TerrainChunk>();
             foreach (TerrainChunk ch in terrain.AllChunks)
             {
                 if (!ch.Loaded || !ch.Modified || ch.AllAir || ch.Histogram[magma] == 0)
                 { continue; }
+                candidates.Add(ch);
+            }
+            foreach (TerrainChunk ch in candidates)
+            {
                 long ox = ch.Coord.OriginCellX;
                 long oy = ch.Coord.OriginCellY;
                 ScanChunk(ch, ox, oy, ox + WorldConstants.ChunkMask, oy + WorldConstants.ChunkMask, now);

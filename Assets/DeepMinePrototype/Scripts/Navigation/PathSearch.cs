@@ -192,6 +192,8 @@ namespace DeepMine
         public CrewBarrier Barrier;
         internal bool FrameDescent;
         internal bool ShaftReturn;
+        internal bool CrewTransit;
+        internal bool AssignedTrip;
         // An exhausted loaded sale search may hand the caller a verified prefix.
         // Never put a prefix into Steps or publish it as a successful sale route.
         internal bool AllowHaulPrefix;
@@ -412,6 +414,36 @@ namespace DeepMine
         internal Dictionary<long, int> JoinMap;
         internal List<int> JoinBox;
 
+        // Weighted A* for assigned crew trips across the open bottom. Rank
+        // progress by the wall's actual sideways, diagonal and upward speeds.
+        // This trades optimality for response time. Edge costs and arrival
+        // tests still come from the original graph and the sale predicate.
+        private static float TransitTime(PathQuery q, int dx, int dy, float secDown)
+        {
+            int diagonal = Math.Max(0, Math.Min(dx, dy));
+            float horizontal = (dx - diagonal) * Step / q.WalkSpeed;
+            float up = (dy - diagonal) * Step / q.ClimbSpeed;
+            float slant = diagonal * NavEdges.HalfDiagonal * (1f / q.WalkSpeed + 1f / q.ClimbSpeed);
+            return horizontal + slant + (dy > 0 ? up : -dy * secDown);
+        }
+
+        private static float TransitHeuristic(PathQuery q, int nx, int ny, float secDown)
+        {
+            const float weight = 1.5f;
+            if (q.Mode == GoalMode.Node)
+                return weight * TransitTime(q, Math.Abs(nx - q.GoalNx), q.GoalNy - ny, secDown);
+
+            float estimate = float.PositiveInfinity;
+            var goals = q.GoalBoxes;
+            for (int i = 0; i < goals.Count; i += 4)
+            {
+                int dx = Math.Max(0, Math.Max(goals[i] - nx, nx - goals[i + 2]));
+                int dy = Math.Max(goals[i + 1], Math.Min(ny, goals[i + 3])) - ny;
+                estimate = Math.Min(estimate, TransitTime(q, dx, dy, secDown));
+            }
+            return weight * estimate;
+        }
+
         internal float Heuristic(PathQuery q, int nx, int ny)
         {
             if (q.Mode == GoalMode.Evaluator)
@@ -422,6 +454,7 @@ namespace DeepMine
             HeuristicSpeeds(q, out secX, out secUp, out secDown);
             if (q.JoinStage)
             { return BoxHeuristic(JoinBox, nx, ny, secX, secUp, secDown); }
+            if (q.CrewTransit) return TransitHeuristic(q, nx, ny, secDown);
             if (q.Mode == GoalMode.Node)
             {
                 int dyi = q.GoalNy - ny;
@@ -714,11 +747,14 @@ namespace DeepMine
             public int FromX, FromY;
             public float G;
             public bool BlockedDrop;
+            public bool DeepDrop;
 
             public void OnEdge(ref NavEdge e)
             {
                 if (e.Kind == StepKind.Jump && (!Query.AllowJumps || (e.JumpMask & (1 << (int)Query.JumpClass)) == 0))
                 { return; }
+                if (Query.CrewTransit && e.Kind == StepKind.Fall && FromY - e.Ty > WorldConstants.NavChunkSize)
+                    DeepDrop = true;
                 if (Query.Barrier.Active && Query.Barrier.BlocksEdge(Engine.nav, FromX, FromY, e.Tx, e.Ty, e.Kind))
                 {
                     if (e.Kind == StepKind.Fall && e.Tx == FromX && e.Ty < FromY && Query.Barrier.HasFlow)
@@ -737,7 +773,10 @@ namespace DeepMine
             // closes that drop, allow a worker to reach a side passage above it.
             // Use the same climb, cost and barrier checks as for a posted shaft.
             // A saved return waypoint may also be partway down an open shaft.
-            if ((sink.BlockedDrop || (q.FrameDescent && y > q.GoalNy)) &&
+            // A hauler on a lip can step down onto a valid grip to round the
+            // corner instead of falling a whole chamber and climbing back.
+            if ((sink.BlockedDrop || (sink.DeepDrop && q.Mode == GoalMode.Predicate) ||
+                 (q.FrameDescent && y > q.GoalNy)) &&
                 NavEdges.OnFrame(nav, x, y) && nav.IsValidNode(x, y - 1))
             {
                 var step = new NavEdge { Tx = x, Ty = y - 1, Kind = StepKind.Climb,

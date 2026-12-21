@@ -53,6 +53,17 @@ namespace DeepMine.Tests
         }
 
         [Test]
+        public void StartupProfileResolvesEveryGameMethod()
+        {
+            // Unity package methods can differ between Editor and Player builds.
+            var game = Array.FindAll(JitWarmupList.Methods,
+                entry => entry.StartsWith("DeepMine.Runtime|", StringComparison.Ordinal));
+            Assert.IsNotEmpty(game);
+            JitWarmup.Resolve(game, out int missing);
+            Assert.Zero(missing, "Stale game method in startup profile");
+        }
+
+        [Test]
         public void WarmupListResolvesAndEveryMethodIsClassified()
         {
             int missing;

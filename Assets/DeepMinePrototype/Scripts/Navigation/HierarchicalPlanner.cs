@@ -214,7 +214,6 @@ namespace DeepMine
         private int buildWork;
         private readonly Stack<SourceTree> treePool = new Stack<SourceTree>();
         private readonly Stack<QueryState> statePool = new Stack<QueryState>();
-        private readonly List<long> longScratch = new List<long>();
         private readonly List<long> dirtyScratch = new List<long>();
         private readonly List<int> chainScratch = new List<int>();
         private readonly List<short> liScratch = new List<short>();

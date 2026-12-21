@@ -7,11 +7,12 @@ namespace DeepMine
     {
         private const float CrewKeyWidth = 136f;
         private const float CrewKeyInset = 10f;
-        private RectTransform crewOrders, crewBeacon;
-        private Text crewCaption;
+        private RectTransform crewOrders, crewBeacon, crewMilestone;
+        private Text crewCaption, milestoneLabel, milestoneCount;
+        private UiKit.Bar milestoneProgress;
         private readonly UiKit.UiButton[] crewKeys = new UiKit.UiButton[3];
         private int crewHeadcount, crewOldPromotions, crewOldHatches, crewOldRelays, crewOldRun;
-        private float crewPoll, crewNotice;
+        private float crewPoll, crewNotice, nextRelayNews;
         private string crewNews;
 
         private string CrewTraitLabel(Resume r)
@@ -60,7 +61,20 @@ namespace DeepMine
             crewOrders = UiKit.Rect("CrewOrders", layer);
             MineArt.ShiftPlate(crewOrders);
             crewCaption = UiKit.Line(crewOrders, "", Theme.F15, Theme.Bone, TextAnchor.MiddleCenter);
+            crewCaption.name = "Crew activity";
+            crewCaption.supportRichText=false;
+            FitStaffLine(crewCaption);
             UiKit.TopStrip(crewCaption.rectTransform, 10, 10, 5, 24);
+            crewMilestone = UiKit.Rect("Crew unlock", crewOrders);
+            var top = new Vector2(.5f, 1);
+            UiKit.Place(crewMilestone, top, top, top, new Vector2(0, -5), new Vector2(204, 24));
+            UiKit.TopLeft(UiKit.Icon(crewMilestone, UiKit.Ic("lock"), 18, Theme.Bone).rectTransform, 0, 3, 18, 18);
+            milestoneLabel = FieldText(crewMilestone, "", 22, 0, 58, 24, Theme.F15, Theme.Bone, TextAnchor.MiddleCenter);
+            milestoneProgress = UiKit.MakeBar(crewMilestone, Theme.Amber);
+            MineArt.ShiftGauge(milestoneProgress);
+            UiKit.TopLeft(UiKit.BarRect(milestoneProgress), 86, 7, 52, 10);
+            UiKit.TopLeft(UiKit.Icon(crewMilestone, UiKit.Ic("helmet"), 20, Color.white).rectTransform, 146, 2, 20, 20);
+            milestoneCount = FieldText(crewMilestone, "", 168, 0, 36, 24, Theme.F18, Theme.Bone, TextAnchor.MiddleRight);
             AddCrewKey(CrewOrder.Down, UiKit.Ic("pickaxe"), ColonyText("하향", "Dig down", "深掘り"),
                 ColonyText("가장 깊은 곳부터 팝니다", "Dig from the deepest point", "一番深い場所から掘ります"),
                 ColonyText("더 깊은 지점 우선", "Depth first", "最深部を優先"));
@@ -115,6 +129,13 @@ namespace DeepMine
             if (crewHeadcount != w.Crew.Count || crewOrders.anchoredPosition.x != x || crewKeys[2].Rt.gameObject.activeSelf != pair)
             {
                 crewHeadcount = w.Crew.Count;
+                if (crewHeadcount < 4)
+                {
+                    int required = crewHeadcount >= 2 ? 4 : 2;
+                    milestoneLabel.text = required == 4 ? ColonyText("짐꾼", "Carrier", "運搬係") : ColonyText("집결", "Rally", "集合");
+                    milestoneCount.text = crewHeadcount + "/" + required;
+                    milestoneProgress.Set((float)crewHeadcount / required);
+                }
                 Vector2 anchor = new Vector2(.5f, 0);
                 UiKit.Place(crewOrders, anchor, anchor, anchor, new Vector2(x, Theme.Edge),
                     new Vector2(width, 30f + HudController.ActionHeight + Theme.S8));
@@ -141,6 +162,7 @@ namespace DeepMine
                 }
                 crewOldHatches = w.CrewHatches;
                 crewOldRelays = w.CrewRelayCount;
+                nextRelayNews = 0;
                 crewOldPromotions = w.CrewPromotions;
             }
             if (crewNotice <= 0 && crewOldPromotions != w.CrewPromotions && w.LastCrewPromotion != null)
@@ -150,12 +172,15 @@ namespace DeepMine
                 crewNews = (loc.IsKorean ? a.NameKo : a.NameEn) + ColonyText("  채굴 +", "  Dig +", "  採掘 +") + w.CrewMastery(a.Resume) * 8 + "%";
                 crewNotice = 3;
             }
+            bool milestone = false;
             if (crewNotice > 0)
                 crewCaption.text = crewNews;
             else if (rally)
-                crewCaption.text = ColonyText("집결 해제까지 ", "Resume after ", "解除まで ") + w.RallyCutsLeft +
+                crewCaption.text = ColonyText("집결 해제  ", "Resume after ", "解除まで ") + w.RallyCutsLeft +
                     ColonyText("회 채굴 또는 ", " digs or ", "回または ") + Mathf.CeilToInt(w.RallySeconds) +
                     ColonyText("초", "s", "秒");
+            else if (w.DispatchOnly && host.CameraCtl.ObservedWorker is WorkerAgent watched)
+                crewCaption.text = watched.Name(loc.IsKorean)+"  ·  "+PartyActivity((int)watched.State);
             else if (shownArrivals > 0)
                 crewCaption.text = relayArrival;
             else if (w.CrewRushSeconds > 0)
@@ -164,23 +189,28 @@ namespace DeepMine
                 crewCaption.text = relayCaption;
             else if (w.CrewOrderNow == CrewOrder.Ore && w.CrewVeinCuts > 0)
                 crewCaption.text = ColonyText("광맥 연쇄  ", "Seam cuts  ", "連鎖採掘  ") + w.CrewVeinCuts;
-            else if (crewOldRelays != w.CrewRelayCount)
+            else if (crewOldRelays != w.CrewRelayCount && Time.unscaledTime >= nextRelayNews)
             {
+                // Coalesce repeated handoffs at the same cadence as shortcut reports.
+                // At high speed a notification for each load hid the crew status indefinitely.
                 crewOldRelays = w.CrewRelayCount;
-                crewCaption.text = crewNews = ColonyText("짐꾼에게 전달  ", "Handoffs  ", "荷渡し  ") + crewOldRelays;
+                crewCaption.text = crewNews = ColonyText("짐꾼 인계  ", "Handoffs  ", "荷渡し  ") +
+                    crewOldRelays.ToString("N0", System.Globalization.CultureInfo.InvariantCulture);
                 crewNotice = 2;
+                nextRelayNews = Time.unscaledTime + 18;
             }
-            else if (shownDigBoost > 0)
-                crewCaption.text = layerDigCaption;
-            else if (w.DispatchOnly)
-                crewCaption.text = ColonyText("현장 관전 중", "Watching crew", "現場を観察中");
+            else if (crewHeadcount < 4 && !w.DispatchOnly)
+                milestone = true;
             else if (crewHeadcount < 4)
-                crewCaption.text = pair ? ColonyText("인부 4명부터 짐꾼 배치", "4 workers unlock a carrier", "4人で運搬係を配置")
-                    : ColonyText("인부 2명부터 집결", "2 workers unlock rally", "2人で集合を解放");
+                crewCaption.text = ColonyText("인부 지시", "Crew orders", "作業指示");
             else
                 crewCaption.text = ColonyText("인부 ", "Crew ", "作業員 ") + crewHeadcount +
                     ColonyText("   ·   짐꾼 ", "   ·   Carriers ", "   ·   運搬係 ") + w.CrewCarrierCount;
             RefreshCrosscut();
+            // A first crossing may have taken the caption on this very tick.
+            bool showUnlock = milestone && crewNotice <= 0;
+            if (crewMilestone.gameObject.activeSelf != showUnlock) crewMilestone.gameObject.SetActive(showUnlock);
+            if (crewCaption.gameObject.activeSelf == showUnlock) crewCaption.gameObject.SetActive(!showUnlock);
         }
     }
 }

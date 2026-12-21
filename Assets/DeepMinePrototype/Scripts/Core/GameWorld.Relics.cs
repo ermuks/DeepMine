@@ -4,12 +4,13 @@ using System.Globalization;
 
 namespace DeepMine
 {
-    /// <summary>Terrain cells, not metres. The find stays where it first surfaced, even across shifts.</summary>
+    /// <summary>One permanent find per ID. FindAtCm is independent of terrain position.</summary>
     [Serializable]
     public sealed class RelicState
     {
         public int Id;
-        public long BuriedX, BuriedY;
+        public int FindAtCm;
+        public long BuriedX, BuriedY; // Legacy save records only.
         public long X, Y;
         public bool Revealed, Owned;
 
@@ -35,7 +36,8 @@ namespace DeepMine
         // Short-lived HUD notifications are distinct from saved, ordered
         // acquisition receipts. Loading a save must not play the pickup twice.
         private int relicNotices;
-        public event Action<System.Numerics.BigInteger> RelicBonusPaid;
+        // Existing campaign probes subscribe to this hook. No pickup credits cash.
+        public event Action<System.Numerics.BigInteger> RelicBonusPaid { add { } remove { } }
 
         // Run after this tick's removals and sales, before checking for the
         // end of a shift. The terrain probe must never mutate mining stats.
@@ -46,7 +48,7 @@ namespace DeepMine
             {
                 var site = Relics[i];
                 if (site == null || !site.Revealed || site.Owned) continue;
-                if (CollectRelic(i) && notify) relicNotices |= 1 << i;
+                CollectRelic(i, notify);
             }
         }
 
@@ -73,23 +75,22 @@ namespace DeepMine
             }
         }
 
-        public bool CollectRelic(int id)
+        public bool CollectRelic(int id) => CollectRelic(id, true);
+
+        private bool CollectRelic(int id, bool notify)
         {
             if (!StageRules || (uint)id >= (uint)Relics.Length) return false;
             RelicState r = Relics[id];
             if (r == null || !r.Revealed || r.Owned) return false;
-            var balance = Wallet.BalanceCents;
             r.ValueBefore = RelicReceiptValue(id);
             r.Owned = true;
             ApplyRelic(id);
-            r.ValueAfter = id == RelicCatalog.Heart
-                ? (Wallet.BalanceCents - balance).ToString(CultureInfo.InvariantCulture)
-                : RelicReceiptValue(id);
+            r.ValueAfter = RelicReceiptValue(id);
             if (r.ValueBefore == null || r.ValueAfter == null)
                 r.ValueBefore = r.ValueAfter = null;
             r.PendingOrder = ++pendingRelicCount;
-            if (id == RelicCatalog.Heart && Wallet.BalanceCents > balance)
-                RelicBonusPaid?.Invoke(Wallet.BalanceCents - balance);
+            if (notify) relicNotices |= 1 << id;
+            if (r.FindAtCm == nextFindCm) RefreshNextRelic();
             return true;
         }
 
@@ -115,11 +116,11 @@ namespace DeepMine
                 case RelicCatalog.Hammer: return Number((decimal)Player.MineRate);
                 case RelicCatalog.Bell: return Number((decimal)UnloadSeconds);
                 case RelicCatalog.Compass: return Size(Player);
+                case RelicCatalog.Heart:
                 case RelicCatalog.Scales: return Number(SellMultiplierPermille);
                 case RelicCatalog.Seal: return Number(DrawGuarantee(0));
                 case RelicCatalog.Glass: return AutoDynamiteUnlocked ? Number((decimal)DynamiteIntervalSeconds) : null;
                 case RelicCatalog.Ember: return AutoDynamiteUnlocked ? Number((decimal)DynamiteRadiusMeters) : null;
-                case RelicCatalog.Heart: return "0";
                 case RelicCatalog.Satchel:
                 case RelicCatalog.Star:
                     // Only show a concrete crew stat if it describes every hired worker.
@@ -143,12 +144,13 @@ namespace DeepMine
             return saved;
         }
 
-        // Each ID gets an independent stream. Old saves keep every known find;
-        // only their undiscovered stage-assigned sites need to be rolled again.
-        internal void RestoreRelics(RelicState[] saved, ulong siteSeed)
+        internal void RestoreRelics(RelicState[] saved, ulong siteSeed, long depthY = 0, long extraCells = 0)
         {
             if (!StageRules) return;
             RelicSeed = siteSeed != 0 ? siteSeed : Seed != 0 ? Seed : 0x52454C49UL;
+            reservoirCm = Math.Max(1, (int)Math.Round(Defs.Balance.oilFieldDepthMeters * WorldConstants.CellsPerMeter));
+            RelicMinedCm = (int)-Math.Max(-reservoirCm, Math.Min(0, depthY));
+            RelicExtraCells = Math.Max(0, Math.Min((long)reservoirCm * WorldConstants.CellsPerMeter, extraCells));
             Array.Clear(Relics, 0, Relics.Length);
             pendingRelicCount = 0;
             relicNotices = 0;
@@ -156,10 +158,12 @@ namespace DeepMine
             {
                 foreach (RelicState entry in saved)
                 {
-                    if (entry == null || (uint)entry.Id >= (uint)Relics.Length || entry.BuriedY >= 0) continue;
-                    if (siteSeed == 0 && !entry.Revealed && !entry.Owned) continue;
+                    if (entry == null || (uint)entry.Id >= (uint)Relics.Length) continue;
                     RelicState r = entry.Copy();
                     r.Revealed |= r.Owned;
+                    if (!r.Revealed && (r.FindAtCm <= ExcavatedCm || r.FindAtCm > reservoirCm * 2))
+                        r.FindAtCm = 0;
+                    if (r.FindAtCm == 0 && r.Owned) r.ClearReceipt(); // Old values described pre-market bonuses.
                     Relics[r.Id] = r;
                 }
                 // Normalize only the final copy of each ID. Duplicate or sparse ranks
@@ -182,108 +186,85 @@ namespace DeepMine
                 foreach (var r in receipts) r.PendingOrder = ++pendingRelicCount;
             }
 
-            EnsureRelicGround();
-            Mining.Relics = Relics;
+            for (int i = 0; i < Relics.Length; ++i)
+                Relics[i] ??= new RelicState { Id = i };
+            PlanRelics();
+            Mining.RockMined = OnRockMined;
         }
 
         private static bool ReceiptNumber(string s) =>
             decimal.TryParse(s, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out _) ||
             System.Numerics.BigInteger.TryParse(s, NumberStyles.None, CultureInfo.InvariantCulture, out _);
 
-        // The world has no horizontal edge. Sample around the starting shaft,
-        // all the way to the reservoir, without depth bands or rarity restrictions.
-        private RelicState RollSite(int id, int depth)
+        private int reservoirCm;
+        private int nextFindCm;
+        internal int RelicMinedCm { get; private set; }
+        // Pre-migration saves and a final cave crossing can leave finds beyond
+        // the deepest actual cut. Only new rock removed after reaching oil counts
+        // toward these, at a reference tunnel width of one metre.
+        internal long RelicExtraCells { get; private set; }
+        private int ExcavatedCm => RelicMinedCm + (int)(RelicExtraCells / WorldConstants.CellsPerMeter);
+
+        public bool NextRelicSignal(out int metres)
         {
-            const int halfWidth = 20 * WorldConstants.CellsPerMeter;
-            var rng = new DeterministicRandom(DMath.Hash2(id, 0x52454C49, RelicSeed));
-            var r = new RelicState { Id = id };
-            for (int attempt = 0; attempt < 128; ++attempt)
-            {
-                r.BuriedX = 540 + rng.Range(-halfWidth, halfWidth + 1);
-                r.BuriedY = -rng.Range(1, depth + 1);
-                if (ValidRelicGround(r, r.BuriedX, r.BuriedY)) break;
-            }
-            return r;
+            metres = 0;
+            if (!StageRules || nextFindCm == int.MaxValue || SurveyRadius <= 0) return false;
+            int left = nextFindCm - ExcavatedCm;
+            if (left <= 0 || left > SurveyRadius * WorldConstants.CellsPerMeter) return false;
+            metres = (left + WorldConstants.CellsPerMeter - 1) / WorldConstants.CellsPerMeter;
+            return true;
         }
 
-        // Only a missing or physically destroyed site needs repair. Excavating
-        // a sales post must never reveal a relic or reroll the rest of the mine.
-        private void EnsureRelicGround()
+        private void PlanRelics()
         {
-            int depth = Math.Max(1, (int)Math.Round(Defs.Balance.oilFieldDepthMeters * WorldConstants.CellsPerMeter));
-            for (int i = 0; i < Relics.Length; ++i)
+            var hidden = new List<RelicState>();
+            foreach (var r in Relics)
+                if (!r.Revealed && r.FindAtCm <= 0) hidden.Add(r);
+
+            // An independent shuffled bag and a jittered point in each stratum.
+            // Keep a small gap at both edges so two adjacent awards cannot coincide.
+            var rng = new DeterministicRandom(DMath.Hash2(0x52454C49, hidden.Count, RelicSeed));
+            for (int i = hidden.Count - 1; i > 0; --i)
             {
-                RelicState r = Relics[i] ?? (Relics[i] = RollSite(i, depth));
-                if (r.Revealed) continue;
-                long y = Math.Max(-depth, Math.Min(-1L, r.BuriedY));
-                long x = r.BuriedX;
-                for (int n = 1; !ValidRelicGround(r, x, y); ++n)
-                {
-                    // Alternate sides in half-metre steps. Widen the search past even a cleared mine.
-                    x = r.BuriedX + (n % 2 == 0 ? -1L : 1L) * ((n + 1L) / 2L) * (WorldConstants.CellsPerMeter / 2);
-                }
-                r.X = r.BuriedX = x;
-                r.Y = r.BuriedY = y;
+                int j = rng.Range(0, i + 1);
+                (hidden[i], hidden[j]) = (hidden[j], hidden[i]);
             }
+            int room = Math.Max(reservoirCm - RelicMinedCm, hidden.Count * 5 * WorldConstants.CellsPerMeter);
+            for (int i = 0; i < hidden.Count; ++i)
+            {
+                int begin = room * i / hidden.Count, end = room * (i + 1) / hidden.Count;
+                int gap = Math.Max(1, (end - begin) / 10);
+                hidden[i].FindAtCm = RelicMinedCm + rng.Range(begin + gap, end - gap + 1);
+            }
+            RefreshNextRelic();
         }
 
-        private bool ValidRelicGround(RelicState r, long x, long y)
+        private void RefreshNextRelic()
         {
-            if (Mining.IsProtected(x, y)) return false;
-            for (int i = 0; i < Relics.Length; ++i)
-            {
-                RelicState other = Relics[i];
-                if (other == null || other == r) continue;
-                // Keep neighbouring discovery radii from overlapping.
-                const long gap = 2 * RelicProbe.PickRadius;
-                long dx = x - other.BuriedX, dy = y - other.BuriedY;
-                if (dx * dx + dy * dy <= gap * gap) return false;
-            }
-            // Avoid synchronously generating a full chunk at every depth on startup.
-            byte material = Terrain.IsModified(ChunkCoord.FromCell(x, y)) ? Terrain.GetMaterial(x, y) : Generator.MaterialAt(x, y);
-            return material != WorldConstants.Air && Defs.Materials.Get(material).Hardness < 99 && !Generator.NextToMelt(x, y);
-        }
-    }
-
-    /// <summary>Reject unrelated sites once per strike. No cell lists, per-cell allocations or polling the terrain.</summary>
-    internal struct RelicProbe
-    {
-        internal const long PickRadius = 10L * WorldConstants.CellsPerMeter;
-        private readonly RelicState[] sites;
-        private readonly long radius;
-        private int first;
-        private readonly int end;
-
-        internal bool Active => first < end;
-
-        internal RelicProbe(RelicState[] sites, bool playerPick, long x0, long y0, long x1, long y1)
-        {
-            this.sites = sites;
-            radius = playerPick ? PickRadius : 0L;
-            first = end = 0;
-            if (sites == null) return;
-            for (int i = 0; i < sites.Length; ++i)
-            {
-                RelicState r = sites[i];
-                if (r.Revealed || x0 > r.X + radius || x1 < r.X - radius || y0 > r.Y + radius || y1 < r.Y - radius) continue;
-                if (end == 0) first = i;
-                end = i + 1;
-            }
+            nextFindCm = int.MaxValue;
+            foreach (var r in Relics)
+                if (!r.Revealed && r.FindAtCm < nextFindCm) nextFindCm = r.FindAtCm;
         }
 
-        internal void Removed(long x, long y)
+        // MiningService only reports actual removals, never camera movement, cave
+        // crossings, tool reach, empty strikes, depots or world-generation carves.
+        private void OnRockMined(long y, int count)
         {
-            for (int i = first; i < end; ++i)
+            if (nextFindCm == int.MaxValue || y >= 0 || count <= 0 || !MineRunning) return;
+            if (OilFieldReached || RelicMinedCm >= reservoirCm)
+                RelicExtraCells += count;
+            else if (-y > RelicMinedCm)
+                RelicMinedCm = (int)Math.Min(reservoirCm, -y);
+            else return;
+            int now = ExcavatedCm;
+            if (now < nextFindCm) return;
+            foreach (var r in Relics)
             {
-                RelicState r = sites[i];
-                if (r.Revealed) continue;
-                long dx = x - r.X, dy = y - r.Y;
-                if (dx * dx + dy * dy > radius * radius) continue;
-                r.X = x;
-                r.Y = y;
+                if (r.Revealed || r.FindAtCm > now) continue;
                 r.Revealed = true;
+                r.Y = y;
             }
-            while (first < end && sites[first].Revealed) ++first;
+            RefreshNextRelic();
         }
     }
 }

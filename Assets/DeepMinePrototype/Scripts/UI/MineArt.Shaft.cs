@@ -6,7 +6,7 @@ namespace DeepMine
     internal static partial class MineArt
     {
         private static Texture2D shaft;
-        private static Sprite bronzeSocket, ironSocket, upgradePin, finishedPin, blankPin, lintel;
+        private static Sprite bronzeSocket, ironSocket, upgradePin, finishedPin, blankPin, lintel, pageLintel;
 
         // A 32-dot cast plate. Layer a plain, tintable recess inside the metal.
         internal static Sprite Socket(bool bronze)
@@ -75,15 +75,16 @@ namespace DeepMine
             return result;
         }
 
-        internal static void Lintel(Transform parent)
+        internal static void Lintel(Transform parent, bool page)
         {
-            if (lintel==null)
+            Sprite beamFace = page ? pageLintel : lintel;
+            if (beamFace==null)
             {
                 var g = new Grid(480,24);
                 g.Box(0,0,480,24,0x100f16);
-                g.Box(0,0,480,19,0x27212a);
+                g.Box(0,0,480,19,page ? 0x19243b : 0x27212a);
                 g.Box(0,19,480,4,0x4b302a);
-                g.Box(0,19,480,1,0x97613a);
+                g.Box(0,19,480,1,page ? 0xe2a96b : 0x97613a);
                 g.Box(0,22,480,1,0x301f23);
                 for(int i=0;i<55;i++)
                     g.Box(g.Roll(480),20+g.Roll(2),3+g.Roll(14),1,g.Roll(2)==0?0x3c2624:0x664432);
@@ -95,9 +96,11 @@ namespace DeepMine
                     g.Box(x+2,20,2,2,0x2c2327);
                     g.Box(x+2,20,2,1,0xc69d66);
                 }
-                lintel=g.Sprite("Head beam",0);
+                beamFace=g.Sprite("Head beam",0);
+                if (page) pageLintel=beamFace;
+                else lintel=beamFace;
             }
-            Image beam=Layer(parent,lintel,Color.white);
+            Image beam=Layer(parent,beamFace,Color.white);
             beam.type=Image.Type.Simple;
             beam.raycastTarget=true;
         }

@@ -549,9 +549,9 @@ namespace DeepMine
             right += perf.Rt.sizeDelta.x + Theme.S8;
             UiKit.UiButton spawn = OptionButton(row, right, null, loc.T("dev.spawn20"), ButtonKind.Secondary, () => host.DevSpawnWorkers(20), 0f);
             right += spawn.Rt.sizeDelta.x + Theme.S8;
-            UiKit.UiButton million = OptionButton(row, right, null, "+$1M", ButtonKind.Secondary, () => host.DevAddMoney(100000000), 0f);
+            UiKit.UiButton million = OptionButton(row, right, null, "+" + UiFmt.Money(100000000), ButtonKind.Secondary, () => host.DevAddMoney(100000000), 0f);
             right += million.Rt.sizeDelta.x + Theme.S8;
-            OptionButton(row, right, null, "+$1,000", ButtonKind.Secondary, () => host.DevAddMoney(100000), 0f);
+            OptionButton(row, right, null, "+" + UiFmt.Money(100000), ButtonKind.Secondary, () => host.DevAddMoney(100000), 0f);
             devBlockHeight = 3f * OptionHeight;
             return block;
         }

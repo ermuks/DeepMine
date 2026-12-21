@@ -2,11 +2,11 @@ using UnityEngine;
 
 namespace DeepMine
 {
-    // The same cold steel, jade, amethyst and gold inlays on the miner's
-    // cap, the pack clasp and the small seals on supplies.
+    // Steel, jade, amethyst and gold. Supply seals use the same metal ramps.
     internal static class RankMetal
     {
         internal static readonly int[] Shade={0,0,0x304565,0x154c52,0x572947,0x7f3428};
+        internal static readonly int[] Mid={0,0,0x4f79a7,0x117969,0x783990,0xc57022};
         internal static readonly int[] Body={0,0,0x87adca,0x43b9a1,0xb27cd1,0xffb02d};
         internal static readonly int[] Light={0,0,0xe1f8ff,0xc3ffe0,0xffd8f0,0xfff5bf};
     }
@@ -44,6 +44,7 @@ namespace DeepMine
                 Set('e', 0xffd28a); Set('u', 0x874231); Set('g', 0xf39d3c);
                 Set('p', 0xc85733); Set('f', 0xfffaf0);
                 Set('q', 0x573345); Set('n', 0x5e6f92);
+                Set('z', 0x19192f); Set('X', 0x384069);
                 Set('r', id == 0 ? 0xf35838 : 0xe98537);
                 for (int j = 0; j < 3; ++j) Set((char)('1' + j), Cloth[id, j]);
                 for (int stars=2; stars<=5; ++stars)
@@ -51,6 +52,7 @@ namespace DeepMine
                     Set((char)('A'+stars),RankMetal.Shade[stars]);
                     Set((char)('G'+stars),RankMetal.Body[stars]);
                     Set((char)('M'+stars),RankMetal.Light[stars]);
+                    Set((char)('S'+stars-2),RankMetal.Mid[stars]);
                 }
             }
             return result;
@@ -89,6 +91,7 @@ namespace DeepMine
                 '-' => 'A'+stars,
                 '+' => 'G'+stars,
                 '*' => 'M'+stars,
+                '~' => 'S'+stars-2,
                 _ => colour
             }];
             if (width == Width)
@@ -118,17 +121,25 @@ namespace DeepMine
 
         private void Cap(int x, int y, bool back)
         {
-            // Brass shell, rolled brim and leather lamp band.
-            Row(x - 4, y + 11, "ohhhhyyy");
-            Row(x - 6, y + 10, "oyhwwhhyyyyo");
-            Row(x - 7, y + 9, "oywhhyyyyyyyyo");
-            Row(x - 7, y + 8, "ghhyyyyyyyyyog");
-            Row(x - 8, y + 7, "bgoyyyyyyyyygoog");
-            Row(x - 8, y + 6, "puaauuuuuuuuaaub");
-            Row(x - 9, y + 5, "oyhhwwhhhyyyyyyogo");
-            Row(x - 8, y + 4, "uppbooooooooppbu");
-            if (stars>1) CapTrim(x,y,back);
-            if (back) Row(x - 2, y + 6, "bhdc");
+            if (stars == 1)
+            {
+                Row(x - 4, y + 11, "ohhhhyyy");
+                Row(x - 6, y + 10, "oyhwwhhyyyyo");
+                Row(x - 7, y + 9, "oywhhyyyyyyyyo");
+                Row(x - 7, y + 8, "ghhyyyyyyyyyog");
+                Row(x - 8, y + 7, "bgoyyyyyyyyygoog");
+                Row(x - 8, y + 6, "puaauuuuuuuuaaub");
+                Row(x - 9, y + 5, "oyhhwwhhhyyyyyyogo");
+                Row(x - 8, y + 4, "uppbooooooooppbu");
+            }
+            else
+            {
+                // Every row is centred on the same 18-dot brim. Leave the
+                // feelers, the eye line and the survey lamp pivot in place.
+                var shape = Shells[stars-2];
+                for (int i=0;i<shape.Length;i++) Row(x-9,y+3+shape.Length-i,shape[i]);
+            }
+            if (back) Row(x - 2, y + 6, stars==1 ? "bhdc" : "-**-");
             else
             {
                 Row(x + 1, y + 10, ".nvt");
@@ -139,48 +150,58 @@ namespace DeepMine
             }
         }
 
-        // Officer's marks stay inside the shell. The lamp (and survey lens)
-        // still occupies the right half, and the brim never covers the eyes.
-        private void CapTrim(int x,int y,bool back)
-        {
-            Row(x-8,y+6,"---++------++---");
-            int left=x-(back?4:7);
-            switch(stars)
-            {
-                case 2: // Polished steel band
-                    Row(left,y+11,"...-*+-");
-                    Row(left,y+10,"..-*+-");
-                    Row(left,y+9, ".-*+-");
-                    Row(left,y+8, "-*+-");
-                    Row(left,y+7, "-++-");
-                    break;
-                case 3: // Paired jade ribs
-                    Row(left,y+11,"...-*-*-");
-                    Row(left,y+10,"..-*-*-");
-                    Row(left,y+9, ".-*-*-");
-                    Row(left,y+8, "-+-+-");
-                    Row(left,y+7, "-+-+-");
-                    break;
-                case 4: // Cut stone set in a dark bezel
-                    Row(left,y+11,"...---");
-                    Row(left,y+10,"..-+*+-");
-                    Row(left,y+9, ".-**+++-");
-                    Row(left,y+8, ".-+*+++-");
-                    Row(left,y+7, "..-+++-");
-                    Row(left,y+6, "...-+-");
-                    Row(left,y+5, "++*--*++");
-                    break;
-                case 5: // Gilded three-prong crest on an enamel plate
-                    Row(left,y+11,"...-*-");
-                    Row(left,y+10,".-*-*-*-");
-                    Row(left,y+9, ".-+++++-");
-                    Row(left,y+8, ".--***--");
-                    Row(left,y+7, "..-----");
-                    Row(x-8,y+5,"**++++****++++**");
-                    Row(x-7,y+4,"---++----++---");
-                    break;
+        // One metal ramp per rank (- shade, ~ half-tone, + body, * glint).
+        // The ridge, paired rails, diamond and gold crest read in silhouette.
+        private static readonly string[][] Shells = {
+            new[] {
+                ".......****.......",
+                "....***+++++++....",
+                "...*++~++++***+...",
+                "..*++~*+++++***+..",
+                "..++~*++++++***~..",
+                ".~++~*++++++***~-.",
+                ".---*****--------.",
+                "~++*****+++++++~~-",
+                ".--************--."
+            },
+            new[] {
+                ".....**....**.....",
+                "....*++*..*++*....",
+                "....+~++++++~+....",
+                "...*+~**++++~++...",
+                "..*+~*+++++~~+++..",
+                "..++~++++++~~++~..",
+                ".~++~++++++~~++~-.",
+                ".-**-**----**-**-.",
+                "+***+++++++++++~~-",
+                ".-~~----++++---~-."
+            },
+            new[] {
+                "........**........",
+                "...*...*++*...*...",
+                "...+*.*+~~+*.*+...",
+                "..~++*+~-~~+*++~..",
+                "..+**++~++~++*+~..",
+                "..+*+~~++++~~++~..",
+                ".~++~~++++++~~++-.",
+                ".---h--yddy--h---.",
+                "+**+++hhyyhh+++~~-",
+                ".-~~++******++~~-."
+            },
+            new[] {
+                "........**........",
+                "....*..*++*..*....",
+                "...*+*~+ff+~*+*...",
+                "...~++*+pp+*++~...",
+                "..z~+**++++**+~z..",
+                "..zXzz~++++~zzXz..",
+                ".zXXz**zzzz**zXXz.",
+                ".zXz**zXXXXz**zXz.",
+                ".~++*++++++++*++~.",
+                "+***++zzzzzz++***+",
+                ".--~~++++++++~~--."
             }
-        }
+        };
 
         private void Face(int x, int y, bool back, bool blink, bool blank = false)
         {
@@ -222,6 +243,18 @@ namespace DeepMine
 
         private void Pack(int cx, int cy, bool back)
         {
+            if (stars>1)
+            {
+                // Wide enamel flap remains recognisable on ladders and
+                // in profile. Keep the same strap anchors as the leather pack.
+                int x=cx-(back ? 3 : 8);
+                Row(x,cy,     stars==5 ? "z+**+z" : "~***+~");
+                Row(x,cy-1,   stars==5 ? "zX++Xz" : "+*+++~");
+                Row(x,cy-2,   stars==5 ? "+*pp*+" : "-~**~-");
+                Row(x,cy-3,   back ? "~+~~+~" : "~+~~+~b");
+                Row(x,cy-4,   stars>=4 ? "-+**+-" : "-***~-");
+                return;
+            }
             if (!back)
             {
                 // Let both straps reach under the jacket, even at maximum pack sway.
@@ -230,12 +263,6 @@ namespace DeepMine
                 Row(cx - 8, cy - 2, "cbhba");
                 Row(cx - 8, cy - 3, "cbubuub");
                 Row(cx - 8, cy - 4, ".uuaa");
-                if(stars>1)
-                {
-                    Row(cx-8,cy-1,"-++-");
-                    Row(cx-8,cy-2,"-*-");
-                    if(stars>=4) Row(cx-8,cy-3,"-++-");
-                }
             }
             else
             {
@@ -244,13 +271,6 @@ namespace DeepMine
                 Row(cx - 3, cy - 2, "bahyab");
                 Row(cx - 3, cy - 3, "ccuucb");
                 Row(cx - 3, cy - 4, "ubbbbu");
-                if(stars>1)
-                {
-                    Row(cx-3,cy-1,"-+**+-");
-                    Row(cx-3,cy-2,"--++--");
-                    if(stars>=3) Row(cx-2,cy-3,"-++-");
-                    if(stars==5) Row(cx-3,cy-4,"-****-");
-                }
             }
         }
 
@@ -261,6 +281,13 @@ namespace DeepMine
             Row(cx - 3, cy - 1, "13rr31");
             Row(cx - 3, cy, "prrrrb");
             Row(cx - 2, cy + 1, "uaau");
+            if (stars<=1) return;
+            // The collar changes with the job. The overalls underneath
+            // keep the worker's own colour after promotion.
+            Row(cx-4,cy,stars==5 ? "**+pp+**" : "*++~~++*");
+            Row(cx-3,cy-1,stars==5 ? "z+**+z" : "~+**+~");
+            if(stars>=3) Row(cx-1,cy-2,stars==5 ? "pp" : "++");
+            if(stars>=4) Row(cx-1,cy-3,"**");
         }
 
         // Each drawing is made once, in the joint's own axes. The return value is the

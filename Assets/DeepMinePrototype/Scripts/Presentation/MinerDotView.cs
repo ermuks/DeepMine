@@ -50,6 +50,7 @@ namespace DeepMine
             stars=value;
             Refit(RigJoint.Helmet,back,frontCache,rear);
             Refit(RigJoint.Backpack,back,frontCache,rear);
+            Refit(RigJoint.Torso,back,frontCache,rear);
         }
 
         private void Refit(RigJoint joint,bool back,Sprite[] frontCache,Sprite[] rear)

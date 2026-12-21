@@ -19,8 +19,11 @@ namespace DeepMine.Tests
         public void TearDown() => Object.DestroyImmediate(root);
 
         private static Color Surface(UiKit.UiButton button, int fromBottom = -1)
+            => Pixel(button.Bg, -1, fromBottom);
+
+        private static Color Pixel(UnityEngine.UI.Image image, int x, int y)
         {
-            var source = button.Bg.sprite.texture;
+            var source = image.sprite.texture;
             var target = RenderTexture.GetTemporary(source.width,source.height,0,
                 RenderTextureFormat.ARGB32,RenderTextureReadWrite.sRGB);
             var previous = RenderTexture.active;
@@ -29,8 +32,8 @@ namespace DeepMine.Tests
             {
                 Graphics.CopyTexture(source, target);
                 RenderTexture.active = target;
-                pixel.ReadPixels(new Rect(source.width/2,fromBottom<0 ? source.height/2 : fromBottom,1,1),0,0,false);
-                return pixel.GetPixel(0,0) * button.Bg.color * button.Bg.canvasRenderer.GetColor();
+                pixel.ReadPixels(new Rect(x < 0 ? source.width/2 : x, y < 0 ? source.height/2 : y,1,1),0,0,false);
+                return pixel.GetPixel(0,0) * image.color * image.canvasRenderer.GetColor();
             }
             finally
             {
@@ -83,6 +86,110 @@ namespace DeepMine.Tests
             }
             b.SetInteractable(true);
             Assert.AreEqual(normal,Read(b));
+        }
+
+        [Test]
+        public void PopupEdgesStayVisibleOnEverySideWithoutBrighteningHudPlates()
+        {
+            var window = MineArt.WindowPlate(root.transform);
+            var panel = Pixel(window,-1,-1);
+            int max = window.sprite.texture.width-1;
+            foreach (int i in new[] {1,max-1})
+                Assert.GreaterOrEqual(Contrast(panel,Pixel(window,i,-1)),3f);
+            Assert.GreaterOrEqual(Contrast(panel,Pixel(window,-1,max-1)),3f);
+            Assert.GreaterOrEqual(Contrast(panel,Pixel(window,-1,2)),3f);
+            Assert.AreNotSame(window.sprite,MineArt.ShiftPlate(root.transform,true).sprite);
+        }
+
+        [Test]
+        public void WindowKeepsTwoVisibleRimPixelsAndReadableText()
+        {
+            var window = MineArt.WindowPlate(root.transform, 78);
+            var face = Pixel(window,-1,-1);
+            int last = window.sprite.texture.width - 1;
+            foreach (int i in new[] {1,2,last-2,last-1})
+            {
+                Assert.GreaterOrEqual(Contrast(face,Pixel(window,i,-1)),3f,"Vertical rail");
+                Assert.GreaterOrEqual(Contrast(face,Pixel(window,-1,i)),3f,"Horizontal rail");
+            }
+            var band = root.transform.Find("Window heading").GetComponent<UnityEngine.UI.Image>();
+            Assert.False(band.raycastTarget);
+            Assert.False(band.transform.Find("Seam").GetComponent<UnityEngine.UI.Image>().raycastTarget);
+            // The title is recessed. Its text and the weakest body captions need
+            // their own contrast checks independent of the outer rim.
+            Assert.Less(band.color.linear.g,face.linear.g);
+            foreach (var ink in new[] {Theme.Bone,Theme.Mid,Theme.Low,Theme.Amber,Theme.Positive,Theme.Info})
+            {
+                Assert.GreaterOrEqual(Contrast(face,ink),4.5f);
+                Assert.GreaterOrEqual(Contrast(band.color,ink),4.5f);
+            }
+        }
+
+        [Test]
+        public void ListCardsKeepSelectionDistinctFromExecutionAndFromHover()
+        {
+            var b = UiKit.Button(root.transform,null,"인부",20,ButtonKind.Light,()=>{});
+            Color execute = Read(b);
+            foreach (bool selected in new[] {false,true})
+            {
+                b.SetCardSelected(selected);
+                foreach (int state in new[] {0,1,2})
+                {
+                    b.Fx.Hover = state != 0;
+                    b.Fx.Down = state == 2;
+                    var face = Read(b);
+                    Assert.GreaterOrEqual(Contrast(face,UiKit.ActionDetail),4.5f);
+                    Assert.GreaterOrEqual(Contrast(face,UiKit.ActionGain),4.5f);
+                    if (state == 0)
+                        Assert.GreaterOrEqual(Contrast(execute,face),1.5f,"Action vs large resting card");
+                    var side = Pixel(b.Bg,3,-1);
+                    if (selected) Assert.GreaterOrEqual(Contrast(face,side),3f,"Selected rail");
+                    else Assert.AreEqual(face,side,"Hover must not select a card");
+                }
+                b.Fx.Hover = b.Fx.Down = false;
+            }
+            var check = b.Rt.Find("Selected card mark").GetComponent<UnityEngine.UI.Image>();
+            Assert.IsTrue(check.enabled);
+            Assert.False(check.raycastTarget);
+            Assert.GreaterOrEqual(Contrast(Pixel(check,4,4),Pixel(check,4,8)),4.5f);
+            b.SetInteractable(false);
+            var off = Read(b);
+            Assert.False(check.enabled);
+            Assert.GreaterOrEqual(Contrast(off,Surface(b,3)),3f);
+            b.Fx.Hover = true;
+            Assert.AreEqual(off,Read(b));
+            b.Fx.Hover = false;
+            b.SetInteractable(true);
+            b.SetSelected(true,true);
+            Assert.False(b.IsListCard);
+            Assert.False(check.enabled);
+            Assert.Greater(Read(b).r,.95f,"Switching back to a tab restores its gold fill");
+            b.SetSelection(null,true);
+            Assert.AreEqual(execute,Read(b));
+        }
+
+        [Test]
+        public void ActionPrioritySurvivesHoverAndPress([Values] bool hover, [Values] bool down)
+        {
+            var b = UiKit.Button(root.transform,null,"강화",20,ButtonKind.Light,()=>{});
+            b.Fx.Hover = hover;
+            b.Fx.Down = down;
+            Color action = Read(b);
+            Assert.GreaterOrEqual(Contrast(action,Pixel(b.Bg,2,3)),3f,"Primary corner");
+            Assert.GreaterOrEqual(Contrast(action,UiKit.ActionDetail),4.5f);
+            Assert.GreaterOrEqual(Contrast(action,UiKit.ActionGain),4.5f);
+            b.SetKind(ButtonKind.Secondary);
+            var other = Read(b);
+            Assert.GreaterOrEqual(Contrast(action,other),1.5f,"Action and secondary surfaces");
+            Assert.AreEqual(other,Pixel(b.Bg,2,3),"Secondary must not carry primary brackets");
+            b.SetKind(ButtonKind.Buy);
+            var price = Read(b);
+            Assert.GreaterOrEqual(Contrast(price,UiKit.ActionGain),4.5f);
+            Assert.AreNotEqual(action,price);
+            b.SetKind(ButtonKind.Danger);
+            var warning = Read(b);
+            b.SetKind(ButtonKind.DangerFill);
+            Assert.AreNotEqual(warning,Read(b));
         }
 
         [Test]

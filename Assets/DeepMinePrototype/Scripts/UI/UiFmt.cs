@@ -5,8 +5,8 @@ using System.Numerics;
 namespace DeepMine
 {
     /// <summary>
-    /// The one way the interface writes a number. Money: whole dollars (cents only under $10, where they are the
-    /// whole amount), every digit up to $999,999, then three digits and a unit. Lengths: metres to one decimal under
+    /// Dollar amounts use up to two decimals and a common suffix from $1K in every language.
+    /// Lengths: metres to one decimal under
     /// a kilometre, kilometres after. Weights without trailing zeros. Times as "42초 전", "12분", "1시간 23분".
     /// Every method builds a string: call it when the value changed, never per frame.
     /// </summary>
@@ -28,84 +28,97 @@ namespace DeepMine
         private static readonly BigInteger jo = BigInteger.Pow(10, 12);
         private static readonly BigInteger tenThousand = new BigInteger(10000);
 
-        /// <summary>An amount of money or a price: "$7.50", "$20", "$1,200", "$999,999", "$1.62M", "$4.61경".</summary>
-        public static string Money(BigInteger cents)
+        private static readonly string[] moneyUnits = { "", "K", "M", "B", "T", "Qa", "Qi", "Sx", "Sp", "Oc", "No", "Dc" };
+
+        // Keep hundredths of the displayed unit. Round once, using the highest
+        // discarded group only, so $999,994.99 doesn't round twice to $1M.
+        private static int MoneyParts(long cents, out int unit)
         {
-            if (cents < 0)
-            { return "-" + Money(-cents); }
-            if (cents < 1000)
+            ulong amount = cents < 0 ? unchecked((ulong)-cents) : (ulong)cents;
+            unit = 0;
+            bool roundUp = false;
+            while (amount >= 100000)
             {
-                long c = (long)cents;
-                return c % 100 == 0 ? "$" + (c / 100).ToString(CultureInfo.InvariantCulture) : "$" + (c / 100).ToString(CultureInfo.InvariantCulture) + "." + (c % 100).ToString("00", CultureInfo.InvariantCulture);
+                roundUp = amount % 1000 >= 500;
+                amount /= 1000;
+                unit++;
             }
-            BigInteger dollars = cents / 100;
-            if (dollars < million)
-            { return "$" + ((long)dollars).ToString("N0", CultureInfo.InvariantCulture); }
-            return "$" + Big(dollars, 3);
+            if (roundUp) amount++;
+            if (amount < 100000) return (int)amount;
+            unit++;
+            return 100;
+        }
+
+        // At most three whole digits, two fractional digits and a suffix.
+        // The count-up allocates only the finished label on a changed value.
+        private static string MoneyText(bool negative, int hundredths, string suffix)
+        {
+            Span<char> text = stackalloc char[24];
+            int i = 0;
+            if (negative) text[i++] = '-';
+            text[i++] = '$';
+            int whole = hundredths / 100;
+            if (whole >= 100) text[i++] = (char)('0' + whole / 100);
+            if (whole >= 10) text[i++] = (char)('0' + whole / 10 % 10);
+            text[i++] = (char)('0' + whole % 10);
+            if (hundredths % 100 != 0)
+            {
+                text[i++] = '.';
+                text[i++] = (char)('0' + hundredths / 10 % 10);
+                if (hundredths % 10 != 0) text[i++] = (char)('0' + hundredths % 10);
+            }
+            foreach (char c in suffix) text[i++] = c;
+            return new string(text.Slice(0, i));
         }
 
         public static string Money(long cents)
         {
-            return Money(new BigInteger(cents));
+            int value = MoneyParts(cents, out int unit);
+            return MoneyText(cents < 0, value, moneyUnits[unit]);
         }
 
-        /// <summary>
-        /// A number that changes when, and only when, Money(cents) would read differently (or, past a million, a little
-        /// more often: its four leading digits). No string, no BigInteger: a count-up compares this every frame and
-        /// formats only when it moved (critique round 2, P6). For amounts of zero or more.
-        /// </summary>
+        public static string Money(BigInteger cents)
+        {
+            if (cents >= long.MinValue && cents <= long.MaxValue) return Money((long)cents);
+
+            // Beyond Int64, take the exact leading digits rather than rounding
+            // the wallet through a double. The last two input digits are cents.
+            string digits = BigInteger.Abs(cents).ToString(CultureInfo.InvariantCulture);
+            int exponent = digits.Length - 3;
+            int unit = exponent / 3;
+            bool scientific = unit >= moneyUnits.Length;
+            int keep = scientific ? 3 : 3 + exponent % 3;
+            int value = 0;
+            for (int i = 0; i < keep; i++) value = value * 10 + (digits[i] - '0');
+            if (digits[keep] >= '5') value++;
+            if (value == (scientific ? 1000 : 100000))
+            {
+                value = 100;
+                unit++;
+                exponent++;
+            }
+            string suffix = unit < moneyUnits.Length ? moneyUnits[unit] : "e" + exponent.ToString(CultureInfo.InvariantCulture);
+            return MoneyText(cents.Sign < 0, value, suffix);
+        }
+
+        public static string MoneyRough(long cents) => Money(cents);
+        public static string MoneyRough(BigInteger cents) => Money(cents);
+
+        /// <summary>The signed, rounded display value and its unit. No allocations on HUD updates.</summary>
         public static long MoneyKey(long cents)
         {
-            if (cents < 1000)
-            { return cents; }
-            long dollars = cents / 100;
-            if (dollars < 1000000)
-            { return 1000000 + dollars; }
-            int e = 0;
-            long lead = dollars;
-            while (lead >= 10000)
-            {
-                lead /= 10;
-                e++;
-            }
-            return 1000000000L + e * 10000L + lead;
+            int value = MoneyParts(cents, out int unit);
+            long key = unit * 100000L + value;
+            return cents < 0 ? -key : key;
         }
 
-        /// <summary>
-        /// Which width Money(cents) is drawn in, for amounts under a million dollars (digits share one width in the
-        /// interface font, so the width depends on the number of characters only): the same shape is the same width.
-        /// -1 from a million on, where the unit and the dropped zeros change it.
-        /// </summary>
+        /// <summary>Cache widths by digit count and decimal point. Measure signs and suffixes directly.</summary>
         public static int MoneyShape(long cents)
         {
-            if (cents < 1000)
-            { return cents % 100 == 0 ? 0 : 1; }
-            long dollars = cents / 100;
-            if (dollars >= 1000000)
-            { return -1; }
-            int digits = 1;
-            while (dollars >= 10)
-            {
-                dollars /= 10;
-                digits++;
-            }
-            return 1 + digits;
-        }
-
-        /// <summary>A rate or an estimate, two digits: "$7.50", "$46", "$460", "$4.6K", "$46K", "$1.2M".</summary>
-        public static string MoneyRough(BigInteger cents)
-        {
-            if (cents < 1000)
-            { return Money(cents); }
-            BigInteger dollars = cents / 100;
-            if (dollars < 1000)
-            { return "$" + ((long)dollars).ToString(CultureInfo.InvariantCulture); }
-            if (dollars < million)
-            {
-                double k = (double)dollars / 1000.0;
-                return "$" + k.ToString(k < 10.0 ? "0.#" : "0", CultureInfo.InvariantCulture) + "K";
-            }
-            return "$" + Big(dollars, 2);
+            if (cents < 0 || cents >= 100000) return -1;
+            int digits = cents < 1000 ? 1 : cents < 10000 ? 2 : 3;
+            if (cents % 100 == 0) return digits - 1;
+            return digits + (cents % 10 == 0 ? 2 : 3);
         }
 
         /// <summary>A whole number of a million or more with `digits` significant digits and its unit.</summary>

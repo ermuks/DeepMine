@@ -5,22 +5,27 @@ namespace DeepMine
 {
     public sealed partial class FrontEnd
     {
-        private const float OilFinish = 4.8f;
+        private const float OilFinish = OilAnimation.Finish;
         private UiKit.UiButton hubOil, oilBack, oilReplay;
         private RectTransform oilRoot;
-        private Image oilTube, oilJet;
-        private RectTransform oilTip, risingOil, crossingOil, tankOil;
-        private Text oilTitle, oilCaption, oilYield;
+        private OilAnimation oilArt;
+        private RectTransform oilMedal;
+        private Text oilTitle, oilCaption, oilYield, oilUnlock;
         private RectTransform wellOptions;
         private readonly UiKit.UiButton[] wells = new UiKit.UiButton[2];
         private readonly Text[] wellContributions = new Text[2];
         private Text wellSummary;
         private int lastSteady, lastPressure, lastLegacy, lastSamples;
-        private readonly RectTransform[] oilSpray = new RectTransform[18];
-        private readonly RectTransform[] wellLights = new RectTransform[8];
-        private UiKit.Bar oilBar;
+        private RectTransform oilFlight, oilBoard, oilInfo, oilTrack, oilBeat;
+        private Text oilDepth, oilLegend, oilMemory;
+        private Image oilPortrait;
+        private string oilTravel;
+        private readonly string[] oilValues = new string[7], oilLabels = new string[7];
+        private readonly Sprite[] oilIcons = new Sprite[7];
+        private CanvasGroup oilFade;
         private float oilTime;
-        private int oilStep, oilMeters;
+        private int oilStep, oilAmount;
+        private bool firstShowing, examiningMine;
         private MineLampSave oilRecord;
         private RectTransform oilLamp;
         private int ShownWell => oilRecord?.well ?? w.Exploration.Well;
@@ -31,6 +36,7 @@ namespace DeepMine
 
         public bool OilEndingOpen => oilRoot != null;
         public bool OilEndingFinished => OilEndingOpen && oilTime >= OilFinish;
+        internal float OilElapsed => oilTime;
         public RectTransform OilInstallRect => hubOil != null && hubOil.Rt.gameObject.activeInHierarchy ? hubOil.Rt : null;
         public RectTransform OilContinueRect => OilEndingOpen ? oilBack.Rt : null;
         public RectTransform OilReplayRect => OilEndingOpen ? oilReplay.Rt : null;
@@ -38,12 +44,39 @@ namespace DeepMine
             (uint)index < 2 ? wells[index].Rt : null;
 
         private string WellName(int index) => index == 0
-            ? DigText("대량 채취·점등", "Steady·Lights", "大量採取・点灯")
-            : DigText("고압 분출 쇼", "Geyser show", "高圧噴出ショー");
+            ? DigText("안정 채유", "Steady well", "安定採油")
+            : DigText("고압 채유", "Pressure well", "高圧採油");
+
+        private string InstallCaption() => WellName(w.Exploration.Well) +
+            DigText(" 확정 · 송유관 설치", " · Confirm and install pipe", "を確定・送油管を設置");
+
+        private void RefreshOilAction()
+        {
+            RefreshOilGoal(officeGoal);
+            // A crew discovery can happen while the office is already visible.
+            // Place the choices before exposing a permanent install action.
+            TickWellOptions();
+            var record = w.OilPipeInstalled ? w.CaptureMineLamp() : null;
+            hubOil.SetKind(w.OilPipeInstalled ? ButtonKind.Secondary : ButtonKind.Light);
+            hubOil.SetText(record != null && record.litres > 0
+                ? Litres(record.litres) + "   " + DigText("다시 보기", "Replay", "再生")
+                : w.OilPipeInstalled ? loc.T("stage.oil_replay") : InstallCaption());
+            hubOil.SetIcon(record != null && record.litres > 0
+                ? MineArt.FirstOilTrophy(record.well == 1)
+                : w.OilPipeInstalled ? UiKit.Ic("play") : MineArt.RockClue(FindKind.Oil));
+        }
 
         private void TickWellOptions()
         {
-            if (hubOil == null || hubRoot == null || !w.CanInstallOilPipe) return;
+            if (hubOil == null || hubRoot == null) return;
+            // The survey and later replay/lantern share this row with the crew
+            // launcher. Keep it centred where possible, including after a resize.
+            var report = (RectTransform)hubOil.Rt.parent;
+            var pos = report.anchoredPosition;
+            float left = manageCrew.Rt.anchoredPosition.x + manageCrew.Rt.rect.width + 12;
+            float shift = Mathf.Max(0, Mathf.Ceil(left - (hud.LogicalSize.x - HubActionWidth) * .5f));
+            if (pos.x != shift) report.anchoredPosition = new Vector2(shift, pos.y);
+            if (!w.CanInstallOilPipe) return;
             if (wellOptions != null)
             {
                 if (lastLegacy != w.OilLegacyYield || lastSamples != w.OilSamplesUsed ||
@@ -53,14 +86,17 @@ namespace DeepMine
             }
             // Put both estimates above the existing install button. The free
             // default remains available if the crew made the whole descent.
-            var report = (RectTransform)hubOil.Rt.parent;
-            report.sizeDelta = new Vector2(HubActionWidth, 176);
-            UiKit.TopStrip(hubOil.Rt, 0, 0, 124, 52);
+            report.sizeDelta = new Vector2(HubActionWidth, 216);
+            UiKit.TopStrip(hubOil.Rt, 0, 0, 164, 52);
             wellOptions = UiKit.Rect("Reservoir survey", report);
-            UiKit.TopStrip(wellOptions, 28, 28, 8, 100);
+            UiKit.TopStrip(wellOptions, 28, 28, 48, 100);
             var plate = MineArt.ShiftPlate(wellOptions);
-            UiKit.Stretch(plate.rectTransform,-28,-8,-28,-8);
+            UiKit.Stretch(plate.rectTransform, -28, -8, -28, -48);
             plate.raycastTarget = true;
+            var discovery = UiKit.Bold(wellOptions, DigText("유전 발견!", "Oil struck!", "油田発見！"),
+                Theme.F32, Theme.Amber, TextAnchor.MiddleCenter);
+            discovery.name = "Oil discovery";
+            UiKit.TopStrip(discovery.rectTransform, 0, 0, -43, 42);
             wellSummary = UiKit.Line(wellOptions, "", Theme.F15, Theme.Bone, TextAnchor.MiddleCenter);
             UiKit.TopStrip(wellSummary.rectTransform, 0, 0, 0, 24);
             for (int i = 0; i < 2; ++i)
@@ -75,7 +111,6 @@ namespace DeepMine
                 UiKit.TopLeft(wells[i].Rt, i * 302, 50, 290, 50);
                 MineArt.ShiftButton(wells[i]);
                 wells[i].SetSelectedColors(Theme.Amber,Theme.OnAmber);
-                wells[i].SetSelected(w.Exploration.Well == i, true);
             }
             RefreshWellOptions();
         }
@@ -86,17 +121,23 @@ namespace DeepMine
             lastSamples = w.OilSamplesUsed;
             lastSteady = w.FirstOilLitres(0);
             lastPressure = w.FirstOilLitres(1);
-            wellSummary.text = DigText("원유 시료 ", "Oil samples ", "原油の試料 ") + lastSamples + "/" + GameWorld.SurveyLimit +
+            wellSummary.text = DigText("시료 ", "Samples ", "試料 ") + lastSamples + "/" + GameWorld.SurveyLimit +
                 (lastLegacy > 0 ? "   ·   " + DigText("이전 기록 +", "Legacy +", "旧記録 +") + lastLegacy + " L" : "") +
                 "   ·   " +
                 (w.Exploration.Well == 1 ? DigText("물보라 등잔", "Spray lantern", "しぶきの灯り") :
                     DigText("황동 등잔", "Brass lantern", "真鍮の灯り"));
-            wellContributions[0].text = DigText("인부가 쓴 길 ", "Haul routes ", "運搬に使った道 ") + w.OilRoutes +
+            wellContributions[0].text = DigText("운반 지름길 ", "Haul routes ", "運搬の近道 ") + w.OilRoutes +
                 "/" + GameWorld.OilRouteLimit + "   +" + w.OilRoutes * GameWorld.LitresPerRoute + " L";
             wellContributions[1].text = DigText("직접 연쇄 ", "Pick chains ", "手掘りの連鎖 ") + w.OilChains +
                 "/" + GameWorld.OilChainLimit + "   +" + w.OilChains + " L";
             wells[0].SetText(WellName(0) + " " + Litres(lastSteady));
             wells[1].SetText(WellName(1) + " " + Litres(lastPressure));
+            for (int i = 0; i < wells.Length; ++i)
+            {
+                bool selected = i == w.Exploration.Well;
+                wells[i].SetIcon(selected ? UiKit.Ic("check") : MineArt.RockClue(FindKind.Oil));
+                wells[i].SetSelected(selected, true);
+            }
             wells[0].Tip(WellName(0), null,
                 DigText("내가 뚫은 길을 짐 든 인부가 처음 쓰면 +7 L\n기본 720 L · 시료당 +56 L",
                     "First loaded crossing of a path you dug +7 L\nBase 720 L · +56 L per sample",
@@ -110,17 +151,17 @@ namespace DeepMine
         private void ChooseWell(int index)
         {
             if (!w.SelectWell(index)) return;
-            for (int i = 0; i < wells.Length; ++i) wells[i].SetSelected(i == index);
+            hubOil.SetText(InstallCaption());
             RefreshWellOptions();
         }
 
         private void OpenOilEnding()
         {
             if (stageBusy || OilEndingOpen || !w.FinalStage || w.StagePhase != StagePhase.Hub) return;
-            if (!w.OilPipeInstalled)
+            firstShowing = !w.OilPipeInstalled;
+            if (firstShowing)
             {
                 if (!w.InstallOilPipe()) return;
-                MineAudio.Cue("install");
                 if (wellOptions != null)
                 {
                     wellOptions.gameObject.SetActive(false);
@@ -131,87 +172,71 @@ namespace DeepMine
                 host.SaveGame();
                 RefreshHubUnlock();
             }
-            else MineAudio.Cue("open");
             oilRecord = w.HasOilRecord ? w.CaptureMineLamp() : null;
             hubRoot.gameObject.SetActive(false);
             hubHiddenForSheet = true;
             oilRoot = UiKit.Rect("First oil", layer);
             UiKit.Stretch(oilRoot, 0, 0, 0, 0);
             UiKit.OwnCanvas(oilRoot, true);
-            MineArt.SurfaceView(oilRoot);
-            var shade = UiKit.Flat("Dusk", oilRoot, new Color(.05f, .04f, .12f, .70f));
+            var shade = UiKit.Flat("Night",oilRoot,MineArt.Ink);
             shade.raycastTarget = true;
-            UiKit.Stretch(shade.rectTransform, 0, 0, 0, 0);
-            var board = UiKit.Rect("Oil field", oilRoot);
-            UiKit.Center(board, 0, 0, 1272, 684);
-            MineArt.ShiftPlate(board, true);
-            for (int i = 0; i < 4; i++) MineArt.Rivet(board, 12 + i % 2 * 1242, 12 + i / 2 * 654);
+            UiKit.Stretch(shade.rectTransform,0,0,0,0);
+            oilFlight = UiKit.Rect("Mine descent",oilRoot);
+            UiKit.Stretch(oilFlight,0,0,0,0);
+            oilBoard = UiKit.Rect("Our first kilometre",oilRoot);
+            UiKit.Center(oilBoard,0,0,1496,836);
+            MineArt.ShiftPlate(oilBoard,true);
+            oilFade = oilBoard.gameObject.AddComponent<CanvasGroup>();
+            for (int i=0;i<4;i++) MineArt.Rivet(oilBoard,12+i%2*1466,12+i/2*806);
+            var gallery = UiKit.Rect("Mine atlas",oilBoard);
+            UiKit.TopLeft(gallery,38,95,895,562);
+            oilArt = new OilAnimation(oilFlight,gallery,w,ShownWell==1,InspectOilMine);
+            oilTravel = (w.ColonyMeters*.001).ToString("N2",System.Globalization.CultureInfo.InvariantCulture)+" km";
+            string hauls = DigText("누적 운반 ", "Loaded travel ", "累計運搬 ") + oilTravel;
+            WorkerAgent oilMiner = null;
+            foreach (var a in w.Crew.Workers)
+                if (!a.Dismissing && a.LifetimeCellsMined > (oilMiner?.LifetimeCellsMined ?? 0)) oilMiner = a;
 
-            var art = UiKit.Rect("From the reservoir to the surface", board);
-            UiKit.TopLeft(art, 30, 30, 672, 624);
-            UiKit.Stretch(MineArt.Frame(art, MineArt.Ink).rectTransform, -6, -6, -6, -6);
-            UiKit.Stretch(UiKit.Icon(art, MineArt.OilPanorama(), 672, Color.white).rectTransform, 0, 0, 0, 0);
-            oilTube = UiKit.Icon(art, MineArt.OilCasing(), 48, Color.white);
-            UiKit.TopLeft(oilTube.rectTransform, 94 * 3, 78 * 3, 16 * 3, 106 * 3);
-            oilTube.type = Image.Type.Filled;
-            oilTube.fillMethod = Image.FillMethod.Vertical;
-            oilTube.fillOrigin = (int)Image.OriginVertical.Top;
-            oilTip = UiKit.Icon(art, MineArt.OilIntake(), 60, Color.white).rectTransform;
-            risingOil = UiKit.Flat("Oil up the well", art, MineArt.Paint(0xffad42)).rectTransform;
-            crossingOil = UiKit.Flat("Oil to the tank", art, MineArt.Paint(0xffad42)).rectTransform;
-            tankOil = UiKit.Flat("Sight glass", art, MineArt.Paint(0xf49b35)).rectTransform;
-            if (ShownWell == 1)
-            {
-                oilJet = UiKit.Icon(art, MineArt.OilFountain(), 102, Color.white);
-                UiKit.TopLeft(oilJet.rectTransform, 161 * 3, 12 * 3, 34 * 3, 30 * 3);
-                oilJet.type = Image.Type.Filled;
-                oilJet.fillMethod = Image.FillMethod.Vertical;
-                oilJet.fillOrigin = (int)Image.OriginVertical.Bottom;
-                for (int i = 0; i < oilSpray.Length; ++i)
-                {
-                    var drop = UiKit.Icon(art, MineArt.OilDrop(), 12, Color.white);
-                    drop.name = "Oil spray";
-                    oilSpray[i] = drop.rectTransform;
-                }
-            }
-            else
-            {
-                for (int i = 0; i < wellLights.Length; ++i)
-                {
-                    var bulb = UiKit.Flat("Derrick light", art, MineArt.Paint(i % 2 == 0 ? 0xffdd7a : 0xffefa9));
-                    wellLights[i] = bulb.rectTransform;
-                    int level = i / 2;
-                    int x = 81 + 4 * level;
-                    UiKit.TopLeft(wellLights[i], (i % 2 == 0 ? x : 201 - x) * 3, (62 - 15 * level) * 3, 9, 9);
-                }
-            }
-            var glint = UiKit.Flat("Meniscus", tankOil, MineArt.Paint(0xffee9d));
-            UiKit.TopStrip(glint.rectTransform, 0, 0, 0, 3);
-            for (int i = 0; i < 3; i++)
-            {
-                var mark = UiKit.Line(art, i == 0 ? "0 m" : i == 1 ? "500 m" : "1,000 m",
-                    Theme.F18, Theme.Bone, TextAnchor.MiddleRight);
-                UiKit.TopLeft(mark.rectTransform, 10, 78 * 3 - 15 + i * 159, 88, 30);
-            }
+            var heading = FieldText(oilBoard,DigText("우리가 뚫은 1,000 m","Our first 1,000 m","みんなで掘った1,000 m"),
+                38,20,570,60,38,Theme.Amber);
+            heading.fontStyle = FontStyle.Bold;
+            FieldText(oilBoard,DigText("클릭해 확대", "Click to enlarge", "クリックで拡大"),
+                570,26,362,48,Theme.F18,Theme.Bone,TextAnchor.MiddleRight);
+            FieldText(oilBoard,hauls,38,678,376,47,Theme.F24,Theme.Bone);
+            FieldText(oilBoard,DigText("내 운반 지름길  ", "My haul shortcuts  ", "自分の運搬の近道  ")+w.PassageCount,
+                410,678,520,47,Theme.F24,Theme.Amber,TextAnchor.MiddleRight);
+            CreateOilFlight();
+            // Freeze the captions alongside the survey even if the office keeps working.
+            for (int i=0;i<7;i++) CaptureOilMemory(i,oilMiner);
 
-            var info = UiKit.Rect("Record", board);
-            UiKit.TopLeft(info, 744, 30, 480, 624);
-            UiKit.TopLeft(MineArt.Title(info).rectTransform, 40, 6, 400, 80);
-            oilTitle = UiKit.Line(info, "", 30, Theme.Amber, TextAnchor.MiddleCenter);
-            UiKit.TopStrip(oilTitle.rectTransform, 0, 0, 102, 48);
-            oilCaption = UiKit.Line(info, "", Theme.F18, Theme.Bone, TextAnchor.MiddleCenter);
-            UiKit.TopStrip(oilCaption.rectTransform, 0, 0, 152, 36);
-            oilBar = UiKit.MakeBar(info, Theme.Positive);
-            UiKit.TopStrip(UiKit.BarRect(oilBar), 4, 4, 198, 14);
+            var info = oilInfo = UiKit.Rect("Record", oilBoard);
+            UiKit.TopLeft(info,974,68,480,624);
+            UiKit.TopLeft(MineArt.Title(info).rectTransform, 80, 0, 320, 64);
+            oilTitle = FieldText(info, "", 0, 80, 480, 50, 36, Theme.Bone, TextAnchor.MiddleCenter);
+            oilTitle.name = "Oil phase";
+            oilTitle.fontStyle = FontStyle.Bold;
+            var meter = FieldFrame(info, "First oil meter", 0, 144, 480, 126);
+            oilYield = UiKit.Bold(meter, "", 60, Theme.Amber, TextAnchor.MiddleCenter);
+            oilYield.name = "Oil counter";
+            UiKit.TopStrip(oilYield.rectTransform, 0, 0, 2, 78);
+            oilMedal = UiKit.Icon(meter, MineArt.FirstOilTrophy(ShownWell == 1), 96, Color.white).rectTransform;
+            oilMedal.name = "First oil medal";
+            UiKit.Center(oilMedal, -172, 0, 96, 96);
+            oilCaption = FieldText(meter, "", 14, 77, 452, 36, Theme.F18, Theme.Bone, TextAnchor.MiddleCenter);
+            oilCaption.name = "Oil inscription";
+            UiKit.TopLeft(UiKit.Flat("Rule",info,Theme.Hairline).rectTransform,8,286,464,2);
             var earnings = oilRecord == null ? w.Wallet.LifetimeEarnedCents :
                 System.Numerics.BigInteger.Parse(oilRecord.lifetimeIncome, System.Globalization.CultureInfo.InvariantCulture);
-            OilStat(info, 234, "pickaxe", "stage.oil_depth", UiFmt.Length(w.StageGoalDepth));
-            OilStat(info, 294, "helmet", "goal.crew", UiFmt.Count(oilRecord?.crew ?? w.Crew.ActiveCount));
-            OilStat(info, 354, "coin", "goal.earned", UiFmt.Money(earnings));
-            oilYield = UiKit.Line(info, WellName(ShownWell) + "  ·  " +
-                Litres(ShownLitres), Theme.F18, Theme.Positive, TextAnchor.MiddleCenter);
-            UiKit.TopStrip(oilYield.rectTransform, 0, 0, 420, 36);
-            var lamp = UiKit.Button(info, UiKit.Ic("map"), LampCaption, Theme.F18, ButtonKind.Secondary, OpenLamp);
+            OilStat(info, 300, "pickaxe", "stage.oil_depth", UiFmt.Length(w.StageGoalDepth));
+            OilStat(info, 340, "helmet", "goal.crew", UiFmt.Count(oilRecord?.crew ?? w.Crew.ActiveCount));
+            OilStat(info, 380, "coin", "goal.earned", UiFmt.Money(earnings));
+            // Installation enables the proof tasks. Crafting still requires mastery, materials and payment.
+            oilUnlock = FieldText(info, DigText("3단계 장비 도전 해금", "Tier III gear challenges unlocked",
+                "装備ランクIIIの課題を解放"), 0, 427, 480, 36, Theme.F18, Theme.Positive, TextAnchor.MiddleCenter);
+            oilUnlock.name = "Oil gear challenges";
+            string souvenir = w.HasLamp ? LampCaption : DigText("등잔에 갱도 새기기",
+                "Engrave tunnels on a lantern", "坑道をランタンに刻む");
+            var lamp = UiKit.Button(info, UiKit.Ic("map"), souvenir, Theme.F18, ButtonKind.Light, OpenLamp);
             MineArt.ShiftButton(lamp);
             oilLamp = lamp.Rt;
             oilLamp.name = "OilLamp";
@@ -222,10 +247,12 @@ namespace DeepMine
             UiKit.TopLeft(oilReplay.Rt, 0, 538, 202, 62);
             MineArt.ShiftButton(oilReplay);
             oilBack = UiKit.Button(info, UiKit.Ic("exit"), loc.T("stage.oil_back"), Theme.F18,
-                ButtonKind.Light, () => StageBack());
+                ButtonKind.Secondary, () => StageBack());
             UiKit.TopLeft(oilBack.Rt, 218, 538, 262, 62);
             MineArt.ShiftButton(oilBack);
             SetOilTime(DeviceSettings.ReduceMotion ? OilFinish : 0f);
+            if (DeviceSettings.ReduceMotion) MineAudio.Cue(firstShowing ? "install" : "open");
+            else MineAudio.StartOilEnding(ShownWell == 1);
         }
 
         private void OilStat(RectTransform parent, float y, string icon, string key, string value)
@@ -237,327 +264,224 @@ namespace DeepMine
             UiKit.TopLeft(number.rectTransform, 268, y, 202, 40);
         }
 
+        private void InspectOilMine(float target)
+        {
+            if (!OilEndingFinished) return;
+            if (!examiningMine)
+            {
+                examiningMine=true;
+                oilFlight.gameObject.SetActive(true);
+                oilBoard.gameObject.SetActive(false);
+                oilReplay.Rt.SetParent(oilRoot,false);
+                UiKit.Place(oilReplay.Rt,Vector2.one,Vector2.one,Vector2.one,new Vector2(-40,-38),new Vector2(214,56));
+                oilReplay.SetIcon(UiKit.Ic("map"));
+                oilReplay.SetText(DigText("전체 갱도","Full survey","坑道全体"));
+                oilReplay.SetInteractable(true);
+                oilPortrait.sprite=UiKit.Ic("map");
+                oilLegend.text=DigText("누적 운반 거리","Loaded travel","累計運搬距離");
+                oilMemory.text=oilTravel;
+            }
+            float d=Mathf.Clamp(target,0,1000);
+            oilArt.Travel(0,d,true);
+            oilDepth.text=Mathf.RoundToInt(d).ToString("N0",System.Globalization.CultureInfo.InvariantCulture)+" m";
+            UiKit.TopLeft(oilTrack,0,116,d*.32f,6);
+        }
+
+        private void EndOilInspection()
+        {
+            examiningMine=false;
+            oilReplay.SetIcon(UiKit.Ic("play"));
+            oilStep=-1;
+            SetOilTime(OilFinish);
+        }
+
         private void SkipOrReplayOil()
         {
+            if (examiningMine) { EndOilInspection(); return; }
             if (!OilEndingOpen) return;
-            SetOilTime(OilEndingFinished ? 0f : OilFinish);
+            if (DeviceSettings.ReduceMotion) return;
+            if (OilEndingFinished)
+            {
+                firstShowing = false;
+                SetOilTime(0f);
+                MineAudio.StartOilEnding(ShownWell == 1);
+            }
+            else
+            {
+                MineAudio.StopOilEnding();
+                SetOilTime(OilFinish);
+            }
         }
 
         private void TickOilEnding()
         {
+            if (examiningMine) oilArt.RefreshInspection();
             if (!OilEndingFinished && !host.MenuOpen && !SystemOpen)
                 SetOilTime(DeviceSettings.ReduceMotion ? OilFinish : Mathf.Min(OilFinish, oilTime + UiTime.Delta));
         }
 
-        // One pixel of the 224 x 208 cutaway spans three canvas units. The pipe drops
-        // first, then the oil reaches the elbow and finally fills the surface tank.
-        private void SetOilTime(float time)
+        private void CreateOilFlight()
         {
-            oilTime = time;
-            if (time <= 0 || DeviceSettings.ReduceMotion) oilStep = oilMeters = -1;
-            float lower = Mathf.SmoothStep(0, 1, Mathf.InverseLerp(.18f, 2.5f, time));
-            int length = Mathf.RoundToInt(106 * lower);
-            oilTube.fillAmount = length / 106f;
-            UiKit.TopLeft(oilTip, 92 * 3, (74 + length) * 3, 20 * 3, 9 * 3);
-            bool pressure = ShownWell == 1;
-            float elbow = pressure ? 3.04f : 3.6f;
-            float tank = pressure ? 3.32f : 4.05f;
-            int rise = Mathf.RoundToInt(145 * Mathf.InverseLerp(2.55f, elbow, time));
-            UiKit.TopLeft(risingOil, 100 * 3, (181 - rise) * 3, 12, rise * 3);
-            int across = Mathf.RoundToInt(78 * Mathf.InverseLerp(elbow, tank, time));
-            UiKit.TopLeft(crossingOil, 100 * 3, 36 * 3, across * 3, 12);
-            if (pressure)
+            var top = UiKit.Flat("Survey depth",oilFlight,new Color(.04f,.04f,.10f,.88f)).rectTransform;
+            UiKit.TopLeft(top,40,38,320,122);
+            FieldText(top,DigText("우리 광산", "OUR MINE", "私たちの鉱山")+"    /    "+w.Seed,22,8,278,32,Theme.F18,Theme.Bone);
+            oilDepth = FieldText(top,"",20,32,282,80,56,Theme.Amber);
+            oilDepth.name = "Oil counter";
+            oilDepth.fontStyle = FontStyle.Bold;
+            oilTrack = UiKit.Flat("Descent progress",top,MineArt.Brass).rectTransform;
+            oilBeat = UiKit.Flat("Field memories",oilFlight,new Color(.04f,.04f,.10f,.91f)).rectTransform;
+            UiKit.Place(oilBeat,Vector2.zero,Vector2.zero,Vector2.zero,new Vector2(40,40),new Vector2(482,124));
+            UiKit.TopLeft(UiKit.Flat("Gilt edge",oilBeat,MineArt.Brass).rectTransform,0,0,6,124);
+            oilPortrait = UiKit.Icon(oilBeat,null,92,Color.white);
+            UiKit.TopLeft(oilPortrait.rectTransform,18,16,92,92);
+            oilLegend = FieldText(oilBeat,"",128,15,336,38,Theme.F18,Theme.Amber);
+            oilMemory = FieldText(oilBeat,"",126,46,338,62,36,Theme.Bone);
+            oilMemory.fontStyle = FontStyle.Bold;
+        }
+
+        private void CaptureOilMemory(int step, WorkerAgent oilMiner)
+        {
+            string Cells(long cells) => cells.ToString("N0",System.Globalization.CultureInfo.InvariantCulture)
+                + DigText(" 칸", " cells", " マス");
+            Sprite icon;
+            string label, value;
+            if (step==0)
             {
-                // Reveal the central jet first. The outer drops separate at
-                // its crest and fall in two waves. No screen flash or shake.
-                float age = time - tank;
-                float jet = Mathf.Min(Mathf.InverseLerp(0, .24f, age), Mathf.InverseLerp(1.31f, .88f, age));
-                oilJet.fillAmount = DeviceSettings.ReduceMotion ? 0 : Mathf.Round(30 * jet) / 30;
-                for (int i = 0; i < oilSpray.Length; ++i)
-                {
-                    float t = (age - .18f - .068f * (i / 2)) / .72f;
-                    bool alive = !DeviceSettings.ReduceMotion && t > 0 && t < 1;
-                    oilSpray[i].gameObject.SetActive(alive);
-                    if (!alive) continue;
-                    int dx = 4 + Mathf.RoundToInt((12 + (i * 13) % 24) * t);
-                    int x = 178 + (i % 2 == 0 ? dx : -dx);
-                    int y = 15 + Mathf.RoundToInt(27 * t * t - (18 + i % 5 * 3) * t * (1 - t));
-                    int pixel = i % 3 == 0 ? 3 : 2;
-                    UiKit.TopLeft(oilSpray[i], x * 3 - 2 * pixel, y * 3, 5 * pixel, 6 * pixel);
-                }
+                icon=UiKit.Ic("crew");
+                label=DigText("우리 인력사무소","Our crew","私たちの仲間");
+                value=w.Crew.ActiveCount+DigText("명의 인부"," miners","人の鉱員");
+            }
+            else if (step==1)
+            {
+                icon=UiKit.Ic("pickaxe");
+                label=DigText("소장이 직접 판 땅","Dug by you","自分で掘った土");
+                value=Cells(w.Player.LifetimeCellsMined);
+            }
+            else if (step==2 && oilMiner!=null)
+            {
+                icon=MinerPortrait.Standing(oilMiner.Variant,oilMiner.Stars);
+                label=DigText("최다 채굴  ·  ","Most mined  ·  ","最多採掘  ·  ")+oilMiner.Name(loc.IsKorean);
+                value=Cells(oilMiner.LifetimeCellsMined);
+            }
+            else if (step==2 || step==3)
+            {
+                icon=UiKit.Ic("backpack");
+                label=DigText("짐을 지고 걸어온 거리","Distance carrying ore","荷物を運んだ距離");
+                value=oilTravel;
+            }
+            else if (step==4)
+            {
+                icon=UiKit.Ic("map");
+                label=DigText("인부들이 쓴 내 지름길","My shortcuts used by miners","仲間が使った自分の近道");
+                value=UiFmt.Count(w.PassageCount)+DigText("곳"," paths","か所");
             }
             else
             {
-                for (int i = 0; i < wellLights.Length; ++i)
-                    wellLights[i].gameObject.SetActive(time >= 3.68f + (i / 2) * .27f);
+                icon=MineArt.RockClue(FindKind.Oil);
+                label=WellName(ShownWell);
+                value=step==5 ? DigText("유전 발견","Oil field","油田発見") : DigText("유전 관통!","Oil struck!","油田に到達！");
             }
-            float fill = Mathf.InverseLerp(tank, pressure ? 3.88f : OilFinish, time);
-            int scale = Mathf.Max(1000, Mathf.Max(ShownLitres, oilRecord?.steadyLitres ?? w.FirstOilLitres(0)));
-            int height = Mathf.RoundToInt(26 * fill * ShownLitres / scale);
-            oilYield.gameObject.SetActive(time >= tank);
-            tankOil.gameObject.SetActive(height > 0);
-            UiKit.TopLeft(tankOil, 164 * 3, (74 - height) * 3, 28 * 3, height * 3);
-            oilBar.Set(time / OilFinish);
-            int step = time < 2.5f ? 0 : time < OilFinish ? 1 : 2;
-            if (step != oilStep)
+            oilIcons[step]=icon;
+            oilLabels[step]=label;
+            oilValues[step]=value;
+        }
+
+        private void SetOilTime(float time)
+        {
+            bool complete = time>=OilFinish;
+            bool reduced = DeviceSettings.ReduceMotion;
+            bool print = time>=OilAnimation.Reveal;
+            if (time<=0 || reduced) oilStep=oilAmount=-1;
+            oilTime=time;
+            float depth=OilAnimation.Depth(time);
+            int step = complete ? 8 : print ? 7 : time>=OilAnimation.Land ? 6 :
+                time>=10.24f ? 5 : time>=8.35f ? 4 : time>=6.4f ? 3 : time>=4.4f ? 2 : time>=2.3f ? 1 : 0;
+            if (oilStep!=step)
             {
-                oilStep = step;
-                oilTitle.color = step == 2 ? Theme.Positive : Theme.Amber;
-                oilTitle.text = loc.T(step == 0 ? "stage.oil_lower" : step == 1 ? "stage.oil_pump" : "stage.oil_success");
-                oilReplay.SetText(loc.T(step == 2 ? "stage.oil_replay" : "tut.skip"));
-                oilReplay.SetInteractable(!DeviceSettings.ReduceMotion);
-                oilLamp.gameObject.SetActive(step == 2);
-                if (step == 1) oilCaption.text = loc.T("toast.oil_field");
-                if (step == 2) oilCaption.text = oilRecord != null ? loc.T("stage.oil_thanks") :
-                    DigText("이전 광산 · 현재 기록", "Legacy mine · Current totals", "旧鉱山 · 現在の記録");
+                oilStep=step;
+                oilFlight.gameObject.SetActive(!print);
+                oilBoard.gameObject.SetActive(print);
+                if (!print)
+                {
+                    oilPortrait.sprite=oilIcons[step];
+                    oilLegend.text=oilLabels[step];
+                    oilMemory.text=oilValues[step];
+                }
+                oilLamp.gameObject.SetActive(complete);
+                oilUnlock.gameObject.SetActive(complete);
+                oilBack.Rt.gameObject.SetActive(complete);
+                oilMedal.gameObject.SetActive(complete && oilRecord!=null);
+                oilReplay.SetInteractable(!reduced);
+                if (step==0)
+                {
+                    oilReplay.Rt.SetParent(oilRoot,false);
+                    UiKit.Place(oilReplay.Rt,Vector2.one,Vector2.one,Vector2.one,new Vector2(-40,-38),new Vector2(180,56));
+                    oilReplay.SetText(loc.T("tut.skip"));
+                }
+                if (print)
+                {
+                    oilReplay.Rt.SetParent(oilInfo,false);
+                    UiKit.TopLeft(oilReplay.Rt,0,538,202,62);
+                    oilTitle.color=Theme.Amber;
+                    oilTitle.text=complete ? loc.T("stage.oil_success") : loc.T("stage.oil_pump");
+                    bool medal=complete && oilRecord!=null;
+                    UiKit.TopStrip(oilYield.rectTransform,medal?104:0,0,2,78);
+                    UiKit.TopStrip(oilCaption.rectTransform,medal?112:14,14,77,36);
+                    oilCaption.text=!complete ? WellName(ShownWell) :
+                        oilRecord==null ? DigText("이전 광산 · 현재 기록","Legacy mine · Current totals","旧鉱山 · 現在の記録") :
+                        firstShowing ? DigText("첫 송유 기념패 획득","First oil medal earned","初送油の記念章を獲得") :
+                        DigText("첫 송유 기록","First oil record","初送油の記録");
+                    if (complete) oilReplay.SetText(loc.Current==Language.Japanese ? "もう一度見る" : loc.T("stage.oil_replay"));
+                }
+                oilAmount=-1;
             }
-            int meters = Mathf.RoundToInt(lower * (float)w.StageGoalDepth);
-            if (step == 0 && oilMeters != meters)
+            if (!print)
             {
-                oilMeters = meters;
-                oilCaption.text = UiFmt.Length(meters) + " / " + UiFmt.Length(w.StageGoalDepth);
+                oilArt.Travel(time,depth);
+                int d=Mathf.RoundToInt(depth);
+                if (oilAmount!=d)
+                {
+                    oilAmount=d;
+                    oilDepth.text=d.ToString("N0",System.Globalization.CultureInfo.InvariantCulture)+" m";
+                    UiKit.TopLeft(oilTrack,0,116,d*.32f,6);
+                }
+                return;
+            }
+            float fill=Mathf.SmoothStep(0,1,Mathf.InverseLerp(OilAnimation.Reveal,OilFinish-.3f,time));
+            oilFade.alpha=Mathf.InverseLerp(OilAnimation.Reveal,OilAnimation.Reveal+.26f,time);
+            oilArt.Print(time);
+            int amount=Mathf.RoundToInt(fill*ShownLitres);
+            if (amount!=oilAmount)
+            {
+                oilAmount=amount;
+                oilYield.text=Litres(amount);
             }
         }
 
         private void CloseOilEnding()
         {
             if (!OilEndingOpen) return;
+            MineAudio.StopOilEnding();
             oilRoot.gameObject.SetActive(false);
             Object.Destroy(oilRoot.gameObject);
+            examiningMine=false;
             oilRoot = null;
             oilReplay = oilBack = null;
             oilRecord = null;
             oilLamp = null;
-            oilTitle = oilCaption = null;
-            oilTube = oilJet = null;
-            oilBar = null;
-            oilTip = risingOil = crossingOil = tankOil = null;
+            oilTitle = oilCaption = oilYield = oilUnlock = null;
+            oilArt = null;
+            oilFlight = oilBoard = oilInfo = oilTrack = oilBeat = null;
+            oilDepth = oilLegend = oilMemory = null;
+            oilFade = null;
+            oilPortrait = null;
+            oilMedal = null;
             if (hubRoot != null && !host.MenuOpen && !SystemOpen)
             {
                 hubHiddenForSheet = false;
                 hubRoot.gameObject.SetActive(true);
                 RefreshHubUnlock();
             }
-        }
-    }
-
-    // Draw once at the same pixel pitch as the surface painting. Only the
-    // casing, intake and liquid layers move when the ending is replayed.
-    internal static partial class MineArt
-    {
-        private static Sprite oilLandscape, oilSleeve, oilFoot, oilFountain, oilDrop;
-
-        internal static Sprite OilFountain()
-        {
-            if (oilFountain != null) return oilFountain;
-            var g = new Grid(34, 30);
-            // A narrow column at the tank vent, with two curling crests.
-            for (int side = -1; side <= 1; side += 2)
-            {
-                for (int i = 0; i < 15; ++i)
-                {
-                    int x = 15 + side * i;
-                    int y = 3 + (i - 9) * (i - 9) / 5;
-                    g.Box(x, y, 3, i < 8 ? 6 : 3, 0xe46d2d);
-                    g.Box(x, y, 3, 2, 0xffcf4d);
-                    if (i >= 7 && i < 12) g.Dot(x + 1, y, 0xffef9d);
-                }
-            }
-            for (int y = 0; y < 30; ++y)
-            {
-                int r = y < 5 ? 1 + y / 2 : y < 18 ? 4 : 3;
-                g.Box(17 - r, y, 2 * r, 1, 0xe47a28);
-                g.Box(18 - r, y, 2 * r - 2, 1, 0xffc344);
-                if (y % 11 < 8) g.Box(16, y, 2, 1, 0xffef9d);
-            }
-            return oilFountain = g.Sprite("Oil fountain", 0);
-        }
-
-        internal static Sprite OilDrop()
-        {
-            if (oilDrop != null) return oilDrop;
-            var g = new Grid(5, 6);
-            g.Box(1, 1, 3, 5, 0xb55426);
-            g.Box(0, 2, 5, 3, 0xe57a33);
-            g.Box(1, 1, 3, 3, 0xffc744);
-            g.Box(1, 1, 1, 2, 0xffef9d);
-            g.Dot(2, 0, 0xffdf76);
-            return oilDrop = g.Sprite("Oil droplet", 0);
-        }
-
-        internal static Sprite OilPanorama()
-        {
-            if (oilLandscape != null) return oilLandscape;
-            var g = new Grid(224, 208);
-            const int night = 0x171527, iron = 0x373246, rust = 0x985445;
-            int[] sunset = {0x282952,0x413e71,0x704d82,0xb26080,0xec8768,0xffa561,0xffd888};
-            for (int j = 0; j < sunset.Length; j++)
-            {
-                int y = j * 12;
-                g.Box(0, y, 224, 12, sunset[j]);
-                for (int i = 0; i < 20; i++) g.Box(g.Roll(224), y - g.Roll(3), 6 + g.Roll(19), 1, sunset[j]);
-            }
-            for (int j = 0; j < 35; j++) g.Dot(g.Roll(224), g.Roll(25), 0xf2d3b8);
-            Spark(g, 34, 12, 1);
-            Spark(g, 151, 17, 1);
-            for (int j = -13; j <= 13; j++)
-            {
-                int half = (int)Mathf.Sqrt(169 - j*j);
-                if (j != 4 && j != 8) g.Box(45 - half, 44 + j, 2 * half + 1, 1, 0xffeaad);
-            }
-            for (int layer = 0; layer < 3; layer++)
-            {
-                int tone = layer == 0 ? 0x9f576e : layer == 1 ? 0x654269 : 0x393355;
-                for (int x = 0; x < 224; x++)
-                {
-                    int y = 54 + 9*layer + Mathf.RoundToInt(4*Mathf.Sin(x*.085f + layer*3) +
-                        7*Mathf.Sin(x*.027f + layer) + 1.3f*Mathf.Sin(x*.27f));
-                    g.Box(x, y, 1, 82-y, tone);
-                }
-            }
-            for (int x = 1; x < 224; x += 5)
-            {
-                int h = 8 + g.Roll(17);
-                for (int i = 0; i <= h; i++)
-                {
-                    int r = Mathf.Max(0, i / 4 - (i % 5 == 0 ? 1 : 0));
-                    g.Box(x-r, 78-h+i, 2*r+1, 1, 0x24233f);
-                }
-            }
-
-            // The cutaway shows a sequence of sediment bands leading to a
-            // dark reservoir. A light edge separates the oil from the rock.
-            int[] bands = {0x70463c,0x563844,0x442f40,0x332839,0x2a2336,0x221d30,0x1a1728};
-            for (int j = 0; j < bands.Length; j++)
-            for (int x = 0; x < 224; x++)
-            {
-                int y = 78 + j*19 + (j == 0 ? 0 : Mathf.RoundToInt(4*Mathf.Sin(x*.035f+j) + 2*Mathf.Sin(x*.073f)));
-                g.Box(x, y, 1, 208-y, bands[j]);
-                if (j > 0 && g.Roll(3) > 0) g.Box(x,y,1,1,0x674454);
-            }
-            for (int i = 0; i < 440; i++)
-            {
-                int x = g.Roll(224), y = 84 + g.Roll(124);
-                g.Box(x,y,2+g.Roll(6),1+g.Roll(3),g.Roll(2) == 0 ? 0x35293a : 0x231e30);
-            }
-            for (int i = 0; i < 13; i++)
-            {
-                int x = g.Roll(218), y = 94 + g.Roll(70);
-                for (int j = 0; j < 5; j++)
-                {
-                    int dx = x + g.Roll(7), dy = y + g.Roll(6);
-                    g.Box(dx,dy,2,2,0x916050);
-                    g.Dot(dx,dy,0xffc56e);
-                }
-            }
-            for (int x = 35; x < 203; x++)
-            {
-                float u = (x-119) / 84f;
-                int h = (int)(14 * Mathf.Sqrt(1-u*u));
-                int y = 184 + Mathf.RoundToInt(2*Mathf.Sin(x*.12f)+2*Mathf.Sin(x*.04f));
-                g.Box(x,y-h,1,2*h+1,0x10101d);
-                g.Box(x,y-h,1,2,0x4b5e80);
-                if (x % 13 < 9) g.Dot(x,y-h,0x7fbbbc);
-            }
-            for (int j = 0; j < 18; j++)
-                g.Box(68 + g.Roll(97),178 + g.Roll(11),3 + g.Roll(8),1,0x263351);
-
-            // The three depth labels sit on a ruler that shares its endpoints
-            // with the moving intake.
-            g.Box(36,78,1,107,0x96716a);
-            for (int j = 0; j <= 10; j++)
-            {
-                int y = 78 + Mathf.RoundToInt(j*10.6f);
-                g.Box(36,y,j%5 == 0 ? 9 : 4,1,0xe3b389);
-                if (j % 5 == 0) g.Box(1,y-5,33,10,night);
-            }
-            g.Box(40,76,184,4,night);
-            g.Box(40,77,184,1,0xd7905a);
-            for (int x=40; x<224; x+=9) g.Box(x,80,7,2,0x422736);
-
-            // Steel headframe, cable braces and the small pennant.
-            for (int i = 0; i < 4; i++)
-            {
-                int x = 93 - i*4, y = 17 + i*15, width = 17 + i*8;
-                g.Line(x,y,x-4,y+15,night,3);
-                g.Line(x+width,y,x+width+4,y+15,night,3);
-                g.Line(x,y,x+width+4,y+15,iron,2);
-                g.Line(x+width,y,x-4,y+15,iron,2);
-                g.Box(x-2,y,width+7,3,night);
-                g.Box(x-2,y,width+7,1,rust);
-            }
-            g.Box(95,10,15,8,night);
-            g.Box(97,12,11,4,0xffc357);
-            g.Box(102,1,1,11,night);
-            g.Box(103,2,11,5,0xd84e43);
-            g.Box(103,2,11,1,0xffbd6f);
-            g.Box(112,4,7,4,0xeb6340);
-            g.Box(94,33,16,44,night);
-            g.Box(96,34,12,43,0x70788b);
-            g.Box(98,36,8,41,0x2a283b);
-            g.Box(89,72,26,7,night);
-            g.Box(91,73,22,4,0xe49149);
-            g.Box(97,73,10,5,0x242639);
-
-            // Elbow with a sight channel and a brass rimmed tank.
-            g.Box(99,33,84,10,night);
-            g.Box(99,34,82,7,0x8688a2);
-            g.Box(99,36,81,4,0x202438);
-            for (int x=118; x<=157; x+=17)
-            {
-                g.Box(x,31,5,14,night);
-                g.Box(x+1,32,3,11,0xd38b4e);
-            }
-            g.Box(174,34,8,13,night);
-            g.Box(176,36,4,14,0xe2a14a);
-            g.Box(156,46,44,30,night);
-            g.Box(158,46,40,28,0xb26540);
-            g.Box(159,46,5,28,0xec944a);
-            g.Box(160,43,36,4,night);
-            g.Box(162,44,32,2,0xffca71);
-            g.Box(162,46,32,30,night);
-            g.Box(164,48,28,26,0x383348);
-            for (int y=50; y<73; y+=5) g.Box(195,y,3,1,0xffc670);
-            g.Box(154,74,48,3,night);
-            g.Box(155,74,46,1,0xe0a468);
-            // Weathered wood pump shed and illuminated panes.
-            g.Box(48,62,23,14,night);
-            g.Box(45,59,28,4,iron);
-            g.Box(45,59,28,1,0xe39349);
-            for (int x=51; x<67; x+=5) g.Box(x,65,4,5,0xffc665);
-            oilLandscape = g.Sprite("First oil at sunset", 0);
-            return oilLandscape;
-        }
-
-        internal static Sprite OilCasing()
-        {
-            if (oilSleeve != null) return oilSleeve;
-            var g = new Grid(16,106);
-            g.Box(1,0,14,106,0x121120);
-            g.Box(2,0,12,106,0x748194);
-            g.Box(3,0,1,106,0xc3d9d7);
-            for (int y=3; y<105; y+=14)
-            {
-                g.Box(0,y,16,6,0x111023);
-                g.Box(1,y+1,14,4,0xce7635);
-                g.Box(1,y+1,14,1,0xffde7e);
-                g.Dot(3,y+3,0xffde7e);
-                g.Dot(12,y+3,0xffde7e);
-            }
-            g.Box(5,0,6,106,0x19172a);
-            return oilSleeve = g.Sprite("Well casing",0);
-        }
-
-        internal static Sprite OilIntake()
-        {
-            if (oilFoot != null) return oilFoot;
-            var g = new Grid(20,9);
-            g.Box(0,0,20,6,0x171525);
-            g.Box(1,1,18,4,0xe7943e);
-            g.Box(1,1,18,1,0xffdc7a);
-            for (int x=2; x<19; x+=4) g.Box(x,3,2,5,0x313245);
-            g.Box(5,7,10,2,0x191621);
-            return oilFoot = g.Sprite("Intake",0);
         }
     }
 }

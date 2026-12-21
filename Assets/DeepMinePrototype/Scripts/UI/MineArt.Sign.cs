@@ -77,7 +77,7 @@ namespace DeepMine
                 g.Box(l+1,y,end-l-2,1,y < 14 ? 0x704044 : 0x542733);
                 if (r < 2 || y > 26) continue;
                 int tone = y == 2 ? 0xfffdf6 : y < 5 ? 0xfff9e8 :
-                    y < 13 ? PrimaryFace : y < 21 ? 0xf5e1c3 : y < 24 ? 0xe5c6a7 : 0x9a6351;
+                    y < 13 ? 0xfff1db : y < 21 ? 0xf5e1c3 : y < 24 ? 0xe5c6a7 : 0x9a6351;
                 if (lit && y > 2 && y < 24) tone = y < 6 ? 0xffffff : y < 13 ? 0xfffdf9 : 0xfff1da;
                 g.Box(l+2,y,end-l-5,1,tone);
                 g.Box(l+2,y,1,1,0xfff8ee);
@@ -146,7 +146,7 @@ namespace DeepMine
                 g.Box(e,y,w-2*e,1,0x150f20);
                 if (y<=0 || y>=h-2) continue;
                 // The hanging restart plate takes input. The darker record above is data.
-                int fill = small ? y==1 ? 0xfffef5 : y==h-3 ? 0x897f82 : y<8 ? CommandFace : 0xdcd6d1
+                int fill = small ? y==1 ? 0xfffef5 : y==h-3 ? 0x897f82 : y<8 ? 0xe8e4de : 0xdcd6d1
                     : y==1 ? 0x985844 : y==h-3 ? 0x502736 : 0x2b1d30;
                 g.Box(e+1,y,w-2*e-2,1,fill);
             }

@@ -171,7 +171,8 @@ namespace DeepMine
 
         private bool UseHierarchy(PathQuery q)
         {
-            if (hierarchy == null || !HierarchyEnabled || !q.AllowHierarchy || q.FlatFallback || q.Mode == GoalMode.Evaluator)
+            if (hierarchy == null || !HierarchyEnabled || !q.AllowHierarchy || q.CrewTransit ||
+                q.FlatFallback || q.Mode == GoalMode.Evaluator)
             { return false; }
             if (q.Mode == GoalMode.Node)
             { return Math.Max(Math.Abs(q.GoalNx - q.StartNx), Math.Abs(q.GoalNy - q.StartNy)) > HierarchyMinNav; }
@@ -276,7 +277,6 @@ namespace DeepMine
         private readonly Memo[] memoUp = NewMemos();
         private readonly Memo[] memoDown = NewMemos();
         private readonly List<PathStep> joinScratch = new List<PathStep>(1024);
-        private double memoTime;
 
         private static Memo[] NewMemos()
         {
@@ -738,6 +738,7 @@ namespace DeepMine
             // A failed floor-to-floor drop does not rule out a descent via wall grips.
             if (q.FrameDescent) key ^= 0x100L;
             if (q.ShaftReturn) key ^= 0x200L;
+            if (q.CrewTransit) key ^= 0x400L;
             if (JumpsOn)
             {
                 if (!q.AllowJumps)
@@ -817,8 +818,13 @@ namespace DeepMine
             { return ia; }
             if (ia)
             { return a.Priority < b.Priority; }
-            return a.RequestedAt + AgingSecondsPerPriority * a.Priority < b.RequestedAt + AgingSecondsPerPriority * b.Priority;
+            return BackgroundOrder(a) < BackgroundOrder(b);
         }
+
+        // Give an already assigned trip one age interval over speculative
+        // work searches. It remains background work and cannot outrank input.
+        private double BackgroundOrder(PathQuery q) =>
+            q.RequestedAt + AgingSecondsPerPriority * (q.AssignedTrip ? BackgroundPriority - 1 : q.Priority);
 
         /// <summary>
         /// The same route (start, goal, speeds, jump band) failed before and the nav graph is exactly as it was then: it

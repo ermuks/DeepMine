@@ -87,7 +87,7 @@ namespace DeepMine.Tests
             a.Stamina = 17f;
             w.Relics[RelicCatalog.Lunch].Revealed = true;
             Assert.IsTrue(w.CollectRelic(RelicCatalog.Lunch));
-            Assert.AreEqual(trained * 1.3f, a.MaxStamina, .001);
+            Assert.AreEqual(trained * 1.25f, a.MaxStamina, .001);
             Assert.AreEqual(17f + a.MaxStamina - trained, a.Stamina, .001);
         }
 

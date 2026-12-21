@@ -25,8 +25,15 @@ namespace DeepMine.Tests
             var go = GameObject.Find(name);
             Assert.IsNotNull(go, name);
             var rt = go.GetComponent<RectTransform>();
-            return RectTransformUtility.WorldToScreenPoint(ViewSize.Offscreen ? GameBootstrap.Instance.CameraCtl.Cam : null,
-                rt.TransformPoint(rt.rect.center));
+            // Panning can leave the center of a clickable prop outside a narrow viewport.
+            var camera = ViewSize.Offscreen ? GameBootstrap.Instance.CameraCtl.Cam : null;
+            Vector2 min = RectTransformUtility.WorldToScreenPoint(camera, rt.TransformPoint(rt.rect.min));
+            Vector2 max = RectTransformUtility.WorldToScreenPoint(camera, rt.TransformPoint(rt.rect.max));
+            min = Vector2.Max(min, Vector2.zero);
+            max = Vector2.Min(max, new Vector2(ViewSize.Width, ViewSize.Height));
+            Assert.Greater(max.x, min.x, name);
+            Assert.Greater(max.y, min.y, name);
+            return (min + max) * .5f;
         }
 
         private static void Click(string name)
@@ -84,7 +91,12 @@ namespace DeepMine.Tests
         }
 
         [UnityTest]
-        public IEnumerator OfficeControlsAndShift()
+        public IEnumerator OfficeControlsAndShift() => CheckOffice(false);
+
+        [UnityTest]
+        public IEnumerator OfficeControlsWhileMining() => CheckOffice(true);
+
+        private static IEnumerator CheckOffice(bool continuous)
         {
             bool previous = GameBootstrap.TestMode;
             bool isolated = AutomationInput.Isolated;
@@ -107,6 +119,15 @@ namespace DeepMine.Tests
                 for (int i = 0; i < 24; i++) yield return null;
                 var host = GameBootstrap.Instance;
                 host.CloseMainMenu();
+                Assert.IsTrue(host.World.ContinuousMining);
+                Assert.AreEqual(1, host.World.Crew.ActiveCount);
+                Assert.AreEqual(StagePhase.Hub, host.World.StagePhase);
+                if (!continuous)
+                {
+                    host.InitAll(null, continuousMining: false);
+                    yield return null; // Destroy the previous presentation before looking up objects by name.
+                }
+                Assert.AreEqual(continuous, host.World.ContinuousMining);
                 if (host.IsPaused) host.TogglePause();
                 host.SetSpeed(10f);
                 var w = host.World;
@@ -154,6 +175,13 @@ namespace DeepMine.Tests
                 yield return null;
                 yield return null;
                 Capture("guide");
+                if (continuous)
+                {
+                    var activity = GameObject.Find("Office crew activity").GetComponent<Text>();
+                    Assert.IsFalse(int.TryParse(activity.text, out _), "Alt must explain the counter symbols");
+                    Assert.IsNull(GameObject.Find("Crew counters"));
+                    StringAssert.Contains(w.Defs.Loc.T("stage.shift_income"), GameObject.Find("ShiftIncome").GetComponent<Text>().text);
+                }
                 foreach (var p in room.GetComponentsInChildren<OfficeProp>())
                     foreach (var line in p.Label.GetComponentsInChildren<Text>())
                     {
@@ -161,12 +189,23 @@ namespace DeepMine.Tests
                         Assert.GreaterOrEqual(line.rectTransform.rect.height, line.fontSize, p.name);
                         Assert.Greater(line.rectTransform.rect.width, 0, p.name);
                     }
-                Assert.AreEqual(5, room.GetComponentsInChildren<OfficeProp>().Length);
+                Assert.AreEqual(6, room.GetComponentsInChildren<OfficeProp>().Length);
+                var equipment = GameObject.Find("Manager desk").GetComponent<OfficeProp>().Label;
+                var operations = GameObject.Find("Office management").GetComponent<OfficeProp>().Label;
+                Assert.IsFalse(new Rect(equipment.rect.position + equipment.anchoredPosition, equipment.rect.size)
+                    .Overlaps(new Rect(operations.rect.position + operations.anchoredPosition, operations.rect.size)),
+                    "Alt must keep both desk destinations readable");
                 foreach (var p in room.GetComponentsInChildren<OfficeProp>())
                     Assert.IsTrue(p.Label.gameObject.activeInHierarchy, p.name);
                 InputSystem.QueueStateEvent(keyboard, new KeyboardState());
                 yield return null;
                 yield return null;
+                if (continuous)
+                {
+                    Assert.IsTrue(int.TryParse(GameObject.Find("Office crew activity").GetComponent<Text>().text, out _));
+                    Assert.IsNotNull(GameObject.Find("Crew counters"));
+                    Assert.IsTrue(GameObject.Find("ShiftIncome").GetComponent<Text>().text.StartsWith("+"));
+                }
 
                 IEnumerator Hover(string name, string frameName)
                 {
@@ -184,6 +223,15 @@ namespace DeepMine.Tests
                 Click("Manager desk");
                 yield return null;
                 Assert.IsTrue(front.SkillWebOpen);
+                Assert.NotNull(front.ManagementRect);
+                Assert.IsTrue(front.StageBack());
+                yield return null;
+                yield return null;
+                yield return Hover("Office management", "operations");
+                Click("Office management");
+                yield return null;
+                Assert.NotNull(front.SkillFitRect);
+                Assert.IsNull(front.ManagementRect);
                 Assert.IsTrue(front.StageBack());
                 yield return null;
                 yield return null;
@@ -198,14 +246,14 @@ namespace DeepMine.Tests
                 Point(center);
                 yield return null;
                 var mine = GameObject.Find("At the desk").GetComponent<OfficeActors>();
-                foreach (int hires in new[]{0, 7, 8, 21})
+                foreach (int hires in new[]{continuous ? 1 : 0, 7, 8, 21})
                 {
                     for (int i = w.Crew.ActiveCount; i < hires; ++i) DebugWorldTools.SpawnWorker(w, 6, 0);
                     mine.Tick(-1);
                     Assert.AreEqual(hires, mine.WaitingCount);
                     mine.Tick(3.3f);
-                    Assert.AreEqual(Mathf.Min(hires, 20), mine.RunnerCount);
-                    Assert.AreEqual(hires >= 8, mine.DustVisible, "workers " + hires);
+                    Assert.AreEqual(continuous ? 0 : Mathf.Min(hires, 20), mine.RunnerCount);
+                    Assert.AreEqual(!continuous && hires >= 8, mine.DustVisible, "workers " + hires);
                     mine.Tick(5.98f);
                     Assert.AreEqual(mine.RunnerCount, mine.ExitedCount);
                     Assert.AreEqual(0f, mine.DoorOpen01);
@@ -271,6 +319,20 @@ namespace DeepMine.Tests
                 Click("Office exit");
                 Assert.IsTrue(front.Commuting);
                 Assert.IsNull(room.GetComponentInChildren<OfficeDetails>(), "No outlines during departure");
+                if (continuous)
+                {
+                    yield return StagePlayWait.AfterDeparture(host);
+                    Assert.IsFalse(front.Commuting);
+                    Assert.AreSame(player, w.Player);
+                    Assert.AreEqual(StagePhase.Running, w.StagePhase);
+                    Assert.AreEqual(21, w.Crew.ActiveCount);
+                    Assert.AreEqual(runs, w.StageRuns);
+                    Assert.Greater(w.Clock.SimTime, clock);
+                    yield return ReturnToOffice(host);
+                    Assert.AreEqual(StagePhase.Hub, w.StagePhase);
+                    Assert.AreEqual(runs, w.StageRuns);
+                    yield break;
+                }
                 bool film = GameBootstrap.HasArg("-dmOfficeFilm");
                 float[] shots = { .25f, 1.42f, 1.93f, 3.7f, 4.75f, 5.75f, 6.52f, 7.52f, 8.52f };
                 int shot = 0, frame = 0;
@@ -324,7 +386,7 @@ namespace DeepMine.Tests
                     var clear = new Vector2(center.x, 54);
                     int fps = GameBootstrap.FixedStepHz;
                     yield return Hold(clear, fps);
-                    foreach (var dest in new[] { "Manager desk", "Relic ledger", "Resume board", "Office exit", "Mine window" })
+                    foreach (var dest in new[] { "Manager desk", "Office management", "Relic ledger", "Resume board", "Office exit", "Mine window" })
                         yield return Hold(Center(dest), fps);
                     yield return Hold(clear, fps * 2, true);
                     yield return Hold(clear, fps * 18);

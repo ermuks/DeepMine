@@ -213,7 +213,9 @@ namespace DeepMine
             UiKit.Outline(plate.transform, 8).color = MarkerEdge;
             tagMouse = UiKit.Icon(cueTag.Rt, UiKit.Ic("mouse_body", 20f), 20f, Theme.Mid);
             tagFill = UiKit.Icon(cueTag.Rt, UiKit.Ic("mouse_fill_right", 20f), 20f, Theme.Bone);
-            tagWord = UiKit.Lift(UiKit.Bold(cueTag.Rt, "", Theme.F15, Theme.Bone, TextAnchor.MiddleLeft));
+            tagWord = UiKit.Lift(w.StageRules
+                ? UiKit.Line(cueTag.Rt, "", Theme.F18, Theme.Bone, TextAnchor.MiddleLeft)
+                : UiKit.Bold(cueTag.Rt, "", Theme.F15, Theme.Bone, TextAnchor.MiddleLeft));
             tagWord.horizontalOverflow = HorizontalWrapMode.Overflow;
         }
 
@@ -291,7 +293,7 @@ namespace DeepMine
                 StoreKeyHints();
             }
             bool zoomOk = host.CameraCtl.PixelsPerCell >= CuesBelowPixelsPerCell;
-            bool world = zoomOk && chromeVisible && !host.MenuOpen;
+            bool world = zoomOk && chromeVisible && !host.MenuOpen && !w.DispatchOnly;
             int step = world ? Front.Tutorial.Step : -1;
             if (w.StageRules && (Front.StageFading || Front.StagePageOpen || Front.SystemOpen ||
                 Front.ConfirmOpen || Front.ColonyMapOpen || w.StagePhase != StagePhase.Running ||
@@ -390,6 +392,27 @@ namespace DeepMine
             Vector2 area = root.rect.size;
             // Stage hiring and upgrades live on the post screen, not in the legacy rails.
             if (w.StageRules && step > TutorialController.Upgrade) step = -1;
+            // The first click may already be a dig. Use the face resolved by the input
+            // system instead of hinting at a different tile or an unrelated walk command.
+            if (w.StageRules && (step == TutorialController.Move || step == TutorialController.Dig) &&
+                host is GameBootstrap game && game.ExploreAim(out long tx, out long ty))
+            {
+                if (!game.AimNearMagma && game.TerrainView != null && game.TerrainView.CanShowClue(tx, ty) &&
+                    w.Player.PendingCount == 0 && !host.IsPaused)
+                {
+                    var at = WorldToCanvas((tx + .5) * WorldConstants.CellSize, (ty + .5) * WorldConstants.CellSize);
+                    // Put the action on the side away from the player, clear of the ring and pointer.
+                    SetTag(TutorialController.Dig, "mouse_fill_left", game.AimInReach
+                        ? loc.T("tut.verb_dig")
+                        : loc.IsKorean ? "이동 후 채굴" : loc.Current == Language.Japanese ? "移動して掘る" : "Walk & dig");
+                    float side = at.x < WorldToCanvas(m.X, m.Y).x ? -1 : 1;
+                    if (at.x < tagWidth + 34) side = 1;
+                    if (at.x > area.x - tagWidth - 34) side = -1;
+                    tag = at.x > 0 && at.x < area.x && at.y > 100 && at.y < area.y - 138;
+                    MoveCue(cueTag, at.x + side * (24 + tagWidth * .5f), at.y + 32);
+                }
+                step = -1;
+            }
             switch (step)
             {
                 case TutorialController.Move:
@@ -417,6 +440,8 @@ namespace DeepMine
                 }
                 case TutorialController.Sell:
                 {
+                    // Continuous play routes the first trade to the office monitor.
+                    if (w.ContinuousMining) break;
                     Facility hq = w.StageRules ? w.StageSalePoint : w.Facilities.HQ;
                     if (hq == null)
                     { break; }
@@ -603,13 +628,14 @@ namespace DeepMine
         }
 
         /// <summary>The word of a step and the mouse button it asks for (null: the word alone). Laid out when either changed.</summary>
-        private void SetTag(int step, string fill)
+        private void SetTag(int step, string fill, string overrideText = null)
         {
             int key = step * 2 + (fill != null ? 1 : 0);
-            if (key == tagFor)
+            string action = overrideText ?? tagWords[step];
+            if (key == tagFor && tagWord.text == action)
             { return; }
             tagFor = key;
-            tagWord.text = tagWords[step];
+            tagWord.text = action;
             float word = Mathf.Ceil(tagWord.preferredWidth);
             bool mouse = fill != null;
             tagMouse.enabled = mouse;
@@ -617,12 +643,18 @@ namespace DeepMine
             float x = Theme.S8;
             if (mouse)
             {
-                tagFill.sprite = UiKit.Ic(fill, 20f);
-                // The drag glyph is whole in one sprite; the two-tone mouse is outline plus button.
-                tagMouse.enabled = fill != "mouse_drag";
+                bool click = w.StageRules && (fill == "mouse_fill_left" || fill == "mouse_fill_right");
+                tagFill.sprite = click ? UiKit.Ic("click_left") : UiKit.Ic(fill, 20f);
+                tagFill.color = click ? Color.white : Theme.Bone;
+                tagMouse.enabled = !click && fill != "mouse_drag";
                 UiKit.TopLeft(tagMouse.rectTransform, x, 4f, 20f, 20f);
-                UiKit.TopLeft(tagFill.rectTransform, x, 4f, 20f, 20f);
-                x += 20f + Theme.S4;
+                float size = click ? 24f : 20f;
+                UiKit.TopLeft(tagFill.rectTransform, x, (CueTagHeight - size) * .5f, size, size);
+                var rt = tagFill.rectTransform;
+                bool flip = click && fill == "mouse_fill_right";
+                rt.localScale = new Vector3(flip ? -1 : 1, 1, 1);
+                if (flip) rt.anchoredPosition += Vector2.right * size;
+                x += size + Theme.S4;
             }
             UiKit.TopLeft(tagWord.rectTransform, x, 4f, word, 20f);
             tagWidth = x + word + Theme.S8;

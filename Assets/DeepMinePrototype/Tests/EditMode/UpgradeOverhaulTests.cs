@@ -115,7 +115,6 @@ namespace DeepMine.Tests
         public void MoveSpeedScalesWalkAndClimb()
         {
             // U10. Resume speed x 1.00 / 1.08 / 1.16 / 1.25; climbing is walk x climbSpeedFactor.
-            HardKit.NeedMoveSpeedPatch();
             GameWorld w = HardKit.World(710);
             WorkerAgent a = DebugWorldTools.SpawnWorker(w, 60.0, 0.0, 1);
             float r = a.Resume.MoveSpeedMps;
@@ -137,7 +136,6 @@ namespace DeepMine.Tests
         public void PreviewEqualsHiredWithMoveSpeed()
         {
             // U20. The speed a resume shows is the hired worker's speed (spec 4, RC-4).
-            HardKit.NeedMoveSpeedPatch();
             GameWorld w = HardKit.World(720);
             w.Upgrades.SetLevel("crew.moveSpeed", 1);
             w.ApplyAllStats();
@@ -169,7 +167,6 @@ namespace DeepMine.Tests
             GameWorld c = TestWorlds.NewWithoutCaves(713);
             SaveSystem.Apply(c, JsonUtility.FromJson<SaveData>(json));
             Assert.AreEqual(3, c.Upgrades.Level("crew.moveSpeed"));
-            HardKit.NeedMoveSpeedPatch();
             Assert.AreEqual(resume * 1.25f, c.Crew.Workers[0].WalkSpeed, 1e-5f);
         }
 

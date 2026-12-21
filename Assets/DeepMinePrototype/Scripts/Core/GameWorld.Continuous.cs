@@ -148,15 +148,6 @@ namespace DeepMine
             stageEarnedAtStart = Wallet.LifetimeEarnedCents;
             HiresThisRound = 0;
             ApplyAllStats();
-            if (HasRelic(RelicCatalog.Seal) && hatchProgress >= SalesToHatch &&
-                hatchStage != StageNumber && Crew.Count > 0 && Crew.Count < MaxWorkers)
-            {
-                var hire = Recruitment.Generate(++Recruitment.Serial, 0, Clock.SimTime, 1);
-                WelcomeHire(hire);
-                CrewHatches++;
-                hatchStage = StageNumber;
-                hatchProgress = 0;
-            }
         }
 
         private void RestoreContinuousMine(ShiftCargoSave saved)

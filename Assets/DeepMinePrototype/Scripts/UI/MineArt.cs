@@ -20,6 +20,53 @@ namespace DeepMine
             return new Color32((byte)(rgb >> 16), (byte)(rgb >> 8), (byte)rgb, 255);
         }
 
+        // Deep strata have terrain colours but no inventory sprites. Match the exposed
+        // vein palette, with separate silhouettes for bedrock and faceted minerals.
+        private static readonly Sprite[] haulChips = new Sprite[WorldConstants.MaxMaterials];
+        internal static Sprite HaulChip(MaterialDef material)
+        {
+            if (material.MapRgb < 0)
+            {
+                switch (material.Key)
+                {
+                    case "CrudeOil": return RockClue(FindKind.Oil);
+                    case "Quartz": return RockClue(FindKind.Crystal);
+                    case "OilShale": return ShaleChip();
+                    default: return null;
+                }
+            }
+            if (haulChips[material.Id] != null) return haulChips[material.Id];
+            int face = material.MapRgb, shadow = (face & 0xfefefe) >> 1;
+            int light = shadow + 0x808080;
+            var g = new Grid(12, 12);
+            const int rim = 0x140f22;
+            if (material.IsRock)
+            {
+                g.Box(0,5,12,5,rim);
+                g.Box(2,3,8,8,rim);
+                g.Box(4,1,4,3,rim);
+                g.Box(1,6,10,3,shadow);
+                g.Box(3,4,6,6,face);
+                g.Box(5,2,2,3,light);
+                g.Box(2,5,3,2,light);
+                g.Box(6,8,4,1,shadow);
+            }
+            else
+            {
+                for (int y=0; y<12; ++y)
+                {
+                    int edge = Mathf.Max(0, 4-y, y-6);
+                    g.Box(edge,y,12-2*edge,1,rim);
+                    if (y==0 || y==11) continue;
+                    g.Box(edge+1,y,10-2*edge,1,y<4 ? light : shadow);
+                    g.Box(edge+1,y,6-edge,1,face);
+                }
+                g.Box(2,4,8,1,light);
+                g.Box(4,2,2,2,0xffffff);
+            }
+            return haulChips[material.Id] = g.Sprite("Haul " + material.Key, 0);
+        }
+
         internal static void LoadFonts()
         {
             bodyFont = Resources.Load<Font>("PixelFonts/Galmuri14");
@@ -127,6 +174,7 @@ namespace DeepMine
             return x >= inset && y >= inset && (x - inset) / 2 + (y - inset) / 2 >= cut;
         }
 
+        private const int CopperRim = 0xb68263;
         private enum Surface { Face, Small, Edge, Steel, Brass, Button }
 
         private static Sprite MakeSurface(Surface type)
@@ -160,7 +208,7 @@ namespace DeepMine
                     bool brass = type == Surface.Brass;
                     if (!Inside(u, v, 2, 2)) c = 0x100f1b;
                     else if (!Inside(u, v, 4, 1))
-                        c = brass ? (top ? 0xffdb80 : left ? 0xd6904c : 0x914a39)
+                        c = brass ? (top ? 0xffdb80 : left ? 0xd6904c : CopperRim)
                                   : (top ? 0x9b98b0 : left ? 0x676783 : 0x4a495f);
                     else if (!Inside(u, v, 6, 0))
                         c = brass ? (top ? 0xd7833f : 0x56323a) : top ? 0x4c4963 : 0x222133;

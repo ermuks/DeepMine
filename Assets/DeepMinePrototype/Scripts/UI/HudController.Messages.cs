@@ -166,7 +166,7 @@ namespace DeepMine
             public Facility F;
             public double X;
             public double Y;
-            public long Cents;
+            public long Amount;
             public float Since;
         }
 
@@ -178,6 +178,7 @@ namespace DeepMine
             public Image Tail;
             public Text Text;
             public int SpeakerId;
+            public int Conversation;
             public float Remaining;
             public float Width;
             public float Height;
@@ -209,6 +210,7 @@ namespace DeepMine
             /// <summary>A sale point's money: green, swaying gently as it rises, fading out over most of its life.</summary>
             public bool Sway;
             public int Owner;
+            public MaterialDef NamedMaterial;
             public Vector2 At;
             /// <summary>Half its width: it is kept that far inside the 24 px safe margin (M2).</summary>
             public float Half;
@@ -362,8 +364,7 @@ namespace DeepMine
             FailFloat(key, (cellX + 0.5) * WorldConstants.CellSize, (cellY + 0.5) * WorldConstants.CellSize + 0.1);
         }
 
-        // Reserve one receipt even when the crew has filled the float pool. Its clock is independent
-        // of mining speed, so a burst of paid strikes reads as a single accumulating cash amount.
+        // Group consecutive direct deliveries independently of mining speed.
         private const float VeinLife = 1.15f;
         private Text veinIncome;
         private System.Numerics.BigInteger veinTotal;
@@ -372,8 +373,7 @@ namespace DeepMine
 
         private void OnVeinPaid(double x, double y, SaleReceipt receipt)
         {
-            if (receipt.TotalCents <= 0) return;
-            AddIncome((double)receipt.TotalCents);
+            if (receipt.CellsSold <= 0) return;
             if (!chromeVisible || host.MenuOpen || stageHub) return;
             if (veinIncome == null)
             {
@@ -386,9 +386,9 @@ namespace DeepMine
             }
             if (!veinIncome.gameObject.activeSelf || UiTime.Now - veinStart > .45f)
                 veinTotal = 0;
-            veinTotal += receipt.TotalCents;
+            veinTotal += w.ContinuousMining ? receipt.GramsSold : receipt.TotalCents;
             veinIncome.gameObject.SetActive(true);
-            veinIncome.text = "+" + UiFmt.Money(veinTotal);
+            veinIncome.text = "+" + (w.ContinuousMining ? UiFmt.Mass((long)veinTotal) : UiFmt.Money(veinTotal));
             veinHalf = Mathf.Ceil(veinIncome.preferredWidth * .5f);
             veinStart = UiTime.Now;
             veinX = x;
@@ -427,17 +427,17 @@ namespace DeepMine
         }
 
         /// <summary>
-        /// Immediate payouts appear at the excavation, with no camp or tutorial event.
+        /// Direct deposits appear at the excavation without a physical trip.
         /// </summary>
         private void OnAutoMiningPaid(double x, double y, SaleReceipt receipt)
         {
-            if (receipt.TotalCents <= 0) return;
-            AddIncome((double)receipt.TotalCents);
+            if (receipt.CellsSold <= 0) return;
             if (!chromeVisible || !FloatRoom(true)) return;
             double top = y + .22;
             Vector2 at = WorldToCanvas(x, top);
             if (InFloatBox(at) && !UnderHud(at))
-                SpawnFloat(x, top, "+" + UiFmt.Money(receipt.TotalCents), Theme.Positive, SaleFloatLife, false, -1);
+                SpawnFloat(x, top, "+" + (w.ContinuousMining ? UiFmt.Mass(receipt.GramsSold) :
+                    UiFmt.Money(receipt.TotalCents)), Theme.Positive, SaleFloatLife, false, -1);
         }
 
         /// <summary>
@@ -449,27 +449,24 @@ namespace DeepMine
         {
             if (r.CellsSold <= 0)
             { return; }
-            AddIncome((double)r.TotalCents);
-            // The money chip counts up by itself; the sale shows where it happened.
             if (a.IsPlayer)
             {
                 NoteSaleVisit();
             }
             if (!chromeVisible)
             { return; }
-            // Mine and the crew's alike: summed at the sale point and said there, at any zoom (the money made is the
-            // point of the place). FlushSales still drops a sum whose spot is off screen or under the HUD.
-            GatherSale(a, r.TotalCents > long.MaxValue ? long.MaxValue : (long)r.TotalCents, f);
+            GatherSale(a, w.ContinuousMining ? r.GramsSold :
+                r.TotalCents > long.MaxValue ? long.MaxValue : (long)r.TotalCents, f);
         }
 
-        private void GatherSale(Agent a, long cents, Facility f)
+        private void GatherSale(Agent a, long amount, Facility f)
         {
             for (int i = 0; i < saleSumsUsed; i++)
             {
                 SaleSum s = saleSums[i];
                 if (ReferenceEquals(s.F, f))
                 {
-                    s.Cents += cents;
+                    s.Amount += amount;
                     return;
                 }
             }
@@ -483,7 +480,7 @@ namespace DeepMine
             }
             saleSumsUsed++;
             n.F = f;
-            n.Cents = cents;
+            n.Amount = amount;
             n.Since = UiTime.Now;
             n.X = f != null ? f.x : a.Motor.X;
             n.Y = (f != null ? f.y : a.Motor.Y) + AboveHead;
@@ -501,7 +498,8 @@ namespace DeepMine
                 Vector2 at = WorldToCanvas(s.X, s.Y);
                 if (FloatRoom(true) && InFloatBox(at) && !UnderHud(at))
                 {
-                    FloatText money = SpawnFloat(s.X, s.Y, "+" + UiFmt.Money(s.Cents), Theme.Positive, SaleFloatLife, false, -1);
+                    string value = w.ContinuousMining ? UiFmt.Mass(s.Amount) : UiFmt.Money(s.Amount);
+                    FloatText money = SpawnFloat(s.X, s.Y, "+" + value, Theme.Positive, SaleFloatLife, false, -1);
                     if (money != null)
                     {
                         money.Sway = true;
@@ -530,9 +528,7 @@ namespace DeepMine
             double y = (shape.CenterY + 0.5) * WorldConstants.CellSize;
             if (r.Removed > 0)
             {
-                // My miner's haul is said in full size. A worker's is a quiet "+28 돌" (no weight: it read as a debug
-                // line), and only where there is room for it: one per worker every 2 s, apart from the others, never
-                // under the HUD. Both are checked before any string is built.
+                // Keep the player's full haul. Nearby crew can share a visible material name.
                 bool mine = a.IsPlayer;
                 // A worker's number rises from 8 px above the helmet, not from the struck cell beside the body (C2).
                 double hx = a.Motor.X;
@@ -544,7 +540,7 @@ namespace DeepMine
                 if (!mine)
                 {
                     workerFloatAt[a.Id] = UiTime.Now;
-                    SpawnFloat(hx, hy, "+" + Fmt.Count(r.Removed) + " " + name, Theme.Bone, 1.3f, true, a.Id);
+                    WorkerHaul(hx, hy, a.Id, r.Removed, d, name);
                     return;
                 }
                 bool rare = d != null && d.IsRare;
@@ -573,6 +569,30 @@ namespace DeepMine
             if (r.HardBlocked > 0 && BlockFloat(true, r.HardBlocked, 0, shape.CenterX, shape.CenterY))
             { return; }
             FailFloat(r.HardBlocked > 0 ? "fail.too_hard" : "fail.nothing_removed", x, y + 0.1);
+        }
+
+        private void WorkerHaul(double x, double y, int worker, int amount, MaterialDef material, string name)
+        {
+            Sprite icon = material == null ? null : cat.Sprite(material.IconPath) ?? MineArt.HaulChip(material);
+            bool named = false;
+            if (icon != null)
+            {
+                var here = WorldToCanvas(x, y);
+                foreach (var other in floats)
+                {
+                    if (other.NamedMaterial != material || other.Age >= other.Life - .4f) continue;
+                    if ((other.At - here).sqrMagnitude > 4f * WorkerFloatApart * WorkerFloatApart) continue;
+                    named = true;
+                    break;
+                }
+            }
+            string value = "+" + Fmt.Count(amount);
+            var entry = SpawnFloat(x, y, named ? value : value + " " + name, Theme.Bone, 1.3f, true, worker);
+            if (entry == null || icon == null) return;
+            if (!named) entry.NamedMaterial = material;
+            entry.IconA = FloatIcon(entry, entry.IconA, icon, Color.white, -entry.Half - Theme.IconSmall * .5f - 3f);
+            entry.Half += Theme.IconSmall + 3f;
+            PlaceFloat(entry, root.rect.size);
         }
 
         /// <summary>
@@ -660,7 +680,7 @@ namespace DeepMine
 
         private void OnLine(DialogueLine line)
         {
-            if (!host.BubblesEnabled || !chromeVisible || host.CameraCtl.PixelsPerCell < BubblesBelowPixelsPerCell)
+            if (!host.BubblesEnabled || !chromeVisible || systemShown || host.CameraCtl.PixelsPerCell < BubblesBelowPixelsPerCell)
             { return; }
             WorkerAgent a = w.Crew.Get(line.SpeakerId);
             if (a == null || !a.Visible || string.IsNullOrEmpty(line.Text))
@@ -695,7 +715,15 @@ namespace DeepMine
                 b = MakeBubble();
                 bubbles.Add(b);
             }
+            int conversation = line.Monologue ? 0 : line.SessionId;
+            if (b.Shown && (b.SpeakerId != line.SpeakerId || b.Conversation != conversation))
+            {
+                b.Shown = false;
+                UiMotion.Stop(b.Group);
+                b.Group.alpha = 0f;
+            }
             b.SpeakerId = line.SpeakerId;
+            b.Conversation = conversation;
             b.Remaining = line.Duration;
             if (b.Text.text != line.Text)
             {
@@ -1292,6 +1320,7 @@ namespace DeepMine
             f.Small = small;
             f.Sway = false;
             f.Owner = owner;
+            f.NamedMaterial = null;
             f.Raise = small ? WorkerFloatRaise : 0f;
             // Measured once and kept inside the safe box, flipping in from an edge (M2, W4).
             f.Half = Mathf.Ceil(f.Text.preferredWidth) * 0.5f;
@@ -1385,7 +1414,7 @@ namespace DeepMine
         /// </summary>
         private void UpdateBubbles(float dt)
         {
-            bool allowed = host.BubblesEnabled && host.CameraCtl.PixelsPerCell >= BubblesBelowPixelsPerCell;
+            bool allowed = !systemShown && host.BubblesEnabled && host.CameraCtl.PixelsPerCell >= BubblesBelowPixelsPerCell;
             Vector2 area = root.rect.size;
             Vector2 middle = area * 0.5f;
             float left = Theme.Edge;
@@ -1439,7 +1468,8 @@ namespace DeepMine
                 AddBlocker(Front.VisibleParty);
                 party = blockers[blockersUsed - 1];
             }
-            int kept = 0;
+            int kept = 0, conversation = 0;
+            Bubble nearest = null;
             for (int i = 0; i < bubbles.Count; i++)
             {
                 Bubble b = bubbles[i];
@@ -1452,15 +1482,21 @@ namespace DeepMine
                 if (b.Keep)
                 {
                     kept++;
+                    conversation = b.Conversation;
                 }
+                else if (b.Candidate && Nearer(b, nearest)) nearest = b;
             }
+            // One conversation in view. Keep a reply beside its speaker, but never
+            // give the second slot to an unrelated exchange or a passing monologue.
+            if (kept == 0 && nearest != null) conversation = nearest.Conversation;
             for (int i = 0; i < bubbles.Count; i++)
             {
                 Bubble b = bubbles[i];
                 if (!b.Rt.gameObject.activeSelf)
                 { continue; }
                 bool want = b.Keep;
-                if (b.Candidate && BubbleRank(b) < BubblesShown - kept)
+                if (b.Candidate && (conversation == 0 ? kept == 0 && b == nearest :
+                    b.Conversation == conversation && BubbleRank(b) < BubblesShown - kept))
                 {
                     if (SaidRecently(b.Text.text, b.SpeakerId))
                     {
@@ -1595,16 +1631,19 @@ namespace DeepMine
             return y + b.Height <= top ? y : float.PositiveInfinity;
         }
 
-        /// <summary>How many bubbles waiting for a slot are nearer the middle of the screen than this one.</summary>
+        private static bool Nearer(Bubble a, Bubble b) => b == null || a.Distance < b.Distance ||
+            (a.Distance == b.Distance && a.SpeakerId < b.SpeakerId);
+
+        /// <summary>Number of nearer speakers in this conversation waiting for a slot.</summary>
         private int BubbleRank(Bubble b)
         {
             int rank = 0;
             for (int i = 0; i < bubbles.Count; i++)
             {
                 Bubble o = bubbles[i];
-                if (ReferenceEquals(o, b) || !o.Candidate)
+                if (ReferenceEquals(o, b) || !o.Candidate || o.Conversation != b.Conversation)
                 { continue; }
-                if (o.Distance < b.Distance || (o.Distance == b.Distance && o.SpeakerId < b.SpeakerId))
+                if (Nearer(o, b))
                 {
                     rank++;
                 }

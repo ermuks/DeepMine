@@ -2,6 +2,27 @@
 
 현재 게임은 `Assets/DeepMinePrototype/Resources/MineSound`의 48 kHz PCM 파일 99개를 읽는다. 120초 스테레오 연주곡 한 곡, 지상·동굴·비 환경음 세 개, 모노 효과음 95개다. 배경음악은 Unity에서 스트리밍하고, 화면과 배속이 바뀌어도 재생을 이어 간다. 플레이 중에는 네트워크와 API 키가 필요 없다.
 
+## 사무실과 현장
+
+`Resources/ShiftSound`는 기존 99개 뱅크와 별개인 48 kHz 모노 효과음 19개다. 재생 시 기존 효과음의 음량·우선순위·동시 재생 제한을 공유한다. 원본을 다시 렌더링할 때는 저장소 루트에서 Python 3과 NumPy로 `python -B Tools/Audio/Shift.py`를 실행한다. 프로젝트의 기존 소리와 VSCO 단음을 사용한다.
+
+- `join`, `cart`, `winch`, `passage`는 현장 합류, 거점에서의 수레 하역, 보급 도착, 새 지름길의 첫 유효 통과에 대응한다. 화면에서 먼 운반음은 줄어든다. 사무실이나 설정에서 일어난 작업은 현장 복귀 때 재생하지 않는다.
+- `chip`은 빠른 연속 광석 타격에서 긴 금속음 사이를 채운다. `reservoir`는 최종 유전 발견 전용이다.
+- `train`, `meal`, `bathe`, `forge`, `promote`는 인부 훈련, 식사, 입욕, 제작·가공, 승진의 성공음이다.
+- `AudioBankTests`는 음원 구성과 피크를 검사한다. 사운드가 필요한 PlayMode 검사는 `-dmSoundReview`로 실행한다.
+
+## 첫 송유 엔딩
+
+송유관을 설치하거나 연출을 다시 보면 `Resources/FirstOil`의 48 kHz 스테레오 음원이 재생된다. 사무실 음악은 재생 위치를 유지한 채 작아진다. 음악 설정은 피아노와 마림바 연주에, 효과음 설정은 갱도와 채유 소리에 적용된다. 스킵과 닫기는 엔딩 음원만 멈춘다.
+
+| 파일 | 시작 | 길이 | 내용 |
+| --- | ---: | ---: | --- |
+| FirstOilScore | 0초 | 17.6초 | 갱구의 주제가 다섯 구간의 점등과 기념패에서 다시 들린다. |
+| FirstOilFoley | 0초 | 17.6초 | 설치, 갱목, 채굴, 수레, 지름길, 관통, 점등, 기념패 |
+| FirstOilSteady 또는 FirstOilPressure | 11.5초 | 3.6초 | 선택한 유정의 펌프 또는 분출 |
+
+게임은 완성된 WAV를 사용한다. 음원을 다시 만들 때만 Python 3과 NumPy로 저장소 루트에서 `python Tools/Audio/FirstOil.py`를 실행한다. 프로젝트에 있는 VSCO 단음과 MineSound 녹음을 사용한다. `OilAnimation`의 연출 시각을 바꾸면 렌더러와 `AudioBankTests`의 시각도 함께 확인한다.
+
 ## 음량과 재생
 
 - `Eleven/bank.json`은 게임 파일 이름마다 실제로 사용한 ElevenLabs 생성 ID와 레이어, 길이, 속도를 기록한다. 파일명 끝의 `_1` 등은 같은 계열의 다른 테이크다.

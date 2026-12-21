@@ -64,6 +64,45 @@ namespace DeepMine.Tests
             Assert.AreSame(atlas.Front(1,RigJoint.Helmet),atlas.RankedPart(1,1,RigJoint.Helmet,false));
         }
 
+        [Test]
+        public void RanksHaveDistinctSilhouettesAndKeepWorkerColours()
+        {
+            using var atlas=new MinerPartAtlas(office:true);
+            var helmets=new HashSet<string>();
+            var collars=new HashSet<string>();
+            for(int rank=1;rank<=5;rank++)
+            {
+                var suits=new HashSet<string>();
+                for(int variant=0;variant<7;variant++)
+                {
+                    var art=MinerPortrait.Raster(variant,rank);
+                    string Pixels(int y,int rows,bool outline=false)
+                    {
+                        var key=new System.Text.StringBuilder();
+                        for(int i=y*MinerDots.Width;i<(y+rows)*MinerDots.Width;i++)
+                        {
+                            var p=art[i];
+                            if(!outline) key.Append((char)p.r).Append((char)p.g).Append((char)p.b);
+                            key.Append((char)p.a);
+                        }
+                        return key.ToString();
+                    }
+                    Assert.IsTrue(suits.Add(Pixels(3,6)),"Lost workwear identity at rank "+rank);
+                    foreach(bool back in new[]{false,true})
+                    {
+                        var torso=atlas.RankedPart(variant,rank,RigJoint.Torso,back);
+                        Assert.IsNotNull(torso);
+                        Assert.AreSame(atlas.Front(variant,RigJoint.Head).texture,torso.texture);
+                        if(rank>1) Assert.AreNotSame(atlas.Front(variant,RigJoint.Torso),torso);
+                    }
+                    if(variant!=1) continue;
+                    string alpha=Pixels(15,MinerDots.Height-15,true);
+                    Assert.IsTrue(helmets.Add(alpha),"Identical outlines at rank "+rank);
+                    Assert.IsTrue(collars.Add(Pixels(6,4)),"Identical collars at rank "+rank);
+                }
+            }
+        }
+
         [UnityTest]
         public IEnumerator CrewAndManagerAcrossZoomLevels()
         {
@@ -178,7 +217,7 @@ namespace DeepMine.Tests
                 w.Wallet.Earn(500000000);
                 w.Upgrades.SetLevel("crew.recruit",1);
                 for(int i=0;i<7;i++) DebugWorldTools.SpawnWorker(w,6,0);
-                // Keep an empty slot beside both a selected and an available food.
+                // Leave a gap in the legacy inventory to check that the grid closes it.
                 for(int i=0;i<SupplyCatalog.FoodCount;i++)
                     if(i!=2) w.AddSupply(i,12);
                 w.AddSupply(0,32); // One grade of bread left after the first promotion.
@@ -216,13 +255,15 @@ namespace DeepMine.Tests
                 Press("Staff roster");
                 yield return new WaitForSecondsRealtime(.28f);
                 Text Status(int index) => GameObject.Find("Roster growth "+w.Crew.Workers[index].Id).GetComponent<Text>();
-                StringAssert.Contains("+1",Status(0).text);
+                Assert.AreEqual("+1",Status(0).text);
+                Assert.IsNotNull(GameObject.Find("Meal key"));
+                Assert.IsNotNull(Status(0).transform.parent.Find("Meal preview").GetComponent<Image>().sprite);
                 Assert.AreEqual(44,w.SupplyCount(0),"Roster previews must not reserve or spend ingredients.");
                 Assert.IsTrue(w.CanPromote(w.Crew.Workers[5]));
                 Assert.AreEqual(UiKit.ActionGain,Status(5).color);
                 Assert.IsFalse(w.CanPromote(w.Crew.Workers[6]));
-                decimal gap=(w.PromotionCost(w.Crew.Workers[6])-(long)w.Wallet.BalanceCents)/100m;
-                StringAssert.Contains("$"+gap.ToString("#,0.##",System.Globalization.CultureInfo.InvariantCulture),Status(6).text);
+                long gap=(w.PromotionCost(w.Crew.Workers[6])-(long)w.Wallet.BalanceCents);
+                StringAssert.Contains(UiFmt.Money(gap),Status(6).text);
                 Shot("roster");
                 Press("Staff entry 1");
                 yield return new WaitForSecondsRealtime(.27f);
@@ -242,10 +283,10 @@ namespace DeepMine.Tests
                 var empty=GameObject.Find("Staff food 2");
                 Assert.IsTrue(choice.GetComponent<Button>().interactable);
                 Assert.AreEqual(Color.white,choice.GetComponentInChildren<UiIcon>().color);
-                Assert.IsFalse(empty.GetComponent<Button>().interactable);
-                Assert.That(empty.GetComponentInChildren<UiIcon>().color.a,Is.InRange(.25f,.4f));
-                foreach(var line in empty.GetComponentsInChildren<Text>())
-                    Assert.AreEqual(UiKit.MutedInk,line.color);
+                Assert.Zero(w.SupplyCount(2));
+                Assert.IsNull(empty,"An absent food must not leave a disabled placeholder.");
+                Assert.AreEqual(choice.transform.position.y,GameObject.Find("Staff food 3").transform.position.y,
+                    "The third owned item should move into the gap.");
                 Shot("meal");
                 Press("Staff food mix");
                 yield return null;
@@ -313,6 +354,7 @@ namespace DeepMine.Tests
                 Press("Staff food mix");
                 yield return null;
                 Assert.AreEqual("–",GameObject.Find("Staff food count").GetComponent<Text>().text);
+                Assert.IsNull(GameObject.Find("Staff food 0"),"Empty stacks must disappear after feeding.");
                 Assert.IsFalse(GameObject.Find("Staff feed").GetComponent<Button>().IsInteractable());
                 Press("Staff food 1");
                 yield return null;
@@ -329,7 +371,7 @@ namespace DeepMine.Tests
                 Press("Staff food 11");
                 yield return null;
                 var quote=GameObject.Find("Staff promotion quote").GetComponent<Text>();
-                StringAssert.Contains("$50,000,000",quote.text);
+                StringAssert.Contains("$50M",quote.text);
                 Assert.LessOrEqual(quote.preferredWidth,quote.rectTransform.rect.width);
                 Press("Staff feed");
                 yield return new WaitForSecondsRealtime(.24f);
@@ -343,8 +385,8 @@ namespace DeepMine.Tests
                 var offer=GameObject.Find("Staff promote").GetComponent<Button>();
                 Assert.IsFalse(offer.IsInteractable());
                 var shortfall=GameObject.Find("Staff promotion balance").GetComponent<Text>();
-                decimal missing=(w.PromotionCost(w.Crew.Workers[3])-(long)w.Wallet.BalanceCents)/100m;
-                StringAssert.Contains("$"+missing.ToString("#,0.##",System.Globalization.CultureInfo.InvariantCulture),shortfall.text);
+                long missing=(w.PromotionCost(w.Crew.Workers[3])-(long)w.Wallet.BalanceCents);
+                StringAssert.Contains(UiFmt.Money(missing),shortfall.text);
                 Shot("fee");
                 Assert.IsTrue(front.StageBack());
                 yield return null;

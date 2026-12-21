@@ -26,8 +26,6 @@ namespace DeepMine
     {
         private readonly Dictionary<int, int> crewDeliveries = new Dictionary<int, int>();
         private readonly HashSet<int> porterSerials = new HashSet<int>();
-        private int hatchProgress, hatchStage;
-        private const int SalesToHatch = 18;
         private int firstSeller, secondSeller;
         private double salesUntil;
         private bool preferOre, aimRally;
@@ -139,19 +137,6 @@ namespace DeepMine
             RallyCutsLeft = 0;
             RallySeconds = 0;
             CrewOrderNow = preferOre ? CrewOrder.Ore : CrewOrder.Down;
-            if (!resuming && HasRelic(RelicCatalog.Seal) && hatchProgress >= SalesToHatch &&
-                hatchStage != StageNumber && Crew.Count > 0 && Crew.Count < MaxWorkers)
-            {
-                Resume r = Recruitment.Generate(++Recruitment.Serial, 0, Clock.SimTime, 1);
-                Recruitment.HiredCount++;
-                WorkerAgent hatch = Crew.Spawn(r, 0);
-                hatch.LastSurfaceTime = Clock.SimTime;
-                Dialogue.InjectEvent("new_hire", hatch);
-                CrewHatches++;
-                hatchStage = StageNumber;
-                hatchProgress = 0;
-            }
-
             RefreshHaulers(resuming);
         }
 
@@ -440,7 +425,6 @@ namespace DeepMine
             worker.ShiftSoldGrams+=r.GramsSold;
             CreditBulkSale(r);
             CreditDelivery(worker);
-            if (HasRelic(RelicCatalog.Seal) && hatchProgress < SalesToHatch) hatchProgress++;
             if (!HasRelic(RelicCatalog.Glass) || CrewRushSeconds > 0f) return;
             if (Clock.SimTime > salesUntil || firstSeller == 0)
             {
@@ -487,7 +471,7 @@ namespace DeepMine
             {
                 bulkGrams=BulkSoldGrams,bulkRevenue=bulkRevenue.ToString(System.Globalization.CultureInfo.InvariantCulture),
                 sales = CrewSales, relays = CrewRelayCount, rallies = CrewRallies,
-                hatches = CrewHatches, hatchStage = hatchStage, hatchProgress = hatchProgress,
+                hatches = CrewHatches,
                 signOwned = SignOwned, signStage = signStage, signX = SignX, signY = SignY,
                 hazardStage = hazardStage, hazardX = hazardX, hazardY = hazardY, needsCooling = needsCooling,
                 preferOre = preferOre, serials = new int[Crew.Count], deliveries = new int[Crew.Count]
@@ -531,8 +515,6 @@ namespace DeepMine
             CrewRelayCount = data?.relays ?? 0;
             CrewRallies = data?.rallies ?? 0;
             CrewHatches = data?.hatches ?? 0;
-            hatchProgress = data?.hatchProgress ?? 0;
-            hatchStage = data?.hatchStage ?? 0;
             if (data?.serials == null || data.deliveries == null) return;
             for (int i = 0; i < Math.Min(data.serials.Length, data.deliveries.Length); i++)
                 if (data.deliveries[i] > 0) crewDeliveries[data.serials[i]] = data.deliveries[i];

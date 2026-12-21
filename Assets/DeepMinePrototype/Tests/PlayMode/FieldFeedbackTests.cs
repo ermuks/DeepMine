@@ -119,6 +119,57 @@ namespace DeepMine.Tests
         }
 
         [UnityTest]
+        public IEnumerator WorkshopTracksItsWorkerAndOnlyJoiningShowsThePlayerLantern()
+        {
+            bool previous=GameBootstrap.TestMode;
+            GameBootstrap.TestMode=true;
+            try
+            {
+                SceneManager.LoadScene("Assets/DeepMinePrototype/Scenes/Main.unity");
+                for(int i=0;i<24;++i) yield return null;
+                var host=GameBootstrap.Instance;
+                host.CloseMainMenu();
+                host.SetLanguage(Language.Korean);
+                if(host.IsPaused) host.TogglePause();
+                var w=host.World;
+                var front=host.Hud.Front;
+                yield return new WaitForSecondsRealtime(1.5f);
+                Assert.IsTrue(front.StageHubOpen && w.ContinuousMining);
+                var worker=w.Crew.Workers[0];
+                w.Wallet.Earn(1_000_000);
+                var pack=PlayerTraining.Nodes(PlayerPage.Backpack);
+                Assert.IsTrue(w.BuyTraining(pack[0]));
+                Assert.IsTrue(w.BuyTraining(pack[1]));
+                void Click(string name)
+                {
+                    var target=GameObject.Find(name);
+                    Assert.IsNotNull(target,name);
+                    var button=target.GetComponent<Button>();
+                    Assert.IsTrue(button.IsInteractable(),name);
+                    button.onClick.Invoke();
+                }
+                Click("Open workshop");
+                yield return new WaitForSecondsRealtime(.45f);
+                Click("Watch crew");
+                yield return new WaitForSecondsRealtime(.65f);
+                Assert.IsTrue(w.DispatchOnly && w.Player.StageHidden && !front.WorkshopOpen);
+                Assert.AreSame(worker,host.CameraCtl.ObservedWorker);
+                Assert.IsNull(GameObject.Find("Lantern range"));
+                Click("Join field");
+                yield return new WaitForSecondsRealtime(.65f);
+                Assert.IsFalse(w.DispatchOnly || w.Player.StageHidden);
+                Assert.IsNull(host.CameraCtl.ObservedWorker);
+                var label=GameObject.Find("Lantern range");
+                Assert.IsNotNull(label);
+                var range=(w.FindRange*WorldConstants.CellSize).ToString("0.##",System.Globalization.CultureInfo.InvariantCulture);
+                Assert.AreEqual("탐사등  "+range+UiFmt.Nb+"m",label.GetComponent<Text>().text);
+                var folder=GameBootstrap.Arg("-dmLobbyFrames");
+                if(!string.IsNullOrEmpty(folder)) ViewSize.Capture(Path.Combine(folder,"joined-lantern.png"));
+            }
+            finally { GameBootstrap.TestMode=previous; }
+        }
+
+        [UnityTest]
         public IEnumerator CrewSignCanBePlacedAndRecovered()
         {
             bool previous=GameBootstrap.TestMode;

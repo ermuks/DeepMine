@@ -286,9 +286,7 @@ namespace DeepMine
 
         private bool SendCartHome(WorkerAgent driver)
         {
-            driver.HasWorkSpot = true;
-            driver.WorkNx = driver.Motor.Nx;
-            driver.WorkNy = driver.Motor.Ny;
+            RememberWorkSpot(driver);
             BeginReturnToCamp(driver);
             return true;
         }

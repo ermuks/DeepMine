@@ -76,6 +76,67 @@ namespace DeepMine.Tests
         }
 
         [UnityTest]
+        public IEnumerator FirstOrderCanLeadStraightToWatchingTheNewHire()
+        {
+            bool oldTest=GameBootstrap.TestMode, oldMotion=DeviceSettings.ReduceMotion;
+            try
+            {
+                GameBootstrap.TestMode=true;
+                SceneManager.LoadScene("Assets/DeepMinePrototype/Scenes/Main.unity");
+                for(int i=0;i<24;i++) yield return null;
+                var host=GameBootstrap.Instance;
+                host.CloseMainMenu();
+                host.SetLanguage(Language.Korean);
+                if(host.IsPaused) host.TogglePause();
+                DeviceSettings.ReduceMotion=true;
+                var w=host.World;
+                var front=host.Hud.Front;
+                Assert.IsTrue(w.ContinuousMining);
+                var oldCrew=new List<WorkerAgent>(w.Crew.Workers);
+                w.Wallet.Earn(w.DrawCost(0,10));
+                yield return new WaitForSecondsRealtime(1.5f);
+                front.StageHubPress(2);
+                yield return new WaitForSecondsRealtime(.45f);
+                Shot("first-counter");
+                Press("Draw ten");
+                yield return new WaitForSecondsRealtime(.35f);
+                Assert.IsTrue(front.DrawFinished);
+                Assert.AreEqual(10,w.DrawCount);
+                int lines=w.DrawHires;
+                for(int i=0;i<SupplyCatalog.Count;i++)
+                    if(w.SupplyCount(i)>0) ++lines;
+                Assert.Greater(w.DrawHires,0);
+                Assert.LessOrEqual(lines,4+w.DrawHires);
+                Assert.IsNotNull(GameObject.Find("Draw card "+(lines-1)));
+                Assert.IsNull(GameObject.Find("Draw card "+lines));
+                Shot("first-delivery");
+                Press("Watch new hire");
+                yield return new WaitForSecondsRealtime(.65f);
+                var rookie=host.CameraCtl.ObservedWorker;
+                Assert.IsNotNull(rookie);
+                Assert.IsFalse(oldCrew.Contains(rookie));
+                Assert.IsTrue(w.DispatchRun && w.DispatchOnly && w.Player.StageHidden);
+                Assert.AreEqual(rookie.Id,host.CameraCtl.TrackedAgentId);
+                Shot("new-hire-at-work");
+                host.CameraCtl.PanByPixels(new Vector2(50,0));
+                Assert.IsNull(host.CameraCtl.ObservedWorker);
+                Assert.IsTrue(w.DispatchOnly);
+                host.CameraCtl.ObserveWorker(rookie);
+                Assert.AreSame(rookie,host.CameraCtl.ObservedWorker);
+                Press("Join field");
+                yield return new WaitForSecondsRealtime(.45f);
+                Assert.IsFalse(w.DispatchOnly || w.Player.StageHidden);
+                Assert.IsNull(host.CameraCtl.ObservedWorker);
+                Assert.AreEqual(10,w.DrawCount);
+            }
+            finally
+            {
+                DeviceSettings.ReduceMotion=oldMotion;
+                GameBootstrap.TestMode=oldTest;
+            }
+        }
+
+        [UnityTest]
         public IEnumerator DrawAndSpendAtTheBoard()
         {
             bool previous = GameBootstrap.TestMode;
@@ -111,11 +172,11 @@ namespace DeepMine.Tests
                 Shot("counter");
                 var ten=GameObject.Find("Draw ten").GetComponent<UiButtonFx>();
                 var beforePreview=w.Wallet.BalanceCents;
-                var afterTen=(decimal)(beforePreview-w.DrawCost(0,10))/100m;
+                var afterTen=beforePreview-w.DrawCost(0,10);
                 ten.Hover=true;
                 yield return null;
                 yield return null;
-                StringAssert.Contains("$"+afterTen.ToString("#,0.##",System.Globalization.CultureInfo.InvariantCulture),
+                StringAssert.Contains(UiFmt.Money(afterTen),
                     GameObject.Find("Draw budget").GetComponent<Text>().text);
                 Assert.AreEqual(beforePreview,w.Wallet.BalanceCents);
                 Assert.Zero(w.DrawCount);
@@ -128,13 +189,14 @@ namespace DeepMine.Tests
                 Press("Draw home");
                 yield return new WaitForSecondsRealtime(.27f);
                 var balance=w.Wallet.BalanceCents;
+                int initialStaff=w.Crew.ActiveCount;
                 long cost=w.DrawCost(0,10);
                 Press("Draw ten");
                 Assert.AreEqual(10,w.DrawCount);
                 Assert.AreEqual(balance-cost,w.Wallet.BalanceCents);
                 Assert.IsTrue(front.DrawShowing);
                 Assert.Greater(w.DrawHires,0);
-                Assert.AreEqual(w.DrawHires,w.Crew.ActiveCount);
+                Assert.AreEqual(initialStaff+w.DrawHires,w.Crew.ActiveCount);
                 var save=SaveSystem.Read(GameBootstrap.ActiveSaveDir,"slot0");
                 Assert.AreEqual(10,save.draws.count);
                 yield return new WaitForSecondsRealtime(.63f);
@@ -302,15 +364,16 @@ namespace DeepMine.Tests
                 yield return new WaitForSecondsRealtime(.7f);
                 front.StageHubPress(2);
                 yield return new WaitForSecondsRealtime(.6f);
-                Press("Draw tier 7");
+                Assert.IsNull(GameObject.Find("Draw tier 7"));
+                Assert.AreEqual(7,w.DrawBand);
                 yield return new WaitForSecondsRealtime(.28f);
-                Shot("crown");
+                Shot("deep-supply");
                 DeviceSettings.ReduceMotion=true;
                 Press("Draw ten");
                 Assert.IsTrue(front.DrawFinished);
                 Assert.AreEqual(21,w.DrawCount);
                 yield return new WaitForSecondsRealtime(.31f);
-                Shot("crown-ten");
+                Shot("deep-supply-ten");
                 Assert.AreEqual(playedBeforeSkip,taps.Count,"Reduced motion played the roll");
                 Press("Draw done");
                 yield return new WaitForSecondsRealtime(.27f);
@@ -318,7 +381,8 @@ namespace DeepMine.Tests
                 Assert.AreEqual(21,SaveSystem.Read(GameBootstrap.ActiveSaveDir,"slot0").draws.count);
                 w.Recruitment.HiredCount=56;
                 w.Wallet.Earn(long.MaxValue);
-                Press("Draw tier 7");
+                Assert.IsNull(GameObject.Find("Draw tier 7"));
+                Assert.AreEqual(7,w.DrawBand);
                 yield return new WaitForSecondsRealtime(.24f);
                 Shot("huge");
                 foreach(string button in new[]{"Draw once","Draw ten"})

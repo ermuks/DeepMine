@@ -55,6 +55,18 @@ namespace DeepMine
             rushDust.gameObject.SetActive(false);
         }
 
+        private string NextMilestone(int depth)
+        {
+            // A hit sets StageCleared before the next simulation tick advances
+            // StageNumber. Resolve the next destination on either side of that tick.
+            int next = w.StageNumber;
+            while (next < w.FinalStageNumber && w.StageDepthOf(next) <= depth) ++next;
+            if (next < w.FinalStageNumber) return loc.F("rush.next", depth, (int)w.StageDepthOf(next));
+            int left = (int)w.Defs.Balance.oilFieldDepthMeters - depth;
+            return DigText($"{depth} m 돌파  ·  유전까지 {left} m",
+                $"{depth} m  ·  Oil in {left} m", $"{depth} m 突破  ·  油田まで {left} m");
+        }
+
         private void TickRushFx(float dt)
         {
             if (w.StageGoalDepth < GameWorld.BreakthroughDepth || w.OilPipeInstalled)
@@ -80,16 +92,19 @@ namespace DeepMine
                 if (rushTag == null) BuildRushFx();
                 bool rushMajor = crossing && mark % 4 == 0;
                 rushAge = 0;
-                rushLife = rushMajor ? 2.2f : start ? 1.65f : .92f;
-                rushText.color = rushMajor ? Theme.Positive : Theme.Amber;
-                rushIcon.sprite = UiKit.Ic(rushMajor ? "check" : "pickaxe");
+                bool oil = rushMajor && w.OilFieldReached;
+                rushLife = oil ? 3.6f : rushMajor ? 2.2f : start ? 1.65f : .92f;
+                rushText.color = rushMajor && !oil ? Theme.Positive : Theme.Amber;
+                rushIcon.sprite = oil ? MineArt.RockClue(FindKind.Oil) : UiKit.Ic(rushMajor ? "check" : "pickaxe");
                 string factor = w.RushRate.ToString("0.#", CultureInfo.InvariantCulture);
-                rushText.text = w.ContinuousMining && rushMajor
-                    ? (w.OilFieldReached ? loc.T("stage.oil_found") :
-                        loc.F("rush.next", mark * 25, (int)w.StageGoalDepth))
-                    : rushMajor ? (w.FinalStage ? loc.T("stage.oil_found") :
-                    loc.F("rush.open", mark * 25, (int)w.StageDepthOf(w.StageNumber + 1))) :
-                    loc.F("rush.speed", mark * 25, factor);
+                int depth = mark * 25;
+                if (!rushMajor) rushText.text = loc.F("rush.speed", depth, factor);
+                else if (!w.ContinuousMining)
+                    rushText.text = w.FinalStage ? loc.T("stage.oil_found") :
+                        loc.F("rush.open", depth, (int)w.StageDepthOf(w.StageNumber + 1));
+                else if (oil)
+                    rushText.text = DigText("1,000 m  유전 발견!  사무실로", "Oil at 1,000 m!  To the office", "1,000 m  油田発見！ 事務所へ");
+                else rushText.text = NextMilestone(depth);
             }
             rushMark = mark;
             if (rushTag == null) return;

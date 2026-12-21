@@ -16,6 +16,21 @@ namespace DeepMine
         private static readonly Dictionary<string, Sprite> icons = new Dictionary<string, Sprite>();
         private static Texture2D sheet;
 
+        // The list and skill web have different special actions. Unknown IDs in
+        // either screen use the same plain upgrade icon.
+        internal static string UpgradeGlyph(string id) => id switch
+        {
+            "player.range" => "dig_range",
+            "player.backpack" or "crew.backpack" => "backpack",
+            "player.power" or "crew.power" or "player.maxStamina" => "dig_power",
+            "player.mineRate" or "crew.range" => "dig_speed",
+            "player.moveSpeed" or "crew.moveSpeed" => "boot",
+            "economy.sell" => "sell",
+            "crew.recruit" => "recruit",
+            "crew.talent" => "talent",
+            _ => "upgrade"
+        };
+
         public static Sprite Get(string key)
         {
             if (string.IsNullOrEmpty(key))
@@ -482,6 +497,36 @@ namespace DeepMine
                 "...mmgg.......",
                 "....gg........");
 
+            // Solid ink for leaving a window. Destructive actions get a separate silhouette.
+            Tile("window_close",
+                "##........##",
+                "###......###",
+                ".###....###.",
+                "..###..###..",
+                "...######...",
+                "....####....",
+                "....####....",
+                "...######...",
+                "..###..###..",
+                ".###....###.",
+                "###......###",
+                "##........##");
+
+            Tile("delete_save",
+                "....pppp....",
+                "...prrrrp...",
+                "pppppppppppp",
+                "rrrrrrrrrrrr",
+                "............",
+                ".prrrrrrrrv.",
+                ".pr#rr#rr#v.",
+                ".pr#rr#rr#v.",
+                ".pr#rr#rr#v.",
+                ".pr#rr#rr#v.",
+                ".pr#rr#rr#v.",
+                ".prrrrrrrrv.",
+                "..vvvvvvvv..");
+
             Tile("close",
                 "pp........pp",
                 "prr......prr",
@@ -830,6 +875,47 @@ namespace DeepMine
                 "..yhhhhhhhyhO",
                 "..yhhyyyyyyOO",
                 "..yyyyyOOOOOO");
+
+            // A lit button with a full-width dark seam, readable even when the
+            // tutorial's small mouse is drawn over bright terrain.
+            Tile("click_left",
+                "..hhh#iii..",
+                ".hyyy#sssi.",
+                "hyyyy#ddddd",
+                "hyyyy#ddddd",
+                "yyyyy#ddddd",
+                "OOOOO#ddddd",
+                "###########",
+                "wiiiiiiiiis",
+                "wiiiiiiiiis",
+                "wiiiiiiiiis",
+                "isiiiiiiiss",
+                ".issssssss.",
+                "..issssss..",
+                "...ddddd...");
+
+            Tile("observe",
+                "....######....",
+                "..##iissii##..",
+                ".#wwsBBBBsww#.",
+                "#wwwBw###Bwww#",
+                "wwwwB####Bwwww",
+                "#iiisB##Bsiii#",
+                ".#siissssiis#.",
+                "..##ssisss##..",
+                "....######....");
+
+            Tile("supplies",
+                ".yyyyyyyyyyyy.",
+                "hhObbbbbbbbOhh",
+                "hyObOOOOOObOyh",
+                "yybbhhhhhbbbOy",
+                "##uuyy#yyuu##u",
+                "hybbOy#yObbOyh",
+                "yObbbOOObbbbOy",
+                "yObOOOOOOOObOy",
+                "yObbbbbbbbbbOy",
+                ".OOOOOOOOOOOO.");
 
             Tile("eye_off",
                 "pr............",

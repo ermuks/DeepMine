@@ -9,7 +9,7 @@ namespace DeepMine
     internal sealed class StaffHit : MonoBehaviour, IPointerEnterHandler, IPointerExitHandler
     {
         private RectTransform bounds, nameplate;
-        private Text label;
+        private Text label, title;
         internal bool Hovered { get; private set; }
 
         internal static StaffHit Create(RectTransform parent, int slot, System.Action inspect)
@@ -37,10 +37,12 @@ namespace DeepMine
             MineArt.Frame(nameplate, Theme.Ink900Solid).raycastTarget = false;
             label = UiKit.Line(nameplate, "", Theme.F18, new Color32(137, 255, 226, 255), TextAnchor.MiddleCenter);
             label.supportRichText = false;
-            UiKit.Stretch(label.rectTransform, 12, 0, 12, 0);
+            title = UiKit.Line(nameplate, "", Theme.F15, Theme.Amber, TextAnchor.MiddleCenter);
+            title.name = "Worker job title";
+            title.raycastTarget = label.raycastTarget = false;
         }
 
-        internal void Place(float x, float y, float dot, bool lit, WorkerAgent worker, bool ko)
+        internal void Place(float x, float y, float dot, bool lit, WorkerAgent worker, Language language)
         {
             // Keep the generous lateral target for moving workers but leave
             // the props above the feelers clickable.
@@ -50,9 +52,19 @@ namespace DeepMine
             if (lit && nameplate == null) BuildLabel();
             if (nameplate != null && nameplate.gameObject.activeSelf != lit) nameplate.gameObject.SetActive(lit);
             if (!lit) return;
-            label.text = worker.Name(ko);
-            float width = Mathf.Max(116, Mathf.Ceil(label.preferredWidth) + 38);
-            nameplate.sizeDelta = new Vector2(width, 44);
+            string name = worker.Name(language==Language.Korean);
+            string role = FrontEnd.JobTitle(worker.Stars,language);
+            if (label.text!=name || title.text!=role)
+            {
+                label.text=name;
+                title.text=role;
+                float roleWidth=Mathf.Ceil(title.preferredWidth);
+                float nameWidth=Mathf.Max(48,Mathf.Ceil(label.preferredWidth));
+                nameplate.sizeDelta=new Vector2(roleWidth+nameWidth+46,44);
+                UiKit.Stretch(title.rectTransform,16,0,nameWidth+30,0);
+                UiKit.Stretch(label.rectTransform,roleWidth+30,0,16,0);
+            }
+            float width=nameplate.sizeDelta.x;
             // The room is translated and scaled within the hub viewport.
             var room = (RectTransform)bounds.parent.parent;
             float left = -room.anchoredPosition.x / room.localScale.x;
@@ -72,35 +84,6 @@ namespace DeepMine
             Hovered = false;
             if (nameplate != null) nameplate.gameObject.SetActive(false);
             MineAudio.ExitHover(this);
-        }
-    }
-
-    // A soft, irregular screen printed texture. Vertex interpolation keeps the
-    // pattern understated, without a per-frame texture or a blur camera.
-    [RequireComponent(typeof(CanvasRenderer))]
-    internal sealed class StaffShade : MaskableGraphic
-    {
-        protected override void OnPopulateMesh(VertexHelper mesh)
-        {
-            mesh.Clear();
-            Rect rect = rectTransform.rect;
-            const int xCount = 92, yCount = 52;
-            for (int j = 0; j <= yCount; ++j)
-            {
-                for (int i = 0; i <= xCount; ++i)
-                {
-                    float noise = Mathf.PerlinNoise(.28f * i, .24f * j) +
-                        .43f * Mathf.PerlinNoise(1.73f * i, 1.38f * j);
-                    var value = new Color32(11, 10, 23, (byte)(159 + 38 * noise));
-                    int k = mesh.currentVertCount;
-                    mesh.AddVert(new Vector3(rect.xMin + rect.width * i / xCount, rect.yMin + rect.height * j / yCount),
-                        value, Vector2.zero);
-                    if (i == 0 || j == 0) continue;
-                    int bottom = k - xCount - 1;
-                    mesh.AddTriangle(bottom - 1, k - 1, k);
-                    mesh.AddTriangle(bottom - 1, k, bottom);
-                }
-            }
         }
     }
 

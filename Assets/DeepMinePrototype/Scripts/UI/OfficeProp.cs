@@ -5,7 +5,7 @@ using UnityEngine.UI;
 namespace DeepMine
 {
     // Same numeric destinations as the existing tutorial and input probes.
-    internal enum OfficeItem { Desk, Door, Board, Window, Ledger }
+    internal enum OfficeItem { Desk, Door, Board, Window, Ledger, Operations, Bathhouse, Market }
 
     // The hit rectangles never move with the little animated accents. A drag
     // bubbles up to OfficePan and cancels the click on the original prop.
@@ -22,6 +22,11 @@ namespace DeepMine
         private Image icon, plate, highlight, stem;
         private Sprite guidePlate;
         private Vector2 labelPoint;
+        private RectTransform sign;
+        private float signWidth;
+        private Image signIcon, signPlate;
+        private Sprite restingSign;
+        private Text signTitle;
 
         internal static OfficeProp Create(RectTransform parent, RectTransform captions, string name,
             Rect area, string iconName, string action, Vector2 point, float width, UnityEngine.Events.UnityAction click)
@@ -74,13 +79,72 @@ namespace DeepMine
             UiKit.Stretch(caption.rectTransform, 46, 2, 10, 0);
         }
 
+        // The sign lives on the furniture, wholly within its existing click area.
+        // Alt and hover replace it with the larger, viewport-clamped action tag.
+        internal void AddSign(float width)
+        {
+            signWidth = width;
+            sign = UiKit.Rect(name + " sign", Bounds);
+            UiKit.Place(sign, Vector2.zero, Vector2.zero, new Vector2(.5f, .5f),
+                labelPoint - Bounds.anchoredPosition, new Vector2(width, 48));
+            signPlate = MineArt.ShiftPlate(sign, true);
+            signPlate.raycastTarget = false;
+            // Use a raised face for an action and reserve recessed brass for the mine report.
+            restingSign = signPlate.sprite = MineArt.ActionFace(false);
+            signIcon = UiKit.Icon(sign, icon.sprite, 26, Color.white);
+            signIcon.raycastTarget = false;
+            UiKit.TopLeft(signIcon.rectTransform, 12, 11, 26, 26);
+            signTitle = UiKit.Line(sign, actionName, Theme.F18, UiKit.ActionInk, TextAnchor.MiddleCenter);
+            signTitle.raycastTarget = false;
+            signTitle.resizeTextForBestFit = true;
+            signTitle.resizeTextMinSize = 14;
+            signTitle.resizeTextMaxSize = Theme.F18;
+            UiKit.Stretch(signTitle.rectTransform, 39, 4, 10, 4);
+        }
+
+        internal void SetSignPriority(bool primary)
+        {
+            signPlate.sprite = Locked ? MineArt.ActionFace(false, false) :
+                primary ? MineArt.ActionFace(null, kind: ButtonKind.Primary) : restingSign;
+            signTitle.color = Locked ? UiKit.MutedInk : UiKit.ActionInk;
+            signTitle.fontStyle = primary ? FontStyle.Bold : FontStyle.Normal;
+        }
+
+        private void FitSign(Rect view)
+        {
+            // A door at the right edge of a narrow view can be only partly visible.
+            // Keep its name on the clickable wood, never over a neighbouring prop.
+            float left = Mathf.Max(view.xMin, Bounds.anchoredPosition.x) + 6;
+            float right = Mathf.Min(view.xMax, Bounds.anchoredPosition.x + Bounds.rect.width) - 6;
+            float width = Mathf.Min(Mathf.Floor(right - left), signWidth);
+            bool show = width >= 110;
+            if (sign.gameObject.activeSelf != show) sign.gameObject.SetActive(show);
+            if (!show) return;
+            bool iconFits = width >= 148;
+            if (signIcon.enabled != iconFits)
+            {
+                signIcon.enabled = iconFits;
+                UiKit.Stretch(signTitle.rectTransform, iconFits ? 39 : 10, 4, 10, 4);
+            }
+            if (sign.sizeDelta.x != width) sign.sizeDelta = new Vector2(width, 48);
+            float centre = Mathf.Clamp(labelPoint.x, left + width * .5f, right - width * .5f);
+            Vector2 at = new Vector2(centre, labelPoint.y) - Bounds.anchoredPosition;
+            if (sign.anchoredPosition != at) sign.anchoredPosition = at;
+        }
+
         internal void SetHiring(bool locked, string action)
         {
             if (actionName == action && Locked == locked) return;
             Locked = locked;
             direction = 0;
             caption.text = actionName = action;
-            icon.sprite = UiKit.Ic(locked ? "lock" : "recruit");
+            icon.sprite = UiKit.Ic(locked ? "lock" : "supplies");
+            if (sign != null)
+            {
+                signIcon.sprite = icon.sprite;
+                signTitle.text = action;
+                SetSignPriority(false);
+            }
             Arrange(locked ? 278 : 198);
         }
 
@@ -95,6 +159,11 @@ namespace DeepMine
         internal void ShowLabel(bool visible, Rect view)
         {
             if (Label.gameObject.activeSelf != visible) Label.gameObject.SetActive(visible);
+            if (sign != null)
+            {
+                if (!visible) FitSign(view);
+                else if (sign.gameObject.activeSelf) sign.gameObject.SetActive(false);
+            }
             if (!visible) return;
             // Alt shows passive location tags. Only the object under the pointer
             // takes the bright action face; a locked board remains a dark notice.
@@ -127,6 +196,7 @@ namespace DeepMine
         {
             Hovered = false;
             if (Label != null) Label.gameObject.SetActive(false);
+            if (sign != null && !sign.gameObject.activeSelf) sign.gameObject.SetActive(true);
             MineAudio.ExitHover(this);
         }
     }

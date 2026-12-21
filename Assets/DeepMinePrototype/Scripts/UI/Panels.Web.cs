@@ -156,7 +156,7 @@ namespace DeepMine
                 node.ToolId = WebBaseTool;
                 ToolDef tool = w.Defs.GetTool(WebBaseTool);
                 node.Title = tool != null ? loc.T(tool.nameKey) : WebBaseTool;
-                node.Glyph = UiKit.Ic(ToolIcon(WebBaseTool));
+                node.Glyph = UiKit.Ic(ToolIcon);
                 UpgradeDef d = webNodes[drill].Def;
                 node.Centre = WebCentre(d.web[0] - 1f, d.web[1]);
                 webNodes[n] = node;

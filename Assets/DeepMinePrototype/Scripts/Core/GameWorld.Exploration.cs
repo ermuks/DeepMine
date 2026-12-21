@@ -48,8 +48,8 @@ namespace DeepMine
         private readonly List<DigFind> localFinds = new List<DigFind>(24);
         public const int VisibleFinds = 7;
         public IReadOnlyList<DigFind> LocalFinds => localFinds;
-        public int FindRange => (Player.Motor.Y > -10 ? 240 : 480) * (HasRelic(RelicCatalog.Compass) ? 3 : 2)
-            * (100 + LanternScanPercent) / 200;
+        public int FindRange => (Player.Motor.Y > -10 ? 240 : 480) * (HasRelic(RelicCatalog.Compass) ? 5 : 4)
+            * (100 + LanternScanPercent) / 400;
         public DigFind LastFind { get; private set; }
         public int LastFindCells { get; private set; }
         public long LastFindGrams { get; private set; }
@@ -311,7 +311,7 @@ namespace DeepMine
             }
             // Detect a second void beyond this swing, not air on the near
             // side of an oblique strike. The awl reaches thicker partitions.
-            int max = rim + (HasRelic(RelicCatalog.Awl) ? 52 : 26);
+            int max = rim + (HasRelic(RelicCatalog.Awl) ? 33 : 26);
             for (int d = 3; d <= max; d += 3)
             {
                 long tx = x + Step(s.DirX, d), ty = y + Step(s.DirY, d);
@@ -339,7 +339,6 @@ namespace DeepMine
             if (!StageRules || StagePhase != StagePhase.Running || a.ToolId != "pickaxe") return;
             TickExploration(0);
             plannedManual = true;
-            plannedRelic = SenseRelic(out _, out _, out _);
             plannedX = s.CenterX;
             plannedY = s.CenterY;
             plannedFind = ExploreAimFind(s);
@@ -352,8 +351,6 @@ namespace DeepMine
             if (y1 < StageFloorCellY || Generator.RectMayHaveMagma(x0 - 1, y0 - 1, x1 + 1, y1 + 1)) return;
             if (a is WorkerAgent && StageDigAim.OpensMagma(this, a, cut)) return;
             if (extraCut == null) extraCut = new StrikeResult(Defs.Materials.Count);
-            // These are secondary breaks, so they only expose relics exactly
-            // where rock was removed. Keep the original swing's overfill rule.
             var hit = Mining.Strike(cut, a.Gate, sum.PendingFind ? null : a.Backpack, extraCut, committed: true, directPickaxe: false);
             if (hit.Removed == 0) return;
             sum.Removed += hit.Removed;
@@ -371,8 +368,6 @@ namespace DeepMine
             var find = plannedFind;
             plannedFind = default;
             if (result == null || result.Removed == 0 || s.CenterX != plannedX || s.CenterY != plannedY) return;
-            if (plannedRelic >= 0 && Relics[plannedRelic].Revealed &&
-                s.Contains(Relics[plannedRelic].X, Relics[plannedRelic].Y)) ++Exploration.GuidedReveals;
             if (find.Side.Sign != 0)
             {
                 FollowSideVein(a,s,result,find);

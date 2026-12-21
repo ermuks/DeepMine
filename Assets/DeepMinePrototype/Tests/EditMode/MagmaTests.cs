@@ -5,6 +5,40 @@ namespace DeepMine.Tests
     /// <summary>Magma bodies: sealed in obsidian when made, flowing and crusting over once opened, deadly to whoever they reach.</summary>
     public class MagmaTests
     {
+        [Test, StageRules]
+        public void LoadingAMeltSeamRebuildsExposedCellsAcrossAnUnsavedNeighbour()
+        {
+            GameWorld Fresh()
+            {
+                var world = new GameWorld(TestWorlds.Load(), 1318, continuousMining: true);
+                world.Terrain.UseBackgroundThreads = false;
+                world.NewGame();
+                return world;
+            }
+
+            // This natural seam crosses chunks (2,-108) and (3,-108).
+            // Open one cell in the shell of the first chunk only.
+            var w = Fresh();
+            const int x = 766, y = -27507;
+            byte magma = w.Generator.MagmaMaterial;
+            Assert.AreEqual(magma, w.Generator.MaterialAt(767, -27648));
+            Assert.AreEqual(magma, w.Generator.MaterialAt(768, -27648));
+            Assert.AreEqual(w.Generator.MagmaShellMaterial, w.Terrain.RemoveCell(x, y));
+            Assert.AreEqual(1, w.Magma.ActiveCount);
+            var save = SaveSystem.Capture(w, null);
+            Assert.IsTrue(save.chunks.Exists(c => c.x == 2 && c.y == -108));
+            Assert.IsFalse(save.chunks.Exists(c => c.x == 3 && c.y == -108));
+
+            var loaded = Fresh();
+            SaveSystem.Apply(loaded, save);
+            Assert.AreEqual(WorldConstants.Air, loaded.Terrain.GetMaterial(x, y));
+            Assert.AreEqual(magma, loaded.Terrain.GetMaterial(x, y - 1));
+            Assert.AreEqual(1, loaded.Magma.ActiveCount, "Only the exposed melt should be active");
+            Assert.IsFalse(loaded.Terrain.IsModified(new ChunkCoord(3, -108)));
+            loaded.Magma.Rebuild(loaded.Clock.SimTime);
+            Assert.AreEqual(1, loaded.Magma.ActiveCount, "A second scan cannot duplicate the flow");
+        }
+
         private static bool FindBody(WorldGenerator g, out MagmaBody found)
         {
             for (long ry = -11; ry >= -40; ry--)
