@@ -190,6 +190,24 @@ namespace DeepMine
                 Check(log,"finish opens hub", w.StagePhase == StagePhase.Hub && front.StageHubOpen, "");
                 yield return UiBShot(outDir, "hub");
             }
+            if (audio != null)
+            {
+                // Unloading stocks the warehouse. Only the office trade pays and plays the sale sound.
+                // Freeze the quote across pointer down/up just as a player can with P.
+                bool wasPaused = host.IsPaused;
+                if (!wasPaused) host.TogglePause();
+                yield return UiBClick(GameObject.Find("Open market")?.GetComponent<RectTransform>());
+                var quote = w.MarketQuote();
+                var earned = w.Wallet.LifetimeEarnedCents;
+                var trades = w.Market.Trades;
+                Check(log, "desk monitor opens stocked exchange", front.MarketOpen && quote > 0, quote.ToString());
+                yield return UiBClick(GameObject.Find("Sell all")?.GetComponent<RectTransform>());
+                Check(log, "one manual sale pays the full quote", w.Market.Trades == trades + 1 &&
+                    w.Market.Grams() == 0 && w.Wallet.LifetimeEarnedCents == earned + quote, quote.ToString());
+                yield return UiBClick(GameObject.Find("Market close")?.GetComponent<RectTransform>());
+                if (!wasPaused) host.TogglePause();
+                Check(log, "exchange closes back to office", !front.MarketOpen && front.StageHubOpen, "");
+            }
             w.Wallet.Earn(900000000000L);
             if (review) yield return ClickOfficeProp(log, front, 0);
             else front.StageHubPress(0);

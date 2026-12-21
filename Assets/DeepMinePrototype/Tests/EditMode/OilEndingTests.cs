@@ -146,7 +146,7 @@ namespace DeepMine.Tests
         }
 
         // Historical shifts settle remaining cargo via SettleShiftBags. Keep
-        // the one-cart assertion separate from the live office's direct sale.
+        // the one-cart assertion separate from the live office's warehouse.
         [Test]
         public void LastShiftReturnsTheFinalLoadInExactlyOneCart()
         {
@@ -165,13 +165,22 @@ namespace DeepMine.Tests
             var quote = w.UnsoldCents;
             Assert.IsTrue(quote.Sign > 0);
             Assert.AreEqual(w.Sales.Quote(w.Player.Backpack, w.SellMultiplierPermille), quote);
-            var expectedBalance = w.Wallet.BalanceCents + quote;
-            var expectedIncome = w.Wallet.LifetimeEarnedCents + quote;
+            // The synthetic strike skips from the last post to the wellhead in one tick.
+            // Both sale relics are granted before the legacy cart settles on the next tick.
+            Assert.IsFalse(w.HasRelic(RelicCatalog.Scales));
+            Assert.IsFalse(w.HasRelic(RelicCatalog.Heart));
+            decimal settlementRate = w.SellMultiplierPermille * 1.2m * 1.2m;
+            var settlement = w.Sales.Quote(w.Player.Backpack, settlementRate);
+            var expectedBalance = w.Wallet.BalanceCents + settlement;
+            var expectedIncome = w.Wallet.LifetimeEarnedCents + settlement;
             long sales = w.Sales.SalesCount;
             w.RequestStageEnd();
             Assert.IsTrue(TestWorlds.RunUntil(w, () => w.StagePhase == StagePhase.Hub, 30f));
             Assert.AreEqual(StageEnd.Returned, w.LastStageEnd);
             Assert.AreEqual(1, w.CartLoads);
+            Assert.IsTrue(w.HasRelic(RelicCatalog.Scales));
+            Assert.IsTrue(w.HasRelic(RelicCatalog.Heart));
+            Assert.AreEqual(settlementRate, w.SellMultiplierPermille);
             Assert.AreEqual(sales + 1, w.Sales.SalesCount);
             Assert.Zero(w.LoadedBags);
             Assert.AreEqual(expectedBalance, w.Wallet.BalanceCents);
