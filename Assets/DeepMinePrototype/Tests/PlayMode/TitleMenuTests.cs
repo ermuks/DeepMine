@@ -102,6 +102,68 @@ namespace DeepMine.Tests
         }
 
         [UnityTest]
+        public IEnumerator WindowClosePersistsUnpaidStockOnceAndProtectsTitleAndLockedSlots()
+        {
+            var prior = GameBootstrap.TestMode;
+            var temp = Path.Combine(Application.temporaryCachePath, "WindowClose-" + Guid.NewGuid().ToString("N"));
+            const BindingFlags flags = BindingFlags.Instance | BindingFlags.NonPublic;
+            var slot = typeof(GameBootstrap).GetField("saveDir", flags);
+            var interactive = typeof(GameBootstrap).GetField("interactive", flags);
+            var locked = typeof(GameBootstrap).GetField("saveLockReason", flags);
+            var exit = typeof(GameBootstrap).GetMethod("SaveBeforeExit", flags);
+            GameBootstrap host = null;
+            string old = null;
+            try
+            {
+                GameBootstrap.TestMode = true;
+                SceneManager.LoadScene("Assets/DeepMinePrototype/Scenes/Main.unity");
+                yield return null;
+                host = GameBootstrap.Instance;
+                old = (string)slot.GetValue(host);
+                Directory.CreateDirectory(temp);
+                slot.SetValue(host, temp);
+                void CloseWindow() => exit.Invoke(host, new object[] { true });
+                host.AutosaveEnabled = true;
+                host.CloseMainMenu();
+                CloseWindow();
+                Assert.IsFalse(host.HasSave, "Batch play must not write on exit");
+                interactive.SetValue(host, true);
+                typeof(GameBootstrap).GetField("menuOpen", flags).SetValue(host, true);
+                CloseWindow();
+                Assert.IsFalse(host.HasSave, "First launch title created a save");
+                host.CloseMainMenu();
+                locked.SetValue(host, "read failed");
+                CloseWindow();
+                Assert.IsFalse(host.HasSave, "Protected slot was replaced");
+                locked.SetValue(host, null);
+                host.SaveGame(true);
+                string file = SaveSystem.SlotPath(temp, SaveSystem.MainSlot);
+                var previous = File.ReadAllBytes(file);
+                var stock = host.World.Market.Capture();
+                stock.cells[1] += 321;
+                host.World.Market.Restore(stock);
+                CloseWindow();
+                var saved = SaveSystem.Read(temp, SaveSystem.MainSlot);
+                CollectionAssert.AreEqual(stock.cells, saved.market.cells);
+                Assert.AreEqual(stock.trades, saved.market.trades);
+                CloseWindow();
+                CollectionAssert.AreEqual(previous, File.ReadAllBytes(file + ".bak"));
+            }
+            finally
+            {
+                if (host != null && old != null)
+                {
+                    host.AutosaveEnabled = false;
+                    interactive.SetValue(host, false);
+                    locked.SetValue(host, null);
+                    slot.SetValue(host, old);
+                }
+                if (Directory.Exists(temp)) Directory.Delete(temp, true);
+                GameBootstrap.TestMode = prior;
+            }
+        }
+
+        [UnityTest]
         public IEnumerator FreshLanguageResumeAndModalFocus()
         {
             bool prior = GameBootstrap.TestMode;

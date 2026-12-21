@@ -268,12 +268,33 @@ namespace DeepMine
             hud.ShowToast(defs.Loc.T("front.restarted"), Theme.Green);
         }
 
+        private bool exitSaveHandled;
+
+        private void SaveBeforeExit(bool windowClose)
+        {
+            if (exitSaveHandled || saveLockReason != null || world == null || cameraCtl == null || hud == null)
+                return;
+            if (windowClose)
+            {
+                // Closing the Windows player bypasses QuitGame. Never checkpoint the title's
+                // preview, a scripted start or a session that has disabled automatic writes.
+                if (!interactive || !AutosaveEnabled || menuOpen || HasArg("-dmNewGame") ||
+                    HasArg("-dmNoMenu") || HasArg("-dmLiveShot")) return;
+            }
+            else if (menuOpen && !HasSave) return;
+
+            exitSaveHandled = true;
+            SaveGame(true);
+        }
+
+        private void OnApplicationQuit()
+        {
+            if (Application.platform == RuntimePlatform.WindowsPlayer) SaveBeforeExit(windowClose: true);
+        }
+
         public void QuitGame()
         {
-            if (!menuOpen || HasSave)
-            {
-                SaveGame(true);
-            }
+            SaveBeforeExit(windowClose: false);
             Application.Quit();
         }
 
