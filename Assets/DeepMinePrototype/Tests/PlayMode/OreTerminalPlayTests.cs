@@ -4,6 +4,8 @@ using System.IO;
 using NUnit.Framework;
 using UnityEngine;
 using UnityEngine.EventSystems;
+using UnityEngine.InputSystem;
+using UnityEngine.InputSystem.LowLevel;
 using UnityEngine.SceneManagement;
 using UnityEngine.TestTools;
 using UnityEngine.UI;
@@ -104,6 +106,150 @@ namespace DeepMine.Tests
                 Shot("first-sale");
             }
             finally { GameBootstrap.TestMode = previous; }
+        }
+
+        [UnityTest]
+        public IEnumerator PauseBeforeOpeningAndSellAcrossPagesAtOrAboveBase()
+        {
+            bool previous = GameBootstrap.TestMode;
+            bool isolated = AutomationInput.Isolated;
+            bool background = Application.runInBackground;
+            var behavior = InputSystem.settings.backgroundBehavior;
+#if UNITY_EDITOR
+            var routing = InputSystem.settings.editorInputBehaviorInPlayMode;
+#endif
+            Keyboard keys = null;
+            try
+            {
+                GameBootstrap.TestMode = true;
+                Application.runInBackground = true;
+                AutomationInput.Isolate(nameof(OreTerminalPlayTests));
+                InputSystem.settings.backgroundBehavior = InputSettings.BackgroundBehavior.IgnoreFocus;
+#if UNITY_EDITOR
+                InputSystem.settings.editorInputBehaviorInPlayMode =
+                    InputSettings.EditorInputBehaviorInPlayMode.AllDeviceInputAlwaysGoesToGameView;
+#endif
+                SceneManager.LoadScene("Assets/DeepMinePrototype/Scenes/Main.unity");
+                for (int i=0; i<24; ++i) yield return null;
+                var host = GameBootstrap.Instance;
+                Assert.AreNotEqual(SaveSystem.DefaultDirectory,GameBootstrap.ActiveSaveDir);
+                host.CloseMainMenu();
+                host.EndTutorial();
+                host.SetLanguage(Language.Korean);
+                if (host.IsPaused) host.TogglePause();
+                yield return new WaitForSecondsRealtime(1.2f);
+                var w = host.World;
+                keys = InputSystem.AddDevice<Keyboard>(AutomationInput.InjectedPrefix + "MarketKeys");
+                IEnumerator PauseKey()
+                {
+                    InputSystem.QueueStateEvent(keys,new KeyboardState(Key.P));
+                    yield return null;
+                    InputSystem.QueueStateEvent(keys,new KeyboardState());
+                    yield return null;
+                }
+                yield return PauseKey();
+                Assert.IsTrue(host.IsPaused);
+                var pausedTime = w.Clock.SimTime;
+
+                var saved = w.Market.Capture();
+                foreach (byte id in new byte[]{1,2,3,4,5,9,20})
+                {
+                    saved.cells[id] = 2000;
+                    saved.history[id] = OreMarket.Par - 1;
+                }
+                saved.history[1] = OreMarket.Par;
+                saved.history[20] = 14200;
+                saved.premiums[20] = "123";
+                saved.premiums[2] = "99999";
+                w.Market.Restore(saved);
+                yield return new WaitForSecondsRealtime(.3f);
+                var firstWeight = GameObject.Find("Stored kg").GetComponent<Text>().text;
+                saved.cells[2] += 1000;
+                w.Market.Restore(saved);
+                yield return new WaitForSecondsRealtime(.3f);
+                var weight = GameObject.Find("Stored kg").GetComponent<Text>().text;
+                Assert.AreNotEqual(firstWeight,weight);
+                Shot("batch-desk");
+                var cash = w.Wallet.BalanceCents;
+                var earned = w.Wallet.LifetimeEarnedCents;
+                var mass = w.Market.Grams();
+                var seconds = w.Market.SecondsLeft;
+                Press("Open market");
+                yield return new WaitForSecondsRealtime(.25f);
+                Assert.IsTrue(host.IsPaused && host.Hud.Front.MarketOpen);
+                Assert.AreEqual(weight,GameObject.Find("Market weight").GetComponent<Text>().text);
+                Assert.AreEqual(2,w.Market.KindsAtPar());
+                Shot("batch-ready");
+
+                // Reprice while held. A stale click must neither sell nor move the targets.
+                var down = Target("Sell at base",out var filter);
+                var all = Target("Sell all",out _).position;
+                ExecuteEvents.Execute(filter.gameObject,down,ExecuteEvents.pointerDownHandler);
+                saved.history[20] = 12500;
+                ++saved.ticker;
+                w.Market.Restore(saved);
+                yield return null;
+                yield return null;
+                ExecuteEvents.Execute(filter.gameObject,down,ExecuteEvents.pointerUpHandler);
+                ExecuteEvents.Execute(filter.gameObject,down,ExecuteEvents.pointerClickHandler);
+                Assert.Zero(w.Market.Trades);
+                Assert.AreEqual(cash,w.Wallet.BalanceCents);
+                Assert.AreEqual(mass,w.Market.Grams());
+                StringAssert.Contains("시세 변경",GameObject.Find("Market receipt").GetComponent<Text>().text);
+                Assert.AreEqual(down.position,Target("Sell at base",out _).position);
+                Shot("batch-repriced");
+                Press("Market next");
+                yield return new WaitForSecondsRealtime(.25f);
+                Assert.AreEqual("+25%",GameObject.Find("Market row 1/Market change").GetComponent<Text>().text);
+                var expected = w.MarketQuote(1)+w.MarketQuote(20);
+                StringAssert.Contains(UiFmt.Money(expected),filter.GetComponentInChildren<Text>().text);
+                StringAssert.Contains("2종",filter.GetComponentInChildren<Text>().text);
+                w.Wallet.ArrearsCents = 100;
+                Assert.IsTrue(expected>100);
+                long eligible = w.Market.Grams(1)+w.Market.Grams(20);
+                Press("Sell at base");
+                Assert.AreEqual(1,w.Market.Trades);
+                Assert.AreEqual(earned+expected,w.Wallet.LifetimeEarnedCents);
+                Assert.AreEqual(cash+expected-100,w.Wallet.BalanceCents);
+                Assert.IsTrue(w.Wallet.ArrearsCents.IsZero);
+                Assert.Zero(w.Market.Count(1));
+                Assert.Zero(w.Market.Count(20));
+                Assert.AreEqual(mass-eligible,w.Market.Grams());
+                Assert.AreEqual(saved.cells[2],w.Market.Count(2));
+                Assert.IsTrue(w.Market.Premium(2)==99999);
+                Assert.IsFalse(filter.IsInteractable());
+                yield return new WaitForSecondsRealtime(.25f);
+                Assert.AreEqual(all,Target("Sell all",out _).position);
+                Shot("batch-kept");
+                var remainder = w.MarketQuote();
+                Press("Sell all");
+                Assert.AreEqual(cash+expected-100+remainder,w.Wallet.BalanceCents);
+                Assert.AreEqual(2,w.Market.Trades);
+                Assert.Zero(w.Market.Grams());
+                Press("Market close");
+                yield return new WaitForSecondsRealtime(.3f);
+                Assert.IsNull(GameObject.Find("Stored kg"));
+                Assert.IsTrue(host.IsPaused && !host.Hud.Front.MarketOpen);
+                Assert.AreEqual(saved.ticker,w.Market.TickIndex);
+                Assert.AreEqual(seconds,w.Market.SecondsLeft);
+                Assert.AreEqual(pausedTime,w.Clock.SimTime);
+                yield return PauseKey();
+                Assert.IsFalse(host.IsPaused);
+                yield return new WaitForSecondsRealtime(.2f);
+                Assert.IsTrue(w.Market.TickIndex>saved.ticker || w.Market.SecondsLeft<seconds);
+                Assert.Greater(w.Clock.SimTime,pausedTime);
+            }
+            finally
+            {
+                if (keys != null && keys.added) InputSystem.RemoveDevice(keys);
+#if UNITY_EDITOR
+                InputSystem.settings.editorInputBehaviorInPlayMode = routing;
+#endif
+                InputSystem.settings.backgroundBehavior = behavior;
+                if (!isolated) AutomationInput.Release();
+                Application.runInBackground = background;
+                GameBootstrap.TestMode = previous;
+            }
         }
 
         [UnityTest]

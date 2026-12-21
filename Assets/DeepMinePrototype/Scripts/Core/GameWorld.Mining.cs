@@ -107,10 +107,14 @@ namespace DeepMine
         public BigInteger MarketUnitPrice(byte id) => Market.PerKg(id, SellMultiplierPermille, WorkshopScale);
         public BigInteger MarketQuote(byte id = 0) => Market.Quote(id, SellMultiplierPermille);
 
-        public BigInteger SellStock(byte id = 0)
+        public BigInteger MarketQuoteAtPar() => Market.QuoteAtPar(SellMultiplierPermille);
+        public BigInteger SellStockAtPar() => SellStock(0, true);
+        public BigInteger SellStock(byte id = 0) => SellStock(id, false);
+
+        private BigInteger SellStock(byte id, bool onlyAtPar)
         {
             if (!ContinuousMining || StagePhase != StagePhase.Hub) return BigInteger.Zero;
-            var trade = Market.Checkout(id, SellMultiplierPermille);
+            var trade = Market.Checkout(id, SellMultiplierPermille, onlyAtPar);
             if (trade.CellsSold <= 0) return BigInteger.Zero;
             ++Sales.SalesCount;
             Wallet.Earn(trade.TotalCents);

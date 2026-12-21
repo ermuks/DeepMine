@@ -172,12 +172,41 @@ namespace DeepMine
             return Count(id) > 0 ? Value(id, cells[id], 1, multiplier) + premiums[id] : 0;
         }
 
-        internal SaleReceipt Checkout(byte id, decimal multiplier)
+        // Eligibility uses the market rate, never the rounded display price,
+        // the delivery premium or a player's permanent sale upgrades.
+        private bool InParBasket(byte id) => Count(id) > 0 && Rate(id) >= Par;
+
+        public int KindsAtPar()
+        {
+            int count = 0;
+            for (int i = 1; i < cells.Length; ++i)
+                if (InParBasket((byte)i)) ++count;
+            return count;
+        }
+
+        public long GramsAtPar()
+        {
+            long grams = 0;
+            for (int i = 1; i < cells.Length; ++i)
+                if (InParBasket((byte)i)) grams += Grams((byte)i);
+            return grams;
+        }
+
+        internal BigInteger QuoteAtPar(decimal multiplier)
+        {
+            BigInteger total = 0;
+            for (int i = 1; i < cells.Length; ++i)
+                if (InParBasket((byte)i)) total += Quote((byte)i, multiplier);
+            return total;
+        }
+
+        internal SaleReceipt Checkout(byte id, decimal multiplier, bool onlyAtPar = false)
         {
             var receipt = new SaleReceipt();
             for (int m = 1; m < cells.Length; ++m)
             {
                 if (cells[m] <= 0 || (id != 0 && id != m)) continue;
+                if (onlyAtPar && !InParBasket((byte)m)) continue;
                 receipt.TotalCents += Quote((byte)m, multiplier);
                 receipt.GramsSold += Grams((byte)m);
                 receipt.CellsSold += cells[m];

@@ -10,10 +10,12 @@ namespace DeepMine
     public sealed partial class FrontEnd
     {
         private const int MarketRows = 6;
+        // Row IDs are bytes and 0 already means the whole warehouse.
+        private const int AtParSale = byte.MaxValue + 1;
         private const string SaleUpgrade = "economy.sell";
         private UiKit.UiButton marketDoor;
-        private Text marketSign;
-        private Image stockLight;
+        private Text marketSign, monitorWeight;
+        private Image stockLight, monitorStock;
         private int monitorRevision;
         private MarketView market;
         public bool MarketOpen => market != null;
@@ -36,7 +38,7 @@ namespace DeepMine
             public RectTransform Root;
             public Text Balance, Countdown, Heading, Total, Stock, Bonus, Receipt, Page, Effect, Requirement, Level;
             public UiKit.Bar Timer, Progress;
-            public UiKit.UiButton All, Upgrade, Previous, Next;
+            public UiKit.UiButton All, AtPar, Upgrade, Previous, Next;
             public readonly MarketRow[] Rows = new MarketRow[MarketRows];
             public readonly List<byte> Listed = new List<byte>();
             public int Index, Seconds = -1, Revision = -1;
@@ -57,6 +59,13 @@ namespace DeepMine
             var screen = UiKit.Icon(art, MineArt.MarketTerminal(), size.x, Color.white);
             UiKit.Stretch(screen.rectTransform, 0, 0, 0, 0);
             screen.raycastTarget = false;
+            // Replace just the decorative chart when there is cargo. The desk
+            // action stays visible and the whole screen remains a single target.
+            monitorStock = UiKit.Flat("Monitor stock", art, MineArt.Paint(0x0c2933));
+            UiKit.TopLeft(monitorStock.rectTransform, 16,32,160,48);
+            monitorStock.raycastTarget = false;
+            monitorWeight = FieldText(monitorStock.transform,"",4,0,152,48,Theme.F24,Theme.Positive,TextAnchor.MiddleCenter);
+            monitorWeight.name = "Stored kg";
             marketSign = FieldText(art, ColonyText("광물 판매","Sell ore","鉱物売却"),
                 19,77,154,34,Theme.F24,Theme.Bone,TextAnchor.MiddleCenter);
             marketSign.name = "Market sign";
@@ -77,7 +86,18 @@ namespace DeepMine
             if (monitorRevision != w.Market.Revision)
             {
                 monitorRevision = w.Market.Revision;
-                bool ready = w.Market.Grams() > 0;
+                long grams = w.Market.Grams();
+                bool ready = grams > 0;
+                if (ready != monitorStock.gameObject.activeSelf) monitorStock.gameObject.SetActive(ready);
+                if (ready)
+                {
+                    // Keep the exchange's precision for small loads. If the
+                    // desk runs out of space, drop fractions before shrinking.
+                    long whole = grams / (1000L * Math.Max(1,Fmt.MassDivisor));
+                    string compact = whole < 1000 ? null :
+                        (whole < 1000000 ? whole.ToString("N0",CultureInfo.InvariantCulture) : Fmt.Compact(whole))+" kg";
+                    BathLine(monitorWeight,MarketKg(grams)+" kg",compact);
+                }
                 if (ready != stockLight.gameObject.activeSelf) stockLight.gameObject.SetActive(ready);
             }
             marketSign.color = inspect || marketDoor.Fx.Hover ? Theme.Info : stockLight.gameObject.activeSelf ? Theme.Amber : Theme.Bone;
@@ -183,7 +203,7 @@ namespace DeepMine
 
         private void BuildMarketSummary(RectTransform panel, MarketView v)
         {
-            var total = FieldFrame(panel,"Cargo value",1042,99,438,322,true);
+            var total = FieldFrame(panel,"Cargo value",1042,99,438,380,true);
             v.Heading = FieldText(total,"",22,20,188,42,Theme.F24,Theme.Mid);
             v.Heading.name = "Market scope";
             v.Stock = FieldText(total,"",214,20,202,42,Theme.F18,Theme.Bone,TextAnchor.MiddleRight);
@@ -192,23 +212,27 @@ namespace DeepMine
             v.Total.name = "Market total";
             v.Bonus = FieldText(total,"",16,152,406,44,Theme.F18,Theme.Positive,TextAnchor.MiddleCenter);
             v.All = CareButton(total,"Sell all",ColonyText("전체 판매","Sell all","一括売却"),
-                ()=>SellMarketOre(null),24,208,390,86);
+                ()=>SellMarketOre(null),24,198,390,74);
             v.All.SetKind(ButtonKind.Primary);
             v.All.Label.fontSize = Theme.F32;
             v.All.PressHeld = () => RememberPrice(0);
+            v.AtPar = CareButton(total,"Sell at base","",()=>SellMarketOre(null,true),24,284,390,72);
+            v.AtPar.Label.fontSize = Theme.F24;
+            FitStaffLine(v.AtPar.Label);
+            v.AtPar.PressHeld = () => RememberPrice(AtParSale);
 
-            var upgrade = FieldFrame(panel,"Sales contract",1042,439,438,341);
-            UiKit.TopLeft(UiKit.Icon(upgrade,UiKit.Ic("sign_sell"),40,Color.white).rectTransform,22,22,40,40);
-            FieldText(upgrade,ColonyText("판매 배율","Sale multiplier","売却倍率"),74,20,206,44,Theme.F24,Theme.Bone);
-            v.Level = FieldText(upgrade,"",286,20,122,44,Theme.F18,Theme.Mid,TextAnchor.MiddleRight);
+            var upgrade = FieldFrame(panel,"Sales contract",1042,497,438,283);
+            UiKit.TopLeft(UiKit.Icon(upgrade,UiKit.Ic("sign_sell"),40,Color.white).rectTransform,22,17,40,40);
+            FieldText(upgrade,ColonyText("판매 배율","Sale multiplier","売却倍率"),74,15,206,44,Theme.F24,Theme.Bone);
+            v.Level = FieldText(upgrade,"",286,15,122,44,Theme.F18,Theme.Mid,TextAnchor.MiddleRight);
             v.Progress = UiKit.MakeBar(upgrade,Theme.Amber);
             MineArt.ShiftGauge(v.Progress);
-            UiKit.TopLeft(UiKit.BarRect(v.Progress),26,78,386,16);
-            v.Effect = FieldText(upgrade,"",24,110,390,61,Theme.F32,Theme.Positive,TextAnchor.MiddleCenter);
+            UiKit.TopLeft(UiKit.BarRect(v.Progress),26,65,386,16);
+            v.Effect = FieldText(upgrade,"",24,88,390,52,Theme.F32,Theme.Positive,TextAnchor.MiddleCenter);
             v.Effect.name = "Market upgrade effect";
-            v.Requirement = FieldText(upgrade,"",16,174,406,44,Theme.F18,Theme.Mid,TextAnchor.MiddleCenter);
+            v.Requirement = FieldText(upgrade,"",16,141,406,40,Theme.F18,Theme.Mid,TextAnchor.MiddleCenter);
             v.Requirement.name = "Market requirement";
-            v.Upgrade = CareButton(upgrade,"Upgrade sale value","",BuyMarketUpgrade,24,235,390,78);
+            v.Upgrade = CareButton(upgrade,"Upgrade sale value","",BuyMarketUpgrade,24,187,390,74);
             FitStaffLine(v.Upgrade.Label);
         }
 
@@ -268,7 +292,13 @@ namespace DeepMine
             var premium = stock.Premium();
             v.Bonus.text = premium > 0 ? ColonyText("납품 보너스 +","Delivery bonus +","納品ボーナス +") +
                 UiFmt.Money(premium)+ColonyText(" 포함"," included"," 込み") : "";
-            v.All.SetInteractable(grams > 0);
+            SetSaleActive(v.All,grams > 0);
+            int kinds = stock.KindsAtPar();
+            BathLine(v.AtPar.Label,kinds > 0
+                ? ColonyText($"기준가 이상 {kinds}종 판매",$"Sell at base or higher ({kinds})",$"基準価格以上 {kinds}種売却") +
+                    "   " + UiFmt.Money(w.MarketQuoteAtPar())
+                : ColonyText("기준가 이상 판매","Sell at base or higher","基準価格以上を売却"),width:366);
+            SetSaleActive(v.AtPar,kinds > 0);
             // Cashing out and spending money must not compete for the same cue.
             v.Upgrade.SetKind(grams > 0 ? ButtonKind.Secondary : ButtonKind.Buy);
 
@@ -344,7 +374,7 @@ namespace DeepMine
             row.Icon.color = held ? Color.white : new Color(1,1,1,.56f);
             string sell = ColonyText("판매","Sell","売却");
             row.Sell.SetText(held ? sell+"  "+UiFmt.Money(w.MarketQuote(id)) : sell);
-            row.Sell.SetInteractable(held);
+            SetSaleActive(row.Sell,held);
         }
 
         private static void ShowMarketCrash(MarketRow row, bool visible)
@@ -373,24 +403,33 @@ namespace DeepMine
             v.Upgrade.SetInteractable(w.Upgrades.CanBuy(d));
         }
 
-        private void RememberPrice(byte id)
+        private void SetSaleActive(UiKit.UiButton button, bool active)
+        {
+            // A disabled button did not receive a quote at pointer-down.
+            // Unlocking it under a held pointer must not authorize a sale.
+            if (active && !button.Interactable && button.Fx.Down) market.PressId = int.MaxValue;
+            button.SetInteractable(active);
+        }
+
+        private void RememberPrice(int id)
         {
             market.PressId = id;
             market.PressTick = market.Tick;
             market.PressMultiplier = market.Multiplier;
         }
 
-        private void SellMarketOre(MarketRow row)
+        private void SellMarketOre(MarketRow row, bool atPar = false)
         {
             if (!MarketReady) return;
             var v = market;
             byte id = row == null ? (byte)0 : row.Id;
+            int selection = atPar ? AtParSale : id;
             bool stale = v.Tick != w.Market.TickIndex || v.Multiplier != w.SellMultiplierPermille ||
-                v.PressId >= 0 && (id != v.PressId || v.PressTick != v.Tick || v.PressMultiplier != v.Multiplier);
+                v.PressId >= 0 && (selection != v.PressId || v.PressTick != v.Tick || v.PressMultiplier != v.Multiplier);
             v.PressId = -1;
-            long grams = w.Market.Grams(id);
+            long grams = atPar ? w.Market.GramsAtPar() : w.Market.Grams(id);
             var arrears = w.Wallet.ArrearsCents;
-            var paid = stale ? BigInteger.Zero : w.SellStock(id);
+            var paid = stale ? BigInteger.Zero : atPar ? w.SellStockAtPar() : w.SellStock(id);
             if (paid > 0)
             {
                 v.Receipt.color = Theme.Positive;

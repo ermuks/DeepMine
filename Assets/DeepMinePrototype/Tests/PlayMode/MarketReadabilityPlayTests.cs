@@ -180,6 +180,10 @@ namespace DeepMine.Tests
                     yield return new WaitForSecondsRealtime(1.2f);
                     var front = host.Hud.Front;
                     Assert.IsTrue(front.StageHubOpen && !front.StageFading);
+                    var weight = GameObject.Find("Stored kg").GetComponent<Text>();
+                    StringAssert.EndsWith(" kg",weight.text);
+                    Fits(weight.rectTransform);
+                    Capture("desk-"+lang);
                     Click(host,"Open market");
                     yield return new WaitForSecondsRealtime(.24f);
                     Assert.IsTrue(front.MarketOpen);

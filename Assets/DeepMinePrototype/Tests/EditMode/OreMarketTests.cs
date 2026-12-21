@@ -22,6 +22,112 @@ namespace DeepMine.Tests
         }
 
         [Test]
+        public void AtParIncludesExactPriceAcrossAllPagesAndPreservesUnsoldPremium()
+        {
+            var w=Mine();
+            w.RestoreStage(14,false,0,-90000,0);
+            var a=w.Crew.Workers[0];
+            for (byte i=1;i<=12;++i) LoadOre(w,a,i,20000000);
+            w.SellBackpack(a,w.StageSalePoint);
+            Assert.Positive(w.Market.Premium().Sign);
+            var state=SaveSystem.Capture(w,new SettingsSave());
+            for (int i=1;i<=12;++i)
+                state.market.history[i]=i%3==0 ? 9999 : i%3==1 ? 10000 : 10001;
+            SaveSystem.Apply(w,state);
+            var reference=Mine();
+            SaveSystem.Apply(reference,JsonUtility.FromJson<SaveData>(JsonUtility.ToJson(state)));
+            var cash=w.Wallet.BalanceCents;
+            var income=w.Wallet.LifetimeEarnedCents;
+            var all=w.MarketQuote();
+            BigInteger expected=0, heldBonus=0;
+            long grams=0;
+            for(byte i=1;i<=12;++i)
+            {
+                if(i%3==0){heldBonus+=w.Market.Premium(i);continue;}
+                grams+=w.Market.Grams(i);
+                expected+=reference.SellStock(i);
+            }
+            Assert.AreEqual(grams,w.Market.GramsAtPar());
+            Assert.AreEqual(8,w.Market.KindsAtPar());
+            Assert.AreEqual(expected,w.MarketQuoteAtPar());
+            Assert.AreEqual(expected,w.SellStockAtPar());
+            Assert.AreEqual(income+expected,w.Wallet.LifetimeEarnedCents);
+            Assert.AreEqual(cash+expected,w.Wallet.BalanceCents);
+            Assert.AreEqual(reference.Wallet.BalanceCents,w.Wallet.BalanceCents);
+            Assert.AreEqual(1,w.Market.Trades);
+            Assert.AreEqual(all-expected,w.MarketQuote());
+            Assert.AreEqual(heldBonus,w.Market.Premium());
+            Assert.Positive(heldBonus.Sign);
+            for(byte i=1;i<=12;++i) Assert.AreEqual(i%3==0?20000000:0,w.Market.Count(i));
+            Assert.Zero(w.Market.KindsAtPar());
+            Assert.Zero(w.SellStockAtPar().Sign);
+            Assert.AreEqual(1,w.Market.Trades);
+            var resumed=Mine();
+            SaveSystem.Apply(resumed,JsonUtility.FromJson<SaveData>(JsonUtility.ToJson(
+                SaveSystem.Capture(w,new SettingsSave()))));
+            Assert.AreEqual(1,resumed.Market.Trades);
+            Assert.Zero(resumed.SellStockAtPar().Sign);
+            Assert.AreEqual(heldBonus,resumed.Market.Premium());
+            Assert.AreEqual(all-expected,resumed.SellStock());
+            Assert.AreEqual(cash+all,resumed.Wallet.BalanceCents);
+            Assert.Zero(resumed.Market.Grams());
+            Assert.Zero(resumed.Market.Premium().Sign);
+        }
+
+        [Test]
+        public void ManyDeliveriesRemainInTheWarehouseUntilOneManualSale()
+        {
+            var w=Mine(1318);
+            var earned=w.Wallet.LifetimeEarnedCents;
+            for (int i=0;i<8;i++)
+            {
+                var worker=w.Crew.Workers[0];
+                LoadOre(w,worker,1,50);
+                w.SellBackpack(worker,w.StageSalePoint);
+                w.Market.Advance(10);
+            }
+            Assert.AreEqual(8,w.Market.TickIndex);
+            Assert.AreEqual(400,w.Market.Count(1));
+            Assert.AreEqual(earned,w.Wallet.LifetimeEarnedCents);
+            Assert.Zero(w.Market.Trades);
+            var quote=w.MarketQuote();
+            Assert.Positive(quote.Sign);
+            Assert.AreEqual(quote,w.SellStock());
+            Assert.AreEqual(earned+quote,w.Wallet.LifetimeEarnedCents);
+            Assert.Zero(w.SellStockAtPar().Sign);
+            Assert.Zero(w.Market.Grams());
+            Assert.AreEqual(1,w.Market.Trades);
+        }
+
+        [Test]
+        public void AtParIsOfficeOnlyAndDoesNotSellDiscountedOreToPayArrears()
+        {
+            var w=Mine();
+            LoadOre(w,w.Player,1,1000);
+            LoadOre(w,w.Player,2,1000);
+            w.SellBackpack(w.Player,null);
+            var state=SaveSystem.Capture(w,new SettingsSave());
+            state.market.history[1]=OreMarket.Ceiling;
+            state.market.history[2]=OreMarket.Floor;
+            SaveSystem.Apply(w,state);
+            var due=w.MarketQuote(1);
+            w.Wallet.ArrearsCents=due+1;
+            var cash=w.Wallet.BalanceCents;
+            Assert.AreEqual(due,w.SellStockAtPar());
+            Assert.AreEqual(BigInteger.One,w.Wallet.ArrearsCents);
+            Assert.AreEqual(cash,w.Wallet.BalanceCents);
+            Assert.AreEqual(1000,w.Market.Count(2));
+            state=SaveSystem.Capture(w,new SettingsSave());
+            state.market.history[2]=OreMarket.Par;
+            SaveSystem.Apply(w,state);
+            Assert.Positive(w.MarketQuoteAtPar().Sign);
+            w.StartStage();
+            Assert.AreEqual(StagePhase.Running,w.StagePhase);
+            Assert.Zero(w.SellStockAtPar().Sign);
+            Assert.AreEqual(1000,w.Market.Count(2));
+        }
+
+        [Test]
         public void OnlyOfficeCheckoutEarnsCashAndEachMaterialPaysOnce()
         {
             var w = Mine();
