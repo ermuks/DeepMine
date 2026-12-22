@@ -740,7 +740,7 @@ namespace DeepMine
         public string trigger;
         public string speaker;
         public string[] cond;
-        public string[] set;
+        public string word;
         public float weight = 1f;
         public bool ends;
         public string[] ko;
@@ -757,9 +757,16 @@ namespace DeepMine
     }
 
     [Serializable]
+    public class DialogueWords : LocList
+    {
+        public string id;
+    }
+
+    [Serializable]
     public class DialogueData
     {
         public DialogueTopicDef[] topics;
+        public DialogueWords[] words;
         public DialogueMoveDef[] moves;
     }
 

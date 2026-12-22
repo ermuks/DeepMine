@@ -763,9 +763,10 @@ namespace DeepMine
             TextGenerator gen = t.cachedTextGeneratorForLayout;
             float ppu = t.pixelsPerUnit;
             float inner = Mathf.Min(Mathf.Ceil(gen.GetPreferredWidth(t.text, t.GetGenerationSettings(Vector2.zero)) / ppu), BubbleMaxWidth - 2f * BubblePadX);
-            float line = Mathf.Ceil(gen.GetPreferredHeight("가", t.GetGenerationSettings(new Vector2(inner, 0f))) / ppu);
-            float all = Mathf.Ceil(gen.GetPreferredHeight(t.text, t.GetGenerationSettings(new Vector2(inner, 0f))) / ppu);
-            float height = Mathf.Min(all, line * 2f);
+            // Two lines include a baseline gap that two single-line measurements omit.
+            var settings = t.GetGenerationSettings(new Vector2(inner, 0f));
+            float twoLines = gen.GetPreferredHeight("가\n가", settings);
+            float height = Mathf.Ceil(Mathf.Min(twoLines, gen.GetPreferredHeight(t.text, settings)) / ppu);
             UiKit.Place(t.rectTransform, Vector2.zero, Vector2.zero, Vector2.zero, new Vector2(BubblePadX, BubblePadBottom), new Vector2(inner, height));
             b.Width = inner + 2f * BubblePadX;
             b.Height = height + BubblePadTop + BubblePadBottom;

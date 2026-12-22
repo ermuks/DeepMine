@@ -170,6 +170,95 @@ namespace DeepMine.Tests
         }
 
         [Test]
+        public void ArrivalBurstsDoNotInterruptRepliesOrBypassTheRestPeriod()
+        {
+            var w = TestWorlds.New(611);
+            var g = Group(w, 2);
+            w.Dialogue.ClearAll();
+            w.Dialogue.MinCooldown = w.Dialogue.MaxCooldown = 60;
+            var s = w.Dialogue.ForceSession(g, "greeting");
+            int start = w.Dialogue.Log.Count;
+            for (int i = 0; i < 300; ++i)
+            {
+                w.Dialogue.InjectEvent("arrival", g[i % 2]);
+                w.Dialogue.Tick(.05f);
+                w.Clock.SimTime += .05;
+            }
+            Assert.AreEqual(start + 2, w.Dialogue.Log.Count);
+            Assert.AreEqual(0, w.Dialogue.Sessions.Count);
+            var first = w.Dialogue.Log[start];
+            var reply = w.Dialogue.Log[start + 1];
+            Assert.AreEqual("ev_arrival", first.MoveId);
+            Assert.AreEqual(g[0].Id, first.SpeakerId);
+            Assert.AreEqual("ev_welcome", reply.MoveId);
+            Assert.AreEqual(g[1].Id, reply.SpeakerId);
+            Assert.AreEqual(s.Id, reply.SessionId);
+            Assert.GreaterOrEqual(reply.Time - first.Time, first.Duration);
+        }
+
+        [TestCase(Language.Korean)]
+        [TestCase(Language.English)]
+        public void SmallTalkReusesHeardWordsAndStopsOnTopic(Language language)
+        {
+            var w = TestWorlds.New(1318);
+            var g = Group(w, 2);
+            var d = w.Dialogue;
+            d.ClearAll();
+            d.MaxSessions = 1;
+            var previous = w.Defs.Loc.Current;
+            try
+            {
+                w.Defs.Loc.Current = language;
+                foreach (var words in w.Defs.Dialogue.words)
+                {
+                    Assert.Greater(words.Count, 1, words.id);
+                    Assert.AreEqual(words.Count, words.en.Length, words.id);
+                    Assert.AreEqual(words.Count, new HashSet<string>(words.ko).Count, words.id);
+                    Assert.AreEqual(words.Count, new HashSet<string>(words.en).Count, words.id);
+                }
+                var food = new HashSet<string>();
+                string lastFood = null;
+                foreach (string topic in new[] { "food", "mining", "break", "hobby", "monologue" })
+                {
+                    for (int i = 0; i < 48; i++)
+                    {
+                        var s = d.ForceSession(topic == "monologue" ? g.GetRange(0, 1) : g, topic);
+                        int speaker = -1;
+                        for (int k = 0; k < 3 && !s.Ending; k++)
+                        {
+                            w.Clock.SimTime = s.NextLineAt;
+                            d.Tick(.05f);
+                            Assert.AreEqual(k + 1, s.Turn, topic);
+                            var line = d.Log[d.Log.Count - 1];
+                            Assert.AreEqual(s.Id, line.SessionId);
+                            Assert.AreEqual(topic, line.Topic);
+                            Assert.AreNotEqual(speaker, line.SpeakerId);
+                            speaker = line.SpeakerId;
+                            Assert.IsNotEmpty(line.Text);
+                            StringAssert.DoesNotContain("{", line.Text);
+                            StringAssert.DoesNotContain("}", line.Text);
+                            if (topic != "food" || k == 2) continue;
+                            string key = k == 0 ? "food" : "drink";
+                            StringAssert.Contains(s.Memory[key], line.Text);
+                            foreach (var a in g) Assert.IsTrue(s.Heard(a.Id, key));
+                            if (k == 0)
+                            {
+                                Assert.AreNotEqual(lastFood, s.Memory[key]);
+                                food.Add(lastFood = s.Memory[key]);
+                            }
+                        }
+                        Assert.IsTrue(s.Ending);
+                        if (topic == "monologue") Assert.AreEqual(1, s.Turn);
+                        else Assert.That(s.Turn, Is.InRange(2, 3));
+                        if (topic == "food") Assert.AreEqual(3, s.Turn);
+                    }
+                }
+                Assert.Greater(food.Count, 15, "Use more than the old 15-food list.");
+            }
+            finally { w.Defs.Loc.Current = previous; }
+        }
+
+        [Test]
         public void GroupsAreSmallAndBudgeted()
         {
             GameWorld w = TestWorlds.New(4);

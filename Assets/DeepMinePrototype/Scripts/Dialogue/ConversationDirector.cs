@@ -35,7 +35,8 @@ namespace DeepMine
         public readonly Dictionary<string, string> Memory = new Dictionary<string, string>();
         public readonly Dictionary<string, HashSet<int>> HeardBy = new Dictionary<string, HashSet<int>>();
         public readonly HashSet<string> UsedMoves = new HashSet<string>();
-        public readonly List<KeyValuePair<string, WorkerAgent>> PendingEvents = new List<KeyValuePair<string, WorkerAgent>>();
+        internal string Trigger;
+        internal WorkerAgent Actor;
         public readonly HashSet<int> Newcomers = new HashSet<int>();
 
         public bool Contains(WorkerAgent a)
@@ -51,10 +52,8 @@ namespace DeepMine
     }
 
     /// <summary>
-    /// Offline, event/intent based conversation engine (no network, no LLM).
-    /// Moves are data (Dialogue.json): an intent that can follow given intents, speaker conditions that are re-checked
-    /// against live state at every line, memory writes ("food=$food"), and ko/en templates with Korean particles.
-    /// Groups of 2-4 nearby workers are found with the crew spatial hash. Joiners only use memory they actually heard.
+    /// Short ambient exchanges. A move is indexed by its preceding intent or its
+    /// event. Keywords are drawn only when speaking and shared with listeners.
     /// </summary>
     public sealed class ConversationDirector
     {
@@ -67,18 +66,35 @@ namespace DeepMine
             public bool Negate;
         }
 
+        private sealed class WordBank
+        {
+            public DialogueWords Words;
+            public int Last = -1;
+        }
+
+        private struct Part
+        {
+            public string Literal, Token, Particle;
+        }
+
         private sealed class Move
         {
             public DialogueMoveDef Def;
             public Cond[] Conds;
-            public HashSet<string> After;
-            public string[] MemoryRefs;
+            public WordBank Bank;
+            public string[] RequiredWords;
+            public Part[][] Korean, English;
+            public int LastTemplate = -1;
         }
 
         private readonly GameWorld w;
-        private readonly List<Move> moves = new List<Move>();
-        private readonly Dictionary<string, float> topicWeights = new Dictionary<string, float>();
-        private readonly List<DialogueTopicDef> topics = new List<DialogueTopicDef>();
+        private readonly Dictionary<string, List<Move>> byIntent = new Dictionary<string, List<Move>>();
+        private readonly Dictionary<string, List<Move>> byTrigger = new Dictionary<string, List<Move>>();
+        private readonly DialogueTopicDef[] topics;
+        private readonly Cond[][] boosts;
+        private readonly StringBuilder lineBuffer = new StringBuilder(96);
+        private readonly List<WorkerAgent> groupScratch = new List<WorkerAgent>(4);
+        private string lastTopic;
         public readonly List<DialogueSession> Sessions = new List<DialogueSession>();
         private readonly Dictionary<int, DialogueSession> sessionOf = new Dictionary<int, DialogueSession>();
         private readonly Dictionary<int, double> cooldownUntil = new Dictionary<int, double>();
@@ -111,76 +127,78 @@ namespace DeepMine
         {
             w = world;
             Rng = new DeterministicRandom(seed ^ 0xD1A10UL);
-            DialogueData d = world.Defs.Dialogue;
-            if (d != null && d.moves != null)
+            DialogueData data = world.Defs.Dialogue;
+            topics = data?.topics ?? Array.Empty<DialogueTopicDef>();
+            boosts = new Cond[topics.Length][];
+            for (int i = 0; i < topics.Length; ++i)
+                boosts[i] = Conditions(topics[i].boost);
+
+            var banks = new Dictionary<string, WordBank>();
+            foreach (var words in data?.words ?? Array.Empty<DialogueWords>())
+                banks.Add(words.id, new WordBank { Words = words });
+
+            foreach (var def in data?.moves ?? Array.Empty<DialogueMoveDef>())
             {
-                for (int i = 0; i < d.moves.Length; i++)
+                var required = new HashSet<string>();
+                var move = new Move
                 {
-                    moves.Add(Compile(d.moves[i]));
-                }
-            }
-            if (d != null && d.topics != null)
-            {
-                for (int i = 0; i < d.topics.Length; i++)
-                {
-                    topics.Add(d.topics[i]);
-                    topicWeights[d.topics[i].id] = d.topics[i].baseWeight;
-                }
+                    Def = def,
+                    Conds = Conditions(def.cond),
+                    Bank = string.IsNullOrEmpty(def.word) ? null : banks[def.word],
+                    Korean = Compile(def.ko, banks, required),
+                    English = Compile(def.en, banks, required)
+                };
+                if (move.Bank != null) required.Remove(def.word);
+                move.RequiredWords = new string[required.Count];
+                required.CopyTo(move.RequiredWords);
+                if (!string.IsNullOrEmpty(def.trigger)) Index(byTrigger, def.trigger, move);
+                else foreach (var key in def.after) Index(byIntent, key, move);
+                MoveCount++;
             }
         }
 
-        public int MoveCount
+        public int MoveCount { get; }
+
+        private static Cond[] Conditions(string[] values) =>
+            values == null ? Array.Empty<Cond>() : Array.ConvertAll(values, ParseCond);
+
+        private static void Index(Dictionary<string, List<Move>> index, string key, Move move)
         {
-            get { return moves.Count; }
+            if (!index.TryGetValue(key, out var list)) index.Add(key, list = new List<Move>());
+            list.Add(move);
         }
 
-        private static Move Compile(DialogueMoveDef def)
+        // Split placeholders once at load. There is no list of word combinations.
+        private static Part[][] Compile(string[] templates, Dictionary<string, WordBank> banks, HashSet<string> required)
         {
-            Move m = new Move();
-            m.Def = def;
-            m.After = new HashSet<string>(def.after ?? new string[0]);
-            List<Cond> conds = new List<Cond>();
-            if (def.cond != null)
+            if (templates == null) return Array.Empty<Part[]>();
+            var result = new Part[templates.Length][];
+            for (int t = 0; t < templates.Length; ++t)
             {
-                for (int i = 0; i < def.cond.Length; i++)
+                string text = templates[t];
+                var parts = new List<Part>();
+                int pos = 0;
+                while (pos < text.Length)
                 {
-                    conds.Add(ParseCond(def.cond[i]));
-                }
-            }
-            m.Conds = conds.ToArray();
-            HashSet<string> refs = new HashSet<string>();
-            CollectRefs(def.ko, refs);
-            CollectRefs(def.en, refs);
-            m.MemoryRefs = new string[refs.Count];
-            refs.CopyTo(m.MemoryRefs);
-            return m;
-        }
-
-        private static readonly HashSet<string> MemoryKeys = new HashSet<string> { "food", "food2", "drink", "game", "plan", "material" };
-
-        private static void CollectRefs(string[] templates, HashSet<string> refs)
-        {
-            if (templates == null)
-            { return; }
-            for (int t = 0; t < templates.Length; t++)
-            {
-                string s = templates[t];
-                int i = 0;
-                while ((i = s.IndexOf('{', i)) >= 0)
-                {
-                    int j = s.IndexOf('}', i);
-                    if (j < 0)
-                    { break; }
-                    string token = s.Substring(i + 1, j - i - 1);
-                    int bar = token.IndexOf('|');
-                    string key = bar >= 0 ? token.Substring(0, bar) : token;
-                    if (MemoryKeys.Contains(key))
+                    int start = text.IndexOf('{', pos);
+                    if (start < 0)
                     {
-                        refs.Add(key);
+                        parts.Add(new Part { Literal = text.Substring(pos) });
+                        break;
                     }
-                    i = j + 1;
+                    int end = text.IndexOf('}', start + 1);
+                    if (end < 0) throw new FormatException("Invalid dialogue template " + text);
+                    string slot = text.Substring(start + 1, end - start - 1);
+                    int bar = slot.IndexOf('|');
+                    string token = bar < 0 ? slot : slot.Substring(0, bar);
+                    if (banks.ContainsKey(token)) required.Add(token);
+                    parts.Add(new Part { Literal = text.Substring(pos, start - pos), Token = token,
+                        Particle = bar < 0 ? null : slot.Substring(bar + 1) });
+                    pos = end + 1;
                 }
+                result[t] = parts.ToArray();
             }
+            return result;
         }
 
         private static Cond ParseCond(string s)
@@ -389,47 +407,44 @@ namespace DeepMine
 
         public void InjectEvent(string trigger, WorkerAgent actor)
         {
-            if (!Enabled || actor == null)
-            { return; }
+            if (!Enabled || actor == null || actor.Dismissed || !byTrigger.ContainsKey(trigger)) return;
             DialogueSession s = SessionOf(actor);
-            if (s == null && (trigger == "arrival" || trigger == "rare_find" || trigger == "new_hire"))
+            if (s == null)
             {
+                if (trigger == "leave_unload" || Sessions.Count >= MaxSessions) return;
+                bool routine = trigger == "arrival";
+                double now = w.Clock.SimTime;
+                if (routine && OnCooldown(actor, now)) return;
                 nearScratch.Clear();
                 w.Crew.QueryNear(actor.Motor.X, actor.Motor.Y, GroupRadius + 1f, nearScratch);
-                for (int i = 0; i < nearScratch.Count; i++)
+                groupScratch.Clear();
+                groupScratch.Add(actor);
+                foreach (var neighbor in nearScratch)
                 {
-                    DialogueSession other = SessionOf(nearScratch[i]);
-                    if (other != null && !other.Ending && other.Participants.Count < 5)
+                    if (neighbor == actor || neighbor.Dismissing || neighbor.Dismissed) continue;
+                    var nearby = SessionOf(neighbor);
+                    if (nearby != null)
                     {
-                        s = other;
-                        Join(s, actor);
-                        break;
-                    }
-                }
-                if (s == null)
-                {
-                    List<WorkerAgent> group = new List<WorkerAgent>();
-                    group.Add(actor);
-                    for (int i = 0; i < nearScratch.Count && group.Count < 4; i++)
-                    {
-                        WorkerAgent n = nearScratch[i];
-                        if (n != actor && SessionOf(n) == null)
+                        // Listen without replacing the subject or restarting the timer.
+                        if (routine && !nearby.Ending && nearby.Topic != "monologue" && nearby.Participants.Count < 5)
                         {
-                            group.Add(n);
+                            Join(nearby, actor);
+                            return;
                         }
+                        continue;
                     }
-                    if (group.Count < 2 || Sessions.Count >= MaxSessions)
-                    { return; }
-                    s = StartSession(group, trigger == "rare_find" ? "mining" : "greeting");
+                    if (routine && OnCooldown(neighbor, now)) continue;
+                    groupScratch.Add(neighbor);
+                    if (groupScratch.Count == 4) break;
                 }
+                if (groupScratch.Count < 2) return;
+                s = StartSession(groupScratch, trigger == "rare_find" ? "mining" : "greeting");
             }
-            if (s == null)
-            { return; }
-            s.PendingEvents.Add(new KeyValuePair<string, WorkerAgent>(trigger, actor));
-            if (s.NextLineAt > w.Clock.SimTime + 0.8)
-            {
-                s.NextLineAt = w.Clock.SimTime + 0.8;
-            }
+            // A burst of arrivals can start one exchange, never a queue of interruptions.
+            if (s.Ending || s.Turn != 0 || s.Trigger != null || s.Topic == "monologue") return;
+            s.Trigger = trigger;
+            s.Actor = actor;
+            s.NextLineAt = Math.Min(s.NextLineAt, w.Clock.SimTime + 0.8);
         }
 
         private void Join(DialogueSession s, WorkerAgent a)
@@ -477,7 +492,7 @@ namespace DeepMine
             {
                 DialogueSession s = Sessions[i];
                 PruneParticipants(s);
-                if (s.Participants.Count == 0 || (s.Participants.Count < 2 && s.PendingEvents.Count == 0 && !s.Ending && s.Turn > 0 && s.Topic != "monologue"))
+                if (s.Participants.Count == 0 || (s.Participants.Count < 2 && s.Trigger == null && !s.Ending && s.Turn > 0 && s.Topic != "monologue"))
                 {
                     EndSession(s, true);
                     continue;
@@ -507,7 +522,7 @@ namespace DeepMine
                     sessionOf.Remove(a.Id);
                     continue;
                 }
-                if (a.State == WorkerState.ReturningToCamp && s.LastSpeakerId != a.Id && s.PendingEvents.Count == 0 && s.Participants.Count > 1)
+                if (a.State == WorkerState.ReturningToCamp && s.LastSpeakerId != a.Id && s.Trigger == null && s.Participants.Count > 1)
                 {
                     double dx = a.Motor.X - s.Participants[(i + 1) % s.Participants.Count].Motor.X;
                     double dy = a.Motor.Y - s.Participants[(i + 1) % s.Participants.Count].Motor.Y;
@@ -572,7 +587,8 @@ namespace DeepMine
                 { continue; }
                 nearScratch.Clear();
                 w.Crew.QueryNear(a.Motor.X, a.Motor.Y, GroupRadius, nearScratch);
-                List<WorkerAgent> group = new List<WorkerAgent>();
+                var group = groupScratch;
+                group.Clear();
                 group.Add(a);
                 for (int i = 0; i < nearScratch.Count && group.Count < 4; i++)
                 {
@@ -598,31 +614,27 @@ namespace DeepMine
 
         private string PickTopic(List<WorkerAgent> group)
         {
-            if (topics.Count == 0)
+            if (topics.Length == 0)
             { return "smalltalk"; }
             float total = 0f;
             weightScratch.Clear();
-            for (int i = 0; i < topics.Count; i++)
+            for (int i = 0; i < topics.Length; i++)
             {
                 DialogueTopicDef t = topics[i];
-                if (t.id == "monologue" || t.id == "greeting" || group.Count < t.minParticipants)
+                if ((topics.Length > 1 && t.id == lastTopic) || group.Count < t.minParticipants)
                 {
                     weightScratch.Add(0f);
                     continue;
                 }
                 float wgt = t.baseWeight;
-                if (t.boost != null)
+                foreach (Cond c in boosts[i])
                 {
-                    for (int b = 0; b < t.boost.Length; b++)
+                    for (int g = 0; g < group.Count; g++)
                     {
-                        Cond c = ParseCond(t.boost[b]);
-                        for (int g = 0; g < group.Count; g++)
+                        if (Check(c, group[g], null, null))
                         {
-                            if (Check(c, group[g], null, null))
-                            {
-                                wgt += t.baseWeight;
-                                break;
-                            }
+                            wgt += t.baseWeight;
+                            break;
                         }
                     }
                 }
@@ -630,11 +642,11 @@ namespace DeepMine
                 total += wgt;
             }
             double r = Rng.NextDouble() * total;
-            for (int i = 0; i < topics.Count; i++)
+            for (int i = 0; i < topics.Length; i++)
             {
                 r -= weightScratch[i];
                 if (r <= 0 && weightScratch[i] > 0f)
-                { return topics[i].id; }
+                { return lastTopic = topics[i].id; }
             }
             return topics[0].id;
         }
@@ -682,23 +694,6 @@ namespace DeepMine
             return null;
         }
 
-        private bool MoveAllowed(Move m, DialogueSession s, string trigger)
-        {
-            DialogueMoveDef d = m.Def;
-            if (trigger != null)
-            { return d.trigger == trigger; }
-            if (!string.IsNullOrEmpty(d.trigger))
-            { return false; }
-            if (s.UsedMoves.Contains(d.id))
-            { return false; }
-            string last = s.LastIntent ?? "start";
-            if (!m.After.Contains(last) && !(last != "start" && m.After.Contains("any")))
-            { return false; }
-            if (!string.IsNullOrEmpty(d.topic) && d.topic != "any" && d.topic != s.Topic)
-            { return false; }
-            return true;
-        }
-
         private bool SpeakerAllowed(Move m, DialogueSession s, WorkerAgent speaker, WorkerAgent actor, out WorkerAgent other)
         {
             DialogueMoveDef d = m.Def;
@@ -714,11 +709,6 @@ namespace DeepMine
                     if (speaker != actor)
                     { return false; }
                     break;
-                case "notActor":
-                    if (speaker == actor)
-                    { return false; }
-                    other = actor;
-                    break;
                 case "addressee":
                     if (speaker.Id != s.AddresseeId)
                     { return false; }
@@ -730,23 +720,8 @@ namespace DeepMine
                     { return false; }
                     break;
             }
-            for (int i = 0; i < m.MemoryRefs.Length; i++)
-            {
-                string key = m.MemoryRefs[i];
-                bool willSet = false;
-                if (d.set != null)
-                {
-                    for (int k = 0; k < d.set.Length; k++)
-                    {
-                        if (d.set[k].StartsWith(key + "=", StringComparison.Ordinal))
-                        {
-                            willSet = true;
-                        }
-                    }
-                }
-                if (!willSet && !s.Heard(speaker.Id, key))
-                { return false; }
-            }
+            foreach (string key in m.RequiredWords)
+                if (!s.Heard(speaker.Id, key)) return false;
             for (int i = 0; i < m.Conds.Length; i++)
             {
                 if (!Check(m.Conds[i], speaker, other, s))
@@ -757,51 +732,24 @@ namespace DeepMine
 
         private bool SpeakNext(DialogueSession s, double now)
         {
-            string trigger = null;
-            WorkerAgent actor = null;
-            while (s.PendingEvents.Count > 0)
-            {
-                KeyValuePair<string, WorkerAgent> ev = s.PendingEvents[0];
-                s.PendingEvents.RemoveAt(0);
-                if (ev.Value.Dismissed || !s.Contains(ev.Value))
-                { continue; }
-                trigger = ev.Key;
-                actor = ev.Value;
-                break;
-            }
-            if (TrySpeak(s, now, trigger, actor))
-            { return true; }
-            if (trigger != null)
-            { return TrySpeak(s, now, null, null) || s.Turn > 0; }
-            if (s.Turn > 0 && TryClose(s, now))
-            { return true; }
-            return false;
+            string trigger = s.Trigger;
+            WorkerAgent actor = s.Actor;
+            s.Trigger = null;
+            s.Actor = null;
+            if (actor != null && !actor.Dismissed && s.Contains(actor) &&
+                TrySpeak(s, now, byTrigger[trigger], actor)) return true;
+            return byIntent.TryGetValue(s.LastIntent ?? "start", out var choices) &&
+                TrySpeak(s, now, choices, null);
         }
 
-        private bool TryClose(DialogueSession s, double now)
-        {
-            string saved = s.LastIntent;
-            s.LastIntent = "close";
-            bool ok = TrySpeak(s, now, null, null);
-            if (ok)
-            {
-                s.Ending = true;
-                return true;
-            }
-            s.LastIntent = saved;
-            return false;
-        }
-
-        private bool TrySpeak(DialogueSession s, double now, string trigger, WorkerAgent actor)
+        private bool TrySpeak(DialogueSession s, double now, List<Move> choices, WorkerAgent actor)
         {
             candScratch.Clear();
             weightScratch.Clear();
             float total = 0f;
-            for (int i = 0; i < moves.Count; i++)
+            foreach (Move m in choices)
             {
-                Move m = moves[i];
-                if (!MoveAllowed(m, s, trigger))
-                { continue; }
+                if (m.Def.topic != "any" && m.Def.topic != s.Topic) continue;
                 for (int p = 0; p < s.Participants.Count; p++)
                 {
                     WorkerAgent speaker = s.Participants[p];
@@ -831,9 +779,15 @@ namespace DeepMine
                 }
                 Move m = candScratch[pick].Key;
                 WorkerAgent speaker = candScratch[pick].Value;
-                Dictionary<string, string> pendingSets = new Dictionary<string, string>();
-                ResolveSets(m, s, pendingSets);
-                string text = Render(m, s, speaker, actor, pendingSets);
+                bool ko = w.Defs.Loc.IsKorean;
+                var lines = ko ? m.Korean : m.English;
+                if (lines.Length == 0) lines = ko ? m.English : m.Korean;
+                if (lines.Length == 0) continue;
+                int template = PickIndex(lines.Length, m.LastTemplate);
+                var bank = m.Bank;
+                int word = bank == null ? -1 : PickIndex(bank.Words.Count, bank.Last);
+                string value = bank?.Words.Get(word, ko);
+                string text = Render(lines[template], s, speaker, m.Def.word, value, ko);
                 if (text == null)
                 { continue; }
                 if (recentSet.Contains(text) && attempt < 3)
@@ -841,114 +795,42 @@ namespace DeepMine
                     RepeatsAvoided++;
                     continue;
                 }
-                Commit(s, m, speaker, actor, text, pendingSets, now);
+                m.LastTemplate = template;
+                if (bank != null) bank.Last = word;
+                Commit(s, m, speaker, text, value, now);
                 return true;
             }
             return false;
         }
 
-        private void ResolveSets(Move m, DialogueSession s, Dictionary<string, string> output)
+        // Draw uniformly from all indices except the previous choice, in one roll.
+        private int PickIndex(int count, int previous)
         {
-            if (m.Def.set == null)
-            { return; }
-            bool ko = w.Defs.Loc.IsKorean;
-            ResumeTextData t = w.Defs.ResumeText;
-            for (int i = 0; i < m.Def.set.Length; i++)
-            {
-                string entry = m.Def.set[i];
-                int eq = entry.IndexOf('=');
-                if (eq <= 0)
-                { continue; }
-                string key = entry.Substring(0, eq);
-                string val = entry.Substring(eq + 1);
-                if (val == "$food")
-                {
-                    val = PickDifferent(t.foods, ko, s, "food");
-                }
-                else if (val == "$drink")
-                {
-                    val = PickDifferent(t.drinks, ko, s, "drink");
-                }
-                else if (val == "$game")
-                {
-                    val = PickDifferent(t.games, ko, s, "game");
-                }
-                output[key] = val;
-            }
+            if (count <= 1) return 0;
+            if (previous < 0 || previous >= count) return Rng.Range(0, count);
+            int index = Rng.Range(0, count - 1);
+            return index < previous ? index : index + 1;
         }
 
-        private string PickDifferent(LocList list, bool ko, DialogueSession s, string avoidKey)
+        private string Render(Part[] parts, DialogueSession s, WorkerAgent speaker, string key, string word, bool ko)
         {
-            if (list == null || list.Count == 0)
-            { return "?"; }
-            string avoid;
-            s.Memory.TryGetValue(avoidKey, out avoid);
-            for (int k = 0; k < 6; k++)
+            if (parts.Length == 1 && parts[0].Token == null) return parts[0].Literal;
+            var other = FindById(s, s.LastSpeakerId);
+            lineBuffer.Clear();
+            foreach (Part part in parts)
             {
-                string v = list.Get(Rng.Range(0, list.Count), ko);
-                if (v != avoid)
-                { return v; }
+                lineBuffer.Append(part.Literal);
+                if (part.Token == null) continue;
+                string value = part.Token == key ? word : Resolve(part.Token, s, speaker, other, ko);
+                if (string.IsNullOrEmpty(value)) return null;
+                lineBuffer.Append(ko && part.Particle != null ? KoreanText.Attach(value, part.Particle) : value);
             }
-            return list.Get(0, ko);
+            return lineBuffer.ToString();
         }
 
-        private string Render(Move m, DialogueSession s, WorkerAgent speaker, WorkerAgent actor, Dictionary<string, string> sets)
+        private string Resolve(string token, DialogueSession s, WorkerAgent self, WorkerAgent other, bool ko)
         {
-            bool ko = w.Defs.Loc.IsKorean;
-            string[] arr = ko ? m.Def.ko : m.Def.en;
-            if (arr == null || arr.Length == 0)
-            {
-                arr = ko ? m.Def.en : m.Def.ko;
-            }
-            if (arr == null || arr.Length == 0)
-            { return null; }
-            string template = arr[Rng.Range(0, arr.Length)];
-            WorkerAgent other = FindById(s, s.LastSpeakerId);
-            if (other == null || other == speaker)
-            {
-                other = actor != null && actor != speaker ? actor : FindById(s, s.PrevSpeakerId);
-            }
-            StringBuilder sb = new StringBuilder();
-            int i = 0;
-            while (i < template.Length)
-            {
-                char c = template[i];
-                if (c != '{')
-                {
-                    sb.Append(c);
-                    i++;
-                    continue;
-                }
-                int j = template.IndexOf('}', i);
-                if (j < 0)
-                {
-                    sb.Append(template.Substring(i));
-                    break;
-                }
-                string token = template.Substring(i + 1, j - i - 1);
-                string particle = null;
-                int bar = token.IndexOf('|');
-                if (bar >= 0)
-                {
-                    particle = token.Substring(bar + 1);
-                    token = token.Substring(0, bar);
-                }
-                string value = Resolve(token, s, speaker, other, sets, ko);
-                if (value == null)
-                { return null; }
-                sb.Append(ko && particle != null ? KoreanText.Attach(value, particle) : value);
-                i = j + 1;
-            }
-            return sb.ToString();
-        }
-
-        private string Resolve(string token, DialogueSession s, WorkerAgent self, WorkerAgent other, Dictionary<string, string> sets, bool ko)
-        {
-            string v;
-            if (sets.TryGetValue(token, out v))
-            { return v; }
-            if (s.Memory.TryGetValue(token, out v))
-            { return v; }
+            if (s.Memory.TryGetValue(token, out var v)) return v;
             ResumeTextData t = w.Defs.ResumeText;
             switch (token)
             {
@@ -988,37 +870,21 @@ namespace DeepMine
             }
         }
 
-        private void Commit(DialogueSession s, Move m, WorkerAgent speaker, WorkerAgent actor, string text, Dictionary<string, string> sets, double now)
+        private void Commit(DialogueSession s, Move m, WorkerAgent speaker, string text, string word, double now)
         {
-            foreach (KeyValuePair<string, string> kv in sets)
+            if (word != null)
             {
-                s.Memory[kv.Key] = kv.Value;
-                s.HeardBy[kv.Key] = new HashSet<int>();
-            }
-            for (int i = 0; i < m.MemoryRefs.Length; i++)
-            {
-                HashSet<int> set;
-                if (!s.HeardBy.TryGetValue(m.MemoryRefs[i], out set))
-                { continue; }
-                for (int p = 0; p < s.Participants.Count; p++)
-                {
-                    set.Add(s.Participants[p].Id);
-                }
-            }
-            foreach (KeyValuePair<string, string> kv in sets)
-            {
-                HashSet<int> set = s.HeardBy[kv.Key];
-                for (int p = 0; p < s.Participants.Count; p++)
-                {
-                    set.Add(s.Participants[p].Id);
-                }
+                s.Memory[m.Def.word] = word;
+                var listeners = new HashSet<int>();
+                foreach (var worker in s.Participants) listeners.Add(worker.Id);
+                s.HeardBy[m.Def.word] = listeners;
             }
             if (s.LastSpeakerId >= 0 && s.LastSpeakerId != speaker.Id)
             {
                 AddIntimacy(s.LastSpeakerId, speaker.Id, 0.8f);
             }
             s.UsedMoves.Add(m.Def.id);
-            s.AddresseeId = m.Def.speaker == "notActor" && actor != null ? actor.Id : s.LastSpeakerId;
+            s.AddresseeId = s.LastSpeakerId;
             s.PrevSpeakerId = s.LastSpeakerId;
             s.LastSpeakerId = speaker.Id;
             s.LastIntent = m.Def.intent;
@@ -1026,7 +892,7 @@ namespace DeepMine
             s.Newcomers.Remove(speaker.Id);
             float duration = Math.Min(6.5f, 2.2f + text.Length * 0.07f);
             s.NextLineAt = now + duration + Rng.Range(0.35f, 1.1f);
-            if (m.Def.ends)
+            if (m.Def.ends || s.Turn >= 3 || s.Topic == "monologue")
             {
                 s.Ending = true;
             }
@@ -1046,11 +912,10 @@ namespace DeepMine
             {
                 Log.RemoveAt(0);
             }
-            recentTexts.Enqueue(text);
-            recentSet.Add(text);
-            while (recentTexts.Count > 60)
+            if (recentSet.Add(text))
             {
-                recentSet.Remove(recentTexts.Dequeue());
+                recentTexts.Enqueue(text);
+                if (recentTexts.Count > 60) recentSet.Remove(recentTexts.Dequeue());
             }
             LinesSpoken++;
             if (LineSpoken != null)
@@ -1064,6 +929,7 @@ namespace DeepMine
             Sessions.Clear();
             sessionOf.Clear();
             cooldownUntil.Clear();
+            lastTopic = null;
         }
     }
 }

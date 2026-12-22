@@ -14,50 +14,108 @@ namespace DeepMine.Tests
         [UnityTest]
         public IEnumerator SpokenLineShowsBubbleOnScreen()
         {
+            bool previous = GameBootstrap.TestMode;
+            bool background = Application.runInBackground;
             GameBootstrap.TestMode = true;
-            SceneManager.LoadScene("Assets/DeepMinePrototype/Scenes/Main.unity");
-            for (int i = 0; i < 10; i++)
+            Application.runInBackground = true;
+            try
             {
-                yield return null;
-            }
-            GameWorld w = GameBootstrap.Instance.World;
-            // The test window is small (480 px high): one zoom step out so the space above the heads is on screen.
-            GameBootstrap.Instance.CameraCtl.ZoomIndex = 3;
-            // The mine opens on the camp picture; at this closer zoom the camera follows the miner. Let it get there.
-            yield return new WaitForSecondsRealtime(1.5f);
-            System.Collections.Generic.List<WorkerAgent> g = new System.Collections.Generic.List<WorkerAgent>();
-            for (int i = 0; i < 2; i++)
-            {
-                WorkerAgent a = DebugWorldTools.SpawnWorker(w, w.Player.Motor.X + 0.2 + i * 0.5, 0.0);
-                w.Crew.StopWork(a);
-                a.Mood.hunger = 95f;
-                g.Add(a);
-            }
-            yield return null;
-            yield return null;
-            long before = w.Dialogue.LinesSpoken;
-            w.Dialogue.ForceSession(g, "food");
-            float until = Time.realtimeSinceStartup + 6f;
-            while (w.Dialogue.LinesSpoken == before && Time.realtimeSinceStartup < until)
-            {
-                yield return null;
-            }
-            yield return null;
-            Assert.Greater(w.Dialogue.LinesSpoken, before, "a line was spoken");
-            RectTransform bubble = null;
-            foreach (RectTransform rt in Object.FindObjectsByType<RectTransform>(FindObjectsSortMode.None))
-            {
-                if (rt.name == "Bubble" && rt.gameObject.activeInHierarchy)
+                SceneManager.LoadScene("Assets/DeepMinePrototype/Scenes/Main.unity");
+                for (int i = 0; i < 24; ++i) yield return null;
+                var host = GameBootstrap.Instance;
+                Assert.IsFalse(host.AutosaveEnabled);
+                Assert.AreNotEqual(System.IO.Path.GetFullPath(SaveSystem.DefaultDirectory),
+                    System.IO.Path.GetFullPath(GameBootstrap.ActiveSaveDir));
+                host.CloseMainMenu();
+                host.SetLanguage(Language.Korean);
+                host.SetSpeed(1);
+                if (host.IsPaused) host.TogglePause();
+                var w = host.World;
+                Assert.AreEqual(StagePhase.Hub, w.StagePhase);
+                Assert.Zero(w.Crew.Count);
+                if (!w.TimedShifts) w.EnableTimedShifts();
+                w.StartStage();
+                float until = Time.realtimeSinceStartup + 30f;
+                while ((host.Hud.Front.StageFading || host.Hud.Front.StageHubOpen) &&
+                       Time.realtimeSinceStartup < until) yield return null;
+                Assert.IsTrue(w.OnShift && w.StagePhase == StagePhase.Running && !w.DispatchOnly);
+                Assert.IsTrue(host.Hud.ChromeVisible && host.BubblesEnabled);
+                host.CameraCtl.ZoomIndex = 3;
+                yield return new WaitForSecondsRealtime(1.5f);
+
+                // Let the camera register both speakers before the first line.
+                var pair = new System.Collections.Generic.List<WorkerAgent>();
+                w.Dialogue.Enabled = false;
+                for (int i = 0; i < 2; ++i)
                 {
-                    bubble = rt;
+                    var worker = DebugWorldTools.SpawnWorker(w, w.Player.Motor.X + (i == 0 ? -1.1 : 1.1), 0);
+                    w.Crew.StopWork(worker);
+                    worker.Mood.hunger = 95f;
+                    pair.Add(worker);
                 }
+                yield return null;
+                yield return null;
+                w.Dialogue.Enabled = true;
+                Assert.IsTrue(pair[0].Visible && pair[1].Visible);
+                long before = w.Dialogue.LinesSpoken;
+                int start = w.Dialogue.Log.Count;
+                var session = w.Dialogue.ForceSession(pair, "food");
+                var folder = GameBootstrap.Arg("-dmLobbyFrames");
+                if (!string.IsNullOrEmpty(folder)) System.IO.Directory.CreateDirectory(folder);
+                var camera = ViewSize.Offscreen ? host.CameraCtl.Cam : null;
+                var corners = new Vector3[4];
+                int previousSpeaker = -1;
+                for (int turn = 0; turn < 3; ++turn)
+                {
+                    until = Time.realtimeSinceStartup + (turn == 0 ? 6f : 20f);
+                    while (w.Dialogue.Log.Count <= start + turn && Time.realtimeSinceStartup < until)
+                        yield return null;
+                    Assert.Greater(w.Dialogue.LinesSpoken, before + turn, "a line was spoken");
+                    var line = w.Dialogue.Log[start + turn];
+                    Assert.AreEqual(session.Id, line.SessionId);
+                    Assert.AreEqual("food", line.Topic);
+                    if (turn == 0) Assert.AreEqual("complain_hunger", line.Intent);
+                    Assert.IsTrue(line.SpeakerId == pair[0].Id || line.SpeakerId == pair[1].Id);
+                    Assert.AreNotEqual(previousSpeaker, line.SpeakerId, line.Text);
+                    previousSpeaker = line.SpeakerId;
+
+                    // A pooled, invisible bubble or a previous speaker's line cannot pass.
+                    yield return new WaitForSecondsRealtime(.2f);
+                    Canvas.ForceUpdateCanvases();
+                    UnityEngine.UI.Text label = null;
+                    foreach (var group in Object.FindObjectsByType<CanvasGroup>())
+                    {
+                        if (group.name != "Bubble" || !group.isActiveAndEnabled || group.alpha < .99f) continue;
+                        var text = group.GetComponentInChildren<UnityEngine.UI.Text>();
+                        if (text == null || !text.isActiveAndEnabled || text.text != line.Text) continue;
+                        label = text;
+                        var bubble = group.GetComponent<RectTransform>();
+                        bubble.GetWorldCorners(corners);
+                        foreach (var corner in corners)
+                        {
+                            var point = RectTransformUtility.WorldToScreenPoint(camera, corner);
+                            Assert.That(point.x, Is.InRange(0f, (float)ViewSize.Width), line.Text);
+                            Assert.That(point.y, Is.InRange(0f, (float)ViewSize.Height), line.Text);
+                        }
+                        break;
+                    }
+                    Assert.IsNotNull(label, "Missing visible speech bubble for " + line.Text);
+                    Assert.That(label.cachedTextGenerator.lineCount, Is.InRange(1, 2), line.Text);
+                    Assert.LessOrEqual(label.preferredHeight, label.rectTransform.rect.height + 1f, line.Text);
+                    if (!string.IsNullOrEmpty(folder))
+                        ViewSize.Capture(System.IO.Path.Combine(folder, $"dialogue-food-{turn + 1}.png"));
+                }
+                until = Time.realtimeSinceStartup + 20f;
+                while (w.Dialogue.Sessions.Contains(session) && Time.realtimeSinceStartup < until)
+                    yield return null;
+                Assert.IsFalse(w.Dialogue.Sessions.Contains(session));
+                Assert.AreEqual(3, session.Turn, "Food talk ends after the answer");
             }
-            GameBootstrap.TestMode = false;
-            Assert.IsNotNull(bubble, "speech bubble is active");
-            Vector3[] corners = new Vector3[4];
-            bubble.GetWorldCorners(corners);
-            Assert.That(corners[0].x, Is.InRange(0f, Screen.width), "bubble inside the screen");
-            Assert.That(corners[0].y, Is.InRange(0f, Screen.height), "bubble inside the screen");
+            finally
+            {
+                GameBootstrap.TestMode = previous;
+                Application.runInBackground = background;
+            }
         }
 
         [UnityTest]
