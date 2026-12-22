@@ -56,6 +56,35 @@ namespace DeepMine.Tests
         }
 
         [Test]
+        public void DispatchCountsLooseOreOnceAndExcludesThePreviousBag()
+        {
+            var w = Mine(false);
+            w.EnableTimedShifts();
+            Assert.AreEqual(1, w.Crew.Count);
+            var worker = w.Crew.Workers[0];
+            Assert.IsTrue(worker.Backpack.IsEmpty);
+            for (int day = 1; day <= 2; day++)
+            {
+                long openingStock = w.Market.Grams();
+                long openingBag = worker.Backpack.MassGrams;
+                Assert.IsTrue(w.StartDispatch());
+                for (int tick = 0; tick < w.ShiftLength * 60; tick++)
+                {
+                    w.Tick(1f / 60);
+                    w.Market.Advance(1d / 60);
+                    w.AdvanceBathhouse(1d / 60);
+                    w.AdvanceShiftClock(1d / 60);
+                }
+                Assert.IsTrue(w.ShiftPending);
+                var row = w.ShiftLedger.workers[0];
+                Assert.Greater(row.depositedGrams, 0);
+                Assert.AreEqual(w.Market.Grams() - openingStock, row.depositedGrams);
+                Assert.AreEqual(row.depositedGrams + worker.Backpack.MassGrams - openingBag, row.minedGrams);
+                w.DismissShiftReport();
+            }
+        }
+
+        [Test]
         public void DefaultCalendarUsesOneMinuteOnceThenTwoMinutesEvenAfterReload()
         {
             var w = Mine(false);

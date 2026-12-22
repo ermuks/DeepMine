@@ -80,7 +80,7 @@ try {
         $result = ([xml](Get-Content -Raw -LiteralPath "$val/EditMode.xml")).'test-run'
         if ($result.result -ne 'Passed' -or [int]$result.passed -lt 1) { throw 'Check EditMode.xml' }
         $calendar = $result.SelectNodes(".//test-case[contains(@fullname,'.WorkShiftTests.') and @result='Passed']")
-        if ($calendar.Count -lt 10) { throw 'Missing work shift or legacy save coverage in EditMode.xml' }
+        if ($calendar.Count -lt 11) { throw 'Missing work shift or legacy save coverage in EditMode.xml' }
         Write-Host "Passed $($result.passed) edit mode tests."
         $motion = 'CameraStaysOnTheGridWhileTheWalkingMinerMovesThroughFractionalPixels;SwingMovesTheSamePickSpriteThroughFractionalAngles'
         $motionArgs = $editor + ' -runTests -testPlatform PlayMode -testFilter "' + $motion + '" -testResults "' + $val + '/Motion.xml"'

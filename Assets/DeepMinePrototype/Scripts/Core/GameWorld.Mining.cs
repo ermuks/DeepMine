@@ -35,8 +35,6 @@ namespace DeepMine
                 {
                     RecordGearStrike(worker, shape, r);
                     worker.ShiftMinedGrams+=r.MassAdded;
-                    var row = ShiftRow(worker);
-                    if (row != null) row.minedGrams += r.MassAdded;
                     Crew.Colony.NoteStrike(worker);
                 }
             }
@@ -59,11 +57,19 @@ namespace DeepMine
                 long bx1;
                 long by1;
                 shape.Bounds(out bx0, out by0, out bx1, out by1);
+                long beforeSweep = a.Backpack.MassGrams;
                 a.LifetimeCellsMined += Mining.Sweep(bx0, by0, bx1, by1, a.Gate, pay ? null : a.Backpack, committed: StageRules,
                     directPickaxe: a.IsPlayer && a.ToolId == "pickaxe", payout: pay ? r : null,
                     preserveMelt: StageRules && !a.IsPlayer && Generator.MagmaEnabled &&
                         by0 - Math.Max(Mining.SweepMarginCells, Mining.SweepThinCells + 2) - 1 <= -Generator.MagmaMinDepthCells
                         ? Generator.MagmaMaterial : WorldConstants.Air);
+                // Sweep puts loose ore directly into the bag, outside the strike result.
+                // Count only this strike's gain so carried cargo cannot inflate a new day.
+                if (OnShift && a is WorkerAgent miner)
+                {
+                    var row = ShiftRow(miner);
+                    if (row != null) row.minedGrams += r.MassAdded + (a.Backpack.MassGrams - beforeSweep);
+                }
                 RecordMiningDepth((bx0 + bx1) / 2, r.MinCellY);
                 if (pay)
                 {
