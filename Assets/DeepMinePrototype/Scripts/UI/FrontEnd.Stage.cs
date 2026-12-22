@@ -120,7 +120,7 @@ namespace DeepMine
         /// <summary>Esc's target: the preparation screen has a full-screen page (skills, resumes) open over it.</summary>
         public bool StagePageOpen
         {
-            get { return MarketOpen || BathhouseOpen || WorkshopOpen || StaffOpen || SkillWebOpen || resumeRoot != null || OilEndingOpen || RelicBookOpen || LampOpen; }
+            get { return ShiftReportOpen || MarketOpen || BathhouseOpen || WorkshopOpen || StaffOpen || SkillWebOpen || resumeRoot != null || OilEndingOpen || RelicBookOpen || LampOpen; }
         }
 
         public bool StageFading
@@ -131,6 +131,7 @@ namespace DeepMine
         /// <summary>Escape between digs: closes the card, then the web. True if it did something.</summary>
         public bool StageBack()
         {
+            if (ShiftReportOpen) { CloseShiftReport(); return true; }
             if (PlacingCrewSign) { CancelCrewSign(); return true; }
             if (MarketOpen) { CloseMarket(); MineAudio.Cue("back"); return true; }
             if (BathhouseOpen) { CloseBathhouse(); MineAudio.Cue("back"); return true; }
@@ -208,9 +209,10 @@ namespace DeepMine
             }
             if (hubRoot != null)
             {
+                TryOpenShiftReport();
                 // A sheet, the main menu or a full-screen page opens over the buttons: they step aside while it is up.
                 bool sheet = hud.Panels.Open != PanelId.None || SystemOpen || host.MenuOpen ||
-                    (StagePageOpen && !StaffOpen && !BathhouseOpen && !MarketOpen);
+                    (StagePageOpen && !StaffOpen && !BathhouseOpen && !MarketOpen && !ShiftReportOpen);
                 if (sheet != hubHiddenForSheet)
                 {
                     hubHiddenForSheet = sheet;
@@ -221,7 +223,7 @@ namespace DeepMine
                         RefreshHubUnlock();
                     }
                 }
-                if (!sheet && !Commuting)
+                if (!sheet && !Commuting && !ShiftReportOpen)
                 {
                     if (w.ContinuousMining) TickMineReport(dt);
                     TickOffice(dt);
@@ -396,7 +398,9 @@ namespace DeepMine
                 Symbol(activityIcons, "pickaxe", 0, 1);
                 Symbol(activityIcons, "backpack", 78, 1);
                 recoveryIcon = Symbol(activityIcons, "heart", 156, 1);
-                earningsIcon = Symbol(top, "coin", 454, 33);
+                earningsIcon = Symbol(top, w.TimedShifts ? "clock" : "coin", 454, 33);
+                officeWasOnShift = w.OnShift;
+                officeClockSeconds = -1;
                 haulCount = FieldText(activityIcons, "", 108, 0, 46, 28, Theme.F18, Theme.Bone);
                 recoveryCount = FieldText(activityIcons, "", 186, 0, 46, 28, Theme.F18, Theme.Bone);
                 hubIncomeLabel.name = "Office crew activity";
@@ -483,6 +487,17 @@ namespace DeepMine
         private void PaintCrewReport()
         {
             const float left = 200 + StripBar + 12;
+            if (w.TimedShifts && !w.OnShift)
+            {
+                activityIcons.gameObject.SetActive(false);
+                earningsIcon.enabled = false;
+                hubIncomeLabel.alignment = hubIncome.alignment = TextAnchor.MiddleCenter;
+                UiKit.TopLeft(hubIncomeLabel.rectTransform, left, 5, 260, 28);
+                UiKit.TopLeft(hubIncome.rectTransform, left, 33, 260, 27);
+                hubIncomeLabel.text = w.ShiftPending ? ColonyText("근무 종료", "Off duty", "勤務終了") :
+                    ColonyText("근무 준비", "Before work", "出勤準備");
+                return;
+            }
             activityIcons.gameObject.SetActive(!reportNames);
             earningsIcon.enabled = !reportNames;
             hubIncomeLabel.alignment = hubIncome.alignment = reportNames ? TextAnchor.MiddleCenter : TextAnchor.MiddleLeft;
@@ -528,7 +543,8 @@ namespace DeepMine
                 PaintCrewReport();
                 observeCrew.SetInteractable(w.Crew.ActiveCount > reportRecovering);
             }
-            if (reportWallet != w.Wallet.BalanceCents || reportIncome != w.StageEarnedCents)
+            if (reportWallet != w.Wallet.BalanceCents || reportIncome != w.StageEarnedCents ||
+                (w.TimedShifts && officeClockSeconds != (int)Math.Ceiling(w.ShiftRemaining)))
                 RefreshHubSales();
 
             // The crew can find the oil while the owner stays at the desk.
@@ -548,6 +564,7 @@ namespace DeepMine
 
         private void HideHub()
         {
+            HideShiftReport();
             pendingPromotionReview=null;
             CloseMarket();
             CloseBathhouse();
@@ -590,6 +607,13 @@ namespace DeepMine
             {
                 reportWallet = w.Wallet.BalanceCents;
                 reportIncome = w.StageEarnedCents;
+                if (w.TimedShifts)
+                {
+                    officeClockSeconds = (int)Math.Ceiling(w.ShiftRemaining);
+                    hubIncome.text = ShiftDayLabel() + "    " + UiFmt.Clock(officeClockSeconds);
+                    hubIncome.color = w.OnShift && officeClockSeconds <= 10 ? Theme.Amber : Theme.Info;
+                    return;
+                }
                 hubIncome.text = (reportNames ? loc.T("stage.shift_income") + "   " : "") + "+" + UiFmt.Money(reportIncome);
                 hubIncome.color = reportIncome > 0 ? Theme.Positive : Theme.Mid;
                 return;

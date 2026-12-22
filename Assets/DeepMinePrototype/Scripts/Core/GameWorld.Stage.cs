@@ -160,7 +160,7 @@ namespace DeepMine
         public bool FinalStage => StageRules && StageNumber >= FinalStageNumber;
         public bool OilPipeInstalled => StageRules && GoalReached;
         public bool CanInstallOilPipe => FinalStage && StagePhase == StagePhase.Hub &&
-            StageCleared && OilFieldReached && !OilPipeInstalled;
+            StageCleared && OilFieldReached && !OilPipeInstalled && !ShiftPending;
 
         /// <summary>The wellhead taps the reservoir under the last diggable row.
         /// The discovery and this free, permanent installation are separate milestones.
@@ -583,7 +583,11 @@ namespace DeepMine
             if (stage == null || StagePhase != StagePhase.Hub)
             { return; }
             UnlockBreakthrough();
-            if (ContinuousMining) { EnterField(false); return; }
+            if (ContinuousMining)
+            {
+                if (!TimedShifts || OnShift || BeginWorkShift()) EnterField(false);
+                return;
+            }
             if (StageCleared && NextStageUnlocked)
             {
                 ClearSignPlacement();

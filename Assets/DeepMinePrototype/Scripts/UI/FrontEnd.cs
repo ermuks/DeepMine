@@ -392,8 +392,11 @@ namespace DeepMine
         private void StageLesson(int step)
         {
             RectTransform destination = null;
-            bool door = w.ContinuousMining && step >= 0 && step <= TutorialController.Dig &&
-                !w.HasLeftOffice && StageHubOpen && !StagePageOpen;
+            // A first day may end with a partial pack and nothing in storage.
+            // Guide the next trip until an actual market sale is possible.
+            bool door = w.ContinuousMining && StageHubOpen && !StagePageOpen && step >= 0 &&
+                ((step <= TutorialController.Dig && (!w.HasLeftOffice || ReadyForShift)) ||
+                 (ReadyForShift && step == TutorialController.Sell && w.Market.Grams() == 0));
             if ((door || step >= TutorialController.Sell) && !host.MenuOpen && !SystemOpen && !ConfirmOpen &&
                 !stageBusy && !OilEndingOpen && !ColonyMapOpen &&
                 hud.Panels.Open == PanelId.None && hud.ChromeVisible && !w.ReturningToPost)

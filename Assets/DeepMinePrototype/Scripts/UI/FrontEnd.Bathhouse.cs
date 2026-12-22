@@ -341,8 +341,11 @@ namespace DeepMine
             v.Scene.sprite=MineArt.BathhouseScene(level,SteamFrame,guest);
             v.Fill.Set(BathFraction);
             string clock=UiFmt.Clock((int)Math.Ceiling(w.BathhouseSecondsLeft));
-            BathLine(v.Progress,ColonyText("충전   ","Refill   ","補充   ")+clock);
-            BathLine(v.Speed, BathRate(level)+"    ·    "+ColonyText("배속 제외","Ignores game speed","倍速なし"));
+            BathLine(v.Progress,(ReadyForShift ? ColonyText("대기   ","Paused   ","待機   ") :
+                ColonyText("충전   ","Refill   ","補充   "))+clock);
+            BathLine(v.Speed, BathRate(level)+"    ·    "+(w.TimedShifts ?
+                ColonyText("근무 중 · 배속 제외","On shift · Real time","勤務中 · 倍速なし") :
+                ColonyText("배속 제외","Ignores game speed","倍速なし")));
             v.Cost=GameWorld.BathhouseCost(level+1);
             v.Upgrade.Rt.name=v.Upgraded?"Bath upgraded":"Bath upgrade";
             v.Upgrade.Rt.gameObject.SetActive(!full || v.Upgraded);
@@ -504,7 +507,9 @@ namespace DeepMine
             }
             else v.Selected.text="";
             v.Watch.Rt.gameObject.SetActive(any);
-            v.Watch.SetInteractable(any && CanWatchWorker(a) && !w.ReturningToPost);
+            v.Watch.SetText(ReadyForShift ? ColonyText("파견 후 따라보기","Send & watch","派遣して追う") :
+                ColonyText("현장 따라보기","Watch at work","現場を追う"));
+            v.Watch.SetInteractable(!w.ShiftPending && any && CanWatchWorker(a) && !w.ReturningToPost);
             v.Grade.SetSelected(!v.ToPromotion,true);
             v.Rank.SetSelected(v.ToPromotion,true);
             v.Grade.SetInteractable(any && !capped);
@@ -594,6 +599,7 @@ namespace DeepMine
             if(!BathReady || w.ReturningToPost || !w.DispatchOnly) return;
             var a=bath.Target;
             if(!CanWatchWorker(a) || w.Crew.Get(a.Id)!=a || !w.StartDispatch()) return;
+            if(w.TimedShifts && host.IsPaused) host.TogglePause();
             stageSeen=w.StagePhase;
             CloseBathhouse();
             HideHub();

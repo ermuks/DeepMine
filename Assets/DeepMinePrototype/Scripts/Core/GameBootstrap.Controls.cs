@@ -126,7 +126,7 @@ namespace DeepMine
             bool confirm = hud.Front.ConfirmOpen;
             bool text = hud.KeyboardCaptured;
             ApplyFollowHold(InputGate.GameInputBlocked(menuOpen, system, confirm, text));
-            if (hud.Front.StaffOpen || hud.Front.WorkshopOpen || hud.Front.OilEndingOpen || hud.Front.MarketOpen)
+            if (hud.Front.StaffOpen || hud.Front.WorkshopOpen || hud.Front.OilEndingOpen || hud.Front.MarketOpen || hud.Front.ShiftReportOpen)
             {
                 if (!text && input.Cancel.WasPressedThisFrame()) hud.Front.StageBack();
                 return;

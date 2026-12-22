@@ -81,6 +81,8 @@ namespace DeepMine
             crewDeliveries.TryGetValue(serial, out int n);
             crewDeliveries[serial] = n + 1;
             if (CrewMastery(a.Resume) == old) return;
+            var row = ShiftRow(a);
+            if (row != null) row.masteryAfter = CrewMastery(a.Resume);
             LastCrewPromotion = a;
             CrewPromotions++;
             ApplyWorkerStats(a);
@@ -252,6 +254,8 @@ namespace DeepMine
         internal void CreditRelay(WorkerAgent donor)
         {
             CrewRelayCount++;
+            var row = ShiftRow(donor);
+            if (row != null) ++row.handoffs;
             CreditDelivery(donor);
         }
 

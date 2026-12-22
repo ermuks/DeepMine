@@ -38,6 +38,8 @@ namespace DeepMine
         private RectTransform depthFill;
         private UiTip depthTip;
         private RectTransform timeChip;
+        private RectTransform shiftClockFill;
+        private int lastShiftSecond = -1;
         private Image weatherIcon;
         private Text timeText;
         private UiTip timeTip;
@@ -206,6 +208,15 @@ namespace DeepMine
             UiKit.TopLeft(timeChip, 0f, 0f, ChipPad + Theme.IconInline + ChipGap + timeWidth + ChipPad, ChipHeight);
             timeTip = UiTip.Set(time.gameObject, null);
             timeTip.Provider = this;
+            if (w.TimedShifts)
+            {
+                // One clock only. Keep the chip's width and the rest of the HUD fixed.
+                weatherIcon.sprite = UiKit.Ic("clock", Theme.IconInline);
+                var remaining = UiKit.Flat("Time remaining", timeChip, Theme.Info);
+                remaining.raycastTarget = false;
+                shiftClockFill = remaining.rectTransform;
+                UiKit.TopLeft(shiftClockFill, ChipPad, ChipHeight - 7, 0, 3);
+            }
         }
 
         /// <summary>
@@ -446,6 +457,19 @@ namespace DeepMine
                 depthStage = w.StageNumber;
                 SetDepthFill(w.StageProgress);
             }
+            if (shiftClockFill != null)
+            {
+                int seconds = (int)Math.Ceiling(w.ShiftRemaining);
+                if (seconds != lastShiftSecond)
+                {
+                    lastShiftSecond = seconds;
+                    timeText.text = UiFmt.Clock(seconds);
+                    timeText.color = weatherIcon.color = seconds <= 10 ? Theme.Amber : Theme.Bone;
+                    shiftClockFill.sizeDelta = new Vector2(Mathf.Round((timeChip.sizeDelta.x - 2 * ChipPad) *
+                        Mathf.Clamp01((float)seconds / Math.Max(1, w.ShiftLength))), 3);
+                }
+                return;
+            }
             int minute = Mathf.Clamp((int)w.Clock.MinuteOfDay, 0, 1439);
             if (minute != lastMinute)
             {
@@ -581,6 +605,17 @@ namespace DeepMine
 
         private void FillTimeTip()
         {
+            if (w.TimedShifts)
+            {
+                if (tipDay == w.ShiftDay) return;
+                tipDay = w.ShiftDay;
+                bool ja = loc.Current == Language.Japanese;
+                timeTip.Title = loc.IsKorean ? $"{tipDay}일 차 · 퇴근까지" :
+                    ja ? $"{tipDay}日目 · 退勤まで" : $"Day {tipDay} · Time left";
+                timeTip.Desc = (loc.IsKorean ? "근무 시간  " : ja ? "勤務時間  " : "Shift length  ") +
+                    UiFmt.Clock(w.ShiftLength) + (loc.IsKorean ? "  ·  배속 무관" : ja ? "  ·  倍速の影響なし" : "  ·  Real time");
+                return;
+            }
             int day = w.Clock.Day;
             WeatherKind weather = w.Environment.Current;
             if (day == tipDay && weather == tipWeather)

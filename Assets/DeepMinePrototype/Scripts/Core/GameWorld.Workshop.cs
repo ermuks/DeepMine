@@ -88,7 +88,12 @@ namespace DeepMine
         public bool StartDispatch()
         {
             if (!StageRules || StagePhase != StagePhase.Hub || Crew.ActiveCount == 0) return false;
-            if (ContinuousMining) { EnterField(true); return DispatchOnly; }
+            if (ContinuousMining)
+            {
+                if (TimedShifts && !OnShift && !BeginWorkShift()) return false;
+                EnterField(true);
+                return DispatchOnly;
+            }
             shop.dispatch = true;
             shop.joined = false;
             StartStage();

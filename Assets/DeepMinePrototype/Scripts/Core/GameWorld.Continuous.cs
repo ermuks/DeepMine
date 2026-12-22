@@ -8,7 +8,7 @@ namespace DeepMine
         // A location change is not a reset of the simulation. The historical
         // shift rules remain available to legacy campaign and replay fixtures.
         public bool ContinuousMining { get; }
-        public bool MineRunning => ContinuousMining || StagePhase == StagePhase.Running;
+        public bool MineRunning => ContinuousMining ? !TimedShifts || OnShift : StagePhase == StagePhase.Running;
         public int RecoveringCrew => recovery.Count;
         private readonly Dictionary<int, double> recovery = new Dictionary<int, double>();
         private const double RecoverySeconds = 30;
@@ -60,13 +60,13 @@ namespace DeepMine
             StageStarted?.Invoke();
         }
 
-        private void EnterOffice(StageEnd reason)
+        private void EnterOffice(StageEnd reason, bool unload = true)
         {
             stageEndAsked = returningFromField = false;
             if (!DispatchOnly)
                 parkedPost = reason == StageEnd.Returned ? PlayerParkingPost : -1;
             shop.dispatch = shop.joined = false;
-            if (reason == StageEnd.Returned && !Player.Backpack.IsEmpty) SellBackpack(Player, null);
+            if (unload && reason == StageEnd.Returned && !Player.Backpack.IsEmpty) SellBackpack(Player, null);
             Player.CancelAll(this);
             Player.EndStageActions();
             Player.Motor.Stop(this, Player);
@@ -163,6 +163,9 @@ namespace DeepMine
             checkResumedCave = true;
             foreach (var a in Crew.Workers)
             {
+                // SaveSystem applied stats before the four-person teams existed.
+                // Rebuild the designated porter's normal capacity after assigning roles.
+                if (saved != null && a.IsPorter) ApplyWorkerStats(a);
                 int index = saved?.down == null ? -1 : Array.IndexOf(saved.down, a.Id);
                 a.StageOut = a.StageHidden = index >= 0;
                 if (index >= 0)

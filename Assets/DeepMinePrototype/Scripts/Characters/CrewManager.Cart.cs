@@ -64,7 +64,9 @@ namespace DeepMine
 
         public void RefreshCartDriver()
         {
-            bool running = w.StageRules && w.MineRunning;
+            // A parked continuous mine keeps its hauls. Assigning equipment at
+            // closing time must also prepare the driver for the next departure.
+            bool running = w.StageRules && (w.ContinuousMining || w.MineRunning);
             bool first = cartShift != w.StageRuns;
             if (first)
             {

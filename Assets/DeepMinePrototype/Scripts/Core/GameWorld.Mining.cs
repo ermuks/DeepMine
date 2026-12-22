@@ -35,6 +35,8 @@ namespace DeepMine
                 {
                     RecordGearStrike(worker, shape, r);
                     worker.ShiftMinedGrams+=r.MassAdded;
+                    var row = ShiftRow(worker);
+                    if (row != null) row.minedGrams += r.MassAdded;
                     Crew.Colony.NoteStrike(worker);
                 }
             }
@@ -131,6 +133,7 @@ namespace DeepMine
             {
                 var cargo = Sales.Consignment(strike.ByMaterial, SellMultiplierPermille);
                 Market.Deposit(cargo);
+                RecordShiftDeposit(cargo);
                 return cargo;
             }
             var paid = Sales.PayImpact(strike, SellMultiplierPermille);
@@ -151,6 +154,8 @@ namespace DeepMine
         {
             SaleReceipt r = ContinuousMining ? Sales.Unload(a.Backpack, SellMultiplierPermille)
                 : Sales.SellAll(a.Backpack, SellMultiplierPermille);
+            WorkerAgent wa = a as WorkerAgent;
+            int previousHauls = wa?.CartHauls ?? 0;
             if (ContinuousMining) Market.Deposit(r);
             if (StageRules && r.CellsSold > 0)
             {
@@ -158,8 +163,8 @@ namespace DeepMine
                 OnCrewSale(a, r);
                 RecoverParts(a, r);
             }
-            if (!ContinuousMining) RecordMiningIncome(r);
-            WorkerAgent wa = a as WorkerAgent;
+            if (ContinuousMining) RecordShiftDeposit(r, wa, wa != null && wa.CartHauls > previousHauls);
+            else RecordMiningIncome(r);
             if (wa != null && r.CellsSold > 0 && stage == null)
             {
                 // The only XP source: a worker's own confirmed sale (the backpack was emptied and paid in SellAll).

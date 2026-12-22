@@ -239,7 +239,8 @@ namespace DeepMine
             MineArt.ShiftButton(done);
             if(watch)
             {
-                p.Watch=UiKit.Button(p.Controls,UiKit.Ic("helmet"),ColonyText("신입 관찰","Watch new hire","新人を追う"),
+                p.Watch=UiKit.Button(p.Controls,UiKit.Ic("helmet"),ReadyForShift ?
+                    ColonyText("파견 후 신입 관찰","Send crew & watch hire","派遣して新人を追う") : ColonyText("신입 관찰","Watch new hire","新人を追う"),
                     Theme.F18,ButtonKind.Light,()=>WatchNewHire(p));
                 p.Watch.Rt.name="Watch new hire";
                 UiKit.TopLeft(p.Watch.Rt,bagUseful ? 462 : 302,580,300,70);
@@ -256,7 +257,7 @@ namespace DeepMine
 
         private void WatchNewHire(Parcel p)
         {
-            if(parcel!=p || !p.Finished || w.ReturningToPost || stageBusy || host.MenuOpen || SystemOpen || ConfirmOpen) return;
+            if(parcel!=p || !p.Finished || w.ShiftPending || w.ReturningToPost || stageBusy || host.MenuOpen || SystemOpen || ConfirmOpen) return;
             var hire=FeaturedHire(p);
             if(!CanWatchWorker(hire) || w.Crew.Get(hire.Id)!=hire) return;
             CloseResumes();
@@ -430,7 +431,7 @@ namespace DeepMine
                 if(p.Watch!=null)
                 {
                     var hire=FeaturedHire(p);
-                    bool ready=CanWatchWorker(hire) && !w.ReturningToPost && w.Crew.Get(hire.Id)==hire;
+                    bool ready=!w.ShiftPending && CanWatchWorker(hire) && !w.ReturningToPost && w.Crew.Get(hire.Id)==hire;
                     if(p.Watch.Button.interactable!=ready) p.Watch.SetInteractable(ready);
                 }
                 if (accept && p.FinishedAt!=Time.frameCount) DismissDraw(false);

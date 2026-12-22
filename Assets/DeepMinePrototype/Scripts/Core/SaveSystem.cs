@@ -190,6 +190,7 @@ namespace DeepMine
         public bool stageCleared;
         public string pendingHeartSales;
         public OreMarketSave market;
+        public WorkShiftSave workShift;
         public long stageDeepX;
         public long stageDeepY;
         public int stagePost;
@@ -318,6 +319,7 @@ namespace DeepMine
             d.stageCleared = w.StageCleared;
             d.pendingHeartSales = w.PendingHeartSales.ToString();
             d.market = w.Market.Capture();
+            d.workShift = w.CaptureWorkShift();
             d.stageDeepX = w.StageDeepCellX;
             d.stageDeepY = w.StageDeepCellY;
             d.stagePost = w.StagePostId;
@@ -692,6 +694,7 @@ namespace DeepMine
             w.ApplyAllStats();
             if (carryOn || w.ContinuousMining) w.ResumeCargoRun(interrupted);
             w.ClaimRevealedRelics(notify:false);
+            w.RestoreWorkShift(d.workShift);
         }
 
         private static void RestoreAgent(GameWorld w, Agent a, AgentSave s)

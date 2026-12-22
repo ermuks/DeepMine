@@ -624,6 +624,7 @@ namespace DeepMine
                 ulong sites = interactive && save == null && seedArg == null
                     ? BitConverter.ToUInt64(Guid.NewGuid().ToByteArray(), 0) : 0;
                 world.NewGame(sites);
+                if (continuousMining && (interactive || HasArg("-dmTimedShifts"))) world.EnableTimedShifts();
             }
             if (save != null)
             {
@@ -643,6 +644,7 @@ namespace DeepMine
                     Debug.LogError("[DeepMine] Save apply failed, starting new game: " + e);
                     world = new GameWorld(defs, seed, continuousMining);
                     world.NewGame();
+                    if (continuousMining && (interactive || HasArg("-dmTimedShifts"))) world.EnableTimedShifts();
                     ProtectUnreadableSave("apply failed: " + e.GetType().Name);
                 }
             }
@@ -880,7 +882,7 @@ namespace DeepMine
             if (world == null)
             { return; }
             float rawDt = Time.unscaledDeltaTime;
-            if (world.ContinuousMining && !paused && !menuOpen)
+            if (world.ContinuousMining && !world.TimedShifts && !paused && !menuOpen)
                 world.Market.Advance(rawDt);
             frameStartTicks = System.Diagnostics.Stopwatch.GetTimestamp();
             StartupProfiler.WatchFrame(rawDt * 1000.0, world.Crew.Workers.Count, (int)speed);
@@ -909,13 +911,15 @@ namespace DeepMine
                 if (heldDigWorld != null && !CanHoldDig()) StopHeldDig();
                 ProcessStageClicks();
             }
-            if (paused || menuOpen || LegacyFrameLoop) RenderView.ResetMotion();
+            bool offDuty = world.TimedShifts && !world.OnShift;
+            if (offDuty) stepDebt = 0;
+            if (paused || menuOpen || offDuty || LegacyFrameLoop) RenderView.ResetMotion();
             float t0 = Time.realtimeSinceStartup;
-            if (!paused && !menuOpen && !LegacyFrameLoop)
+            if (!offDuty && !paused && !menuOpen && !LegacyFrameLoop)
             {
                 RunFixedSteps(rawDt);
             }
-            else if (!paused && !menuOpen)
+            else if (!offDuty && !paused && !menuOpen)
             {
                 RenderView.StepAlpha = 1.0;
                 float dt = FixedStep ? speed / FixedStepHz : Mathf.Min(rawDt, SimulationClock.MaxFrameDelta) * speed;
@@ -948,7 +952,9 @@ namespace DeepMine
             if (!paused && !menuOpen)
             {
                 double active = FixedStep ? 1d / FixedStepHz : Math.Min(rawDt, SimulationClock.MaxFrameDelta);
+                if (world.TimedShifts && world.OnShift) world.Market.Advance(active);
                 world.AdvanceBathhouse(active);
+                world.AdvanceShiftClock(active);
             }
             LastSimMs = (Time.realtimeSinceStartup - t0) * 1000f;
             autosaveTimer -= rawDt;

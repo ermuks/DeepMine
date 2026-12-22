@@ -41,7 +41,7 @@ namespace DeepMine
         // One shared spring. Only the unscaled, active frame clock advances it.
         public void AdvanceBathhouse(double activeSeconds)
         {
-            if (!ContinuousMining || Clock.Paused || !(activeSeconds > 0) || double.IsInfinity(activeSeconds)) return;
+            if (!ContinuousMining || !MineRunning || Clock.Paused || !(activeSeconds > 0) || double.IsInfinity(activeSeconds)) return;
             double progress = bathProgress + activeSeconds / BathhouseInterval(BathhouseLevel);
             double cycles = Math.Floor(progress + 1e-10);
             bathProgress = Math.Max(0, progress - cycles);

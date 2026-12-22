@@ -74,10 +74,13 @@ try {
         $tests = 'AiJumpRouteTests;AudioBankTests;CeilingDropTests;ControlSchemeTests;DigCommandTests;FrameEverywhereTests;GoalFieldTests;HierarchyTests;JumpPhysicsTests;JumpRouteCostTests;MovementMotorTests;NavigationTests;PlayerCommandTests;PortraitTests;RecruitTierTests;RouteReuseTests;SkillWebTests;StageDigAimTests;StageMovementSpeedTests;StageRulesTests;UiBPanelTests;UiCDeviceSettingsTests;UiCSystemPanelTests;UiCTutorialTests'
         $tests += ';MiningPoseTests;RenderViewTests;PixelGridTests;FollowLockTests;OcclusionWiringTests;FollowCameraTests'
         $tests += ';StageCrewDigTests;WorkerSearchTests;WorkerRecoveryTests'
+        $tests += ';WorkShiftTests;BathhouseTests;OreMarketTests'
         $testArgs = $editor + ' -runTests -testPlatform EditMode -testFilter "' + $tests + '" -testResults "' + $val + '/EditMode.xml"'
         Invoke-GameProcess $Unity $testArgs "$val/editor.log"
         $result = ([xml](Get-Content -Raw -LiteralPath "$val/EditMode.xml")).'test-run'
         if ($result.result -ne 'Passed' -or [int]$result.passed -lt 1) { throw 'Check EditMode.xml' }
+        $calendar = $result.SelectNodes(".//test-case[contains(@fullname,'.WorkShiftTests.') and @result='Passed']")
+        if ($calendar.Count -lt 10) { throw 'Missing work shift or legacy save coverage in EditMode.xml' }
         Write-Host "Passed $($result.passed) edit mode tests."
         $motion = 'CameraStaysOnTheGridWhileTheWalkingMinerMovesThroughFractionalPixels;SwingMovesTheSamePickSpriteThroughFractionalAngles'
         $motionArgs = $editor + ' -runTests -testPlatform PlayMode -testFilter "' + $motion + '" -testResults "' + $val + '/Motion.xml"'
@@ -85,6 +88,13 @@ try {
         $motionResult = ([xml](Get-Content -Raw -LiteralPath "$val/Motion.xml")).'test-run'
         if ($motionResult.result -ne 'Passed' -or [int]$motionResult.passed -ne 2) { throw 'Check Motion.xml' }
         Write-Host 'Passed both play mode motion tests.'
+        $shift = '-batchmode -projectPath "' + $project + '" -dmOffscreen 1600x900 -dmNoMenu -dmNewGame -dmTimedShifts'
+        $shift += ' -dmSaveDir "' + $work + '/ShiftSave" -dmLobbyFrames "' + $val + '/Shift"'
+        $shift += ' -runTests -testPlatform PlayMode -testFilter WorkShiftPlayTests -testResults "' + $val + '/WorkShift.xml"'
+        Invoke-GameProcess $Unity $shift "$val/shift.log"
+        $shiftResult = ([xml](Get-Content -Raw -LiteralPath "$val/WorkShift.xml")).'test-run'
+        if ($shiftResult.result -ne 'Passed' -or [int]$shiftResult.passed -lt 2) { throw 'Check WorkShift.xml' }
+        Write-Host "Passed $($shiftResult.passed) shift UI tests."
         $play = '-batchmode -dmOffscreen 1600x900 -dmNewGame -dmNoMenu -dmPixelReview -dmShaftReview -dmSoundReview -dmMaterialReview'
         $play += ' -dmChangeShots "' + $val + '" -dmSaveDir "' + $work + '/Save"'
         Invoke-GameProcess "$stage/DeepMine.exe" $play "$val/player.log"

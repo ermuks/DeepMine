@@ -224,6 +224,7 @@ namespace DeepMine
             CrudeCellsSold = 0;
             Progression.ResetMarkers(0);
             verifiedFoundations.Clear();
+            ResetShiftCalendar();
             NewGameStage();
         }
 
@@ -237,7 +238,7 @@ namespace DeepMine
 
         public void Tick(float dt)
         {
-            if (dt <= 0f)
+            if (dt <= 0f || (TimedShifts && !OnShift))
             { return; }
             FrameCount++;
             // The root and the animation sample the same pair of simulation steps.

@@ -140,7 +140,7 @@ namespace DeepMine
 
         private void JoinFromWorkshop()
         {
-            if (stageBusy || w.ReturningToPost) return;
+            if (stageBusy || w.ShiftPending || w.ReturningToPost) return;
             if (w.ContinuousMining && w.StagePhase == StagePhase.Hub)
             {
                 CloseWorkshop();
@@ -176,11 +176,12 @@ namespace DeepMine
 
         private void WatchHaul(int selected = -1)
         {
-            if (stageBusy || host.MenuOpen || SystemOpen || ConfirmOpen || w.ReturningToPost ||
+            if (stageBusy || w.ShiftPending || host.MenuOpen || SystemOpen || ConfirmOpen || w.ReturningToPost ||
                 !w.DispatchOnly || (StagePageOpen && !WorkshopOpen)) return;
             if (w.ContinuousMining && w.StagePhase == StagePhase.Hub)
             {
                 if (!w.StartDispatch()) return;
+                if (w.TimedShifts && host.IsPaused) host.TogglePause();
                 stageSeen = w.StagePhase;
                 HideHub();
             }
@@ -249,8 +250,9 @@ namespace DeepMine
             var a = w.Crew.Get(benchWorkerId);
             bool personal = personalBench.gameObject.activeSelf && AvailableForGear(a);
             bool watchSelected = personal && CanWatchWorker(a);
-            watchCrew.SetInteractable(w.Crew.ActiveCount > w.RecoveringCrew && !w.ReturningToPost);
-            watchCrew.SetText(watchSelected ? ColonyText("이 인부 보기","Watch worker","この人を見る") : WatchFieldText());
+            watchCrew.SetInteractable(!w.ShiftPending && w.Crew.ActiveCount > w.RecoveringCrew && !w.ReturningToPost);
+            watchCrew.SetText(watchSelected && !ReadyForShift ? ColonyText("이 인부 보기","Watch worker","この人を見る") : WatchFieldText());
+            joinCrew.SetText(OfficeEntryText());
             if (personal)
             {
                 string duty = a.IsPorter ? ColonyText("운반 담당","Porter","運搬係") :
@@ -288,7 +290,7 @@ namespace DeepMine
             sendCrew.SetInteractable(available && w.StagePhase==StagePhase.Hub);
             watchCrew.Rt.gameObject.SetActive(working);
             joinCrew.Rt.gameObject.SetActive(working);
-            joinCrew.SetInteractable(working && !w.ReturningToPost);
+            joinCrew.SetInteractable(working && !w.ReturningToPost && !w.ShiftPending);
             bool onlyDrivers = available && !HasNonDriver();
             if (w.ContinuousMining)
             {

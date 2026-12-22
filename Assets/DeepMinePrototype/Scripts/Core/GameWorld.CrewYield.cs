@@ -46,6 +46,7 @@ namespace DeepMine
             if(ContinuousMining)
             {
                 Market.AddPremium(receipt,extra);
+                RecordShiftPremium(extra);
                 return;
             }
             Wallet.Earn(extra);

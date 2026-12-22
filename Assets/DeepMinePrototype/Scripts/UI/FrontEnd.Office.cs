@@ -41,6 +41,8 @@ namespace DeepMine
         private const float CoverSeconds = 1f, HoldSeconds = 1f, RevealSeconds = 1f;
         private double commuteTime;
         private bool skippedRun;
+        private bool officeWasOnShift;
+        private int officeClockSeconds;
 
         internal bool Commuting => commuteWipe != null;
         internal float CommuteSeconds => (float)commuteTime;
@@ -186,7 +188,7 @@ namespace DeepMine
             }
             bool next = !w.ContinuousMining && !w.FinalStage && w.StageCleared && w.NextStageUnlocked;
             var door = Bind(OfficeItem.Door, "Office exit", new Rect(1683, 215, 206, 389), "pickaxe",
-                w.ContinuousMining ? JoinFieldText() : loc.T(next ? "stage.dig_next" : "stage.dig"),
+                w.ContinuousMining ? OfficeEntryText() : loc.T(next ? "stage.dig_next" : "stage.dig"),
                 new Vector2(1784, 284), 168, StartDig);
             if (w.ContinuousMining) door.AddSign(158);
             var board = Bind(OfficeItem.Board, "Resume board", new Rect(1263, 311, 382, 291),
@@ -288,7 +290,12 @@ namespace DeepMine
         }
 
         private string JoinFieldText() => ColonyText("현장 합류", "Join crew", "現場合流");
-        private string WatchFieldText() => ColonyText("현장 관전", "Watch crew", "現場を観戦");
+        // The room may already be assembled behind the end-of-shift report.
+        // Prepare its next departure captions now, while pending still blocks clicks.
+        private bool ReadyForShift => w.TimedShifts && !w.OnShift;
+        private string OfficeEntryText() => ReadyForShift ? ColonyText("근무 시작", "Start shift", "勤務開始") : JoinFieldText();
+        private string WatchFieldText() => ReadyForShift ? ColonyText("인부 파견", "Send crew", "作業員派遣") :
+            ColonyText("현장 관전", "Watch crew", "現場を観戦");
         private string GuideText() => ColonyText("소품 안내", "Show actions", "操作ガイド");
 
         private void PlaceObserveButton()
@@ -385,6 +392,9 @@ namespace DeepMine
             manageCrew.SetKind(manage ? ButtonKind.Primary : ButtonKind.Secondary);
             observeCrew?.SetKind(watch ? ButtonKind.Primary : ButtonKind.Secondary);
             board.SetSignPriority(supply);
+            if (w.TimedShifts)
+                officeProps[(int)OfficeItem.Door].SetSignPriority(ReadyForShift && !manage && !supply && !watch &&
+                    !w.CanInstallOilPipe && (!stockLight.gameObject.activeSelf || officeLesson == StageHubRect((int)OfficeItem.Door)));
         }
 
         private void TickOffice(float dt)
@@ -527,7 +537,7 @@ namespace DeepMine
 
         private void StartDig()
         {
-            if (stageBusy || hubRoot == null || StagePageOpen || ConfirmOpen || ColonyMapOpen ||
+            if (stageBusy || w.ShiftPending || hubRoot == null || StagePageOpen || ConfirmOpen || ColonyMapOpen ||
                 host.MenuOpen || w.StagePhase != StagePhase.Hub) return;
 
             stageBusy = true;
@@ -566,7 +576,9 @@ namespace DeepMine
             {
                 officePrompt.gameObject.SetActive(t < RunSeconds);
                 if (!skippedRun) AnimateDeparture(t);
-                if (t >= swap)
+                // A shift may end while the owner is on the way through the door.
+                // Keep the office available for settlement instead of entering a new shift.
+                if (t >= swap && !w.ShiftPending)
                 {
                     hud.Panels.Close();
                     HideHub();

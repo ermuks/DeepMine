@@ -259,6 +259,16 @@ namespace DeepMine
 
         private void TickMarketClock(MarketView v)
         {
+            if (w.TimedShifts && !w.OnShift)
+            {
+                if (v.Seconds == -2) return;
+                v.Seconds = -2;
+                v.Countdown.text = w.ShiftDay == 1 && !w.ShiftPending ?
+                    ColonyText("시작 시세", "Opening prices", "始値") :
+                    ColonyText("마감 시세", "Closing prices", "終値");
+                UiKit.BarRect(v.Timer).gameObject.SetActive(false);
+                return;
+            }
             int seconds = (int)Math.Ceiling(w.Market.SecondsLeft);
             if (seconds == v.Seconds) return;
             v.Seconds = seconds;
