@@ -104,6 +104,39 @@ namespace DeepMine.Tests
             return d;
         }
 
+        // Tests of existing crews explicitly arrange the employee that used to
+        // be granted by NewGame. New-game and draw tests never call this.
+        public static WorkerAgent AddEmployee(GameWorld w)
+        {
+            var r = w.Recruitment.Generate(++w.Recruitment.Serial, 0, w.Clock.SimTime, 1);
+            r.mineRate = w.Defs.Recruitment.mineRateMin;
+            r.moveKmh = w.Defs.Recruitment.moveKmhMin;
+            r.maxStamina = w.Defs.Recruitment.staminaMin;
+            r.level = w.Recruitment.LevelMin(1);
+            ++w.Recruitment.HiredCount;
+            var a = w.Crew.Spawn(r, 0);
+            PlaceAt(w, a, 5.4, 0);
+            w.Crew.StageBegin(a);
+            return a;
+        }
+
+        // Prepare market inventory at a real post. Routing has its own tests.
+        public static SaleReceipt DepositAtPost(GameWorld w)
+        {
+            bool office = w.StagePhase == StagePhase.Hub;
+            if (office) w.StartStage();
+            var post = w.StageSalePoint;
+            PlaceAt(w, w.Player, post.x, post.y);
+            NUnit.Framework.Assert.IsTrue(w.PlayerAtStageSalePoint);
+            var receipt = w.SellBackpack(w.Player, post);
+            if (office)
+            {
+                w.RequestStageEnd();
+                NUnit.Framework.Assert.IsTrue(RunUntil(w, () => w.StagePhase == StagePhase.Hub, 2));
+            }
+            return receipt;
+        }
+
         public static GameWorld New(ulong seed = 12345)
         {
             GameWorld w = new GameWorld(Load(), seed);

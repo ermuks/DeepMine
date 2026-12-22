@@ -7,12 +7,12 @@ namespace DeepMine
     {
         public void OnStrikeCompleted(Agent a, MiningShape shape, StrikeResult r)
         {
-            if (r == null || r.InstantPaid)
+            if (r == null || r.DirectFindResolved)
             { return; }
             int previousFind = FindSerial;
             OnExploreStrike(a, shape, r);
-            bool pay = r.PendingFind && FindSerial != previousFind;
-            if (r.PendingFind && !pay)
+            bool discovery = r.PendingFind && FindSerial != previousFind;
+            if (r.PendingFind && !discovery)
             {
                 // If a protected or changed face prevented the find, keep
                 // the ordinary material actually mined instead.
@@ -58,8 +58,8 @@ namespace DeepMine
                 long by1;
                 shape.Bounds(out bx0, out by0, out bx1, out by1);
                 long beforeSweep = a.Backpack.MassGrams;
-                a.LifetimeCellsMined += Mining.Sweep(bx0, by0, bx1, by1, a.Gate, pay ? null : a.Backpack, committed: StageRules,
-                    directPickaxe: a.IsPlayer && a.ToolId == "pickaxe", payout: pay ? r : null,
+                a.LifetimeCellsMined += Mining.Sweep(bx0, by0, bx1, by1, a.Gate, discovery ? null : a.Backpack, committed: StageRules,
+                    directPickaxe: a.IsPlayer && a.ToolId == "pickaxe", payout: discovery ? r : null,
                     preserveMelt: StageRules && !a.IsPlayer && Generator.MagmaEnabled &&
                         by0 - Math.Max(Mining.SweepMarginCells, Mining.SweepThinCells + 2) - 1 <= -Generator.MagmaMinDepthCells
                         ? Generator.MagmaMaterial : WorldConstants.Air);
@@ -71,10 +71,23 @@ namespace DeepMine
                     if (row != null) row.minedGrams += r.MassAdded + (a.Backpack.MassGrams - beforeSweep);
                 }
                 RecordMiningDepth((bx0 + bx1) / 2, r.MinCellY);
-                if (pay)
+                if (discovery)
                 {
-                    var receipt = SettleImpact(r);
-                    r.InstantPaid = true;
+                    // The primary cut, bonus cuts and loose ore were accumulated
+                    // in the strike instead of the bag. Commit the entire hit once.
+                    SaleReceipt receipt;
+                    if (ContinuousMining)
+                    {
+                        receipt = Sales.Consignment(r.ByMaterial, SellMultiplierPermille);
+                        foreach (var line in receipt.Lines)
+                            a.Backpack.Add(line.Key, line.Value, Defs.Materials.Get(line.Key).MassGrams);
+                        r.PackedFind = true;
+                    }
+                    else
+                    {
+                        receipt = SettleImpact(r);
+                        r.InstantPaid = true;
+                    }
                     r.InstantCents = receipt.TotalCents;
                     VeinPaid?.Invoke((shape.CenterX+.5)*WorldConstants.CellSize,
                         (shape.CenterY+.5)*WorldConstants.CellSize,receipt);
@@ -131,8 +144,7 @@ namespace DeepMine
             return trade.TotalCents;
         }
 
-        // Direct finds and blasts do not visit the post, so they must not
-        // award a haul, crew progress or relay credit.
+        // Remote blasts (and legacy payouts) do not credit an in-person haul.
         private SaleReceipt SettleImpact(StrikeResult strike)
         {
             if (ContinuousMining)
@@ -158,6 +170,12 @@ namespace DeepMine
 
         public SaleReceipt SellBackpack(Agent a, Facility f)
         {
+            // Recheck at the end of the unload animation. The post can move
+            // while a delivery is in progress. Never empty the bag remotely.
+            if (ContinuousMining && a.IsPlayer && (StagePhase != StagePhase.Running || DispatchOnly ||
+                a.StageHidden || a.StageOut || ReturningToPost || f == null ||
+                Facilities.SalePointAtFoot(a.Motor.X, a.Motor.Y) != f))
+                return new SaleReceipt();
             SaleReceipt r = ContinuousMining ? Sales.Unload(a.Backpack, SellMultiplierPermille)
                 : Sales.SellAll(a.Backpack, SellMultiplierPermille);
             WorkerAgent wa = a as WorkerAgent;

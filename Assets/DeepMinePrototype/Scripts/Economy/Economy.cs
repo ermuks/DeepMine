@@ -283,8 +283,11 @@ namespace DeepMine
 
         public event Action<UpgradeDef, int> Purchased;
 
-        public UpgradeService(GameDefinitions defs, Wallet wallet)
+        private readonly bool continuousMining;
+
+        public UpgradeService(GameDefinitions defs, Wallet wallet, bool continuousMining = false)
         {
+            this.continuousMining = continuousMining;
             this.defs = defs;
             this.wallet = wallet;
             // Sale caps come from the data (UpgradeDef.maxBuyLevel, -1 = none).
@@ -449,8 +452,13 @@ namespace DeepMine
             if (d == null || d.values == null || d.values.Length == 0)
             { return 0f; }
             int l = Math.Min(Level(id), d.values.Length - 1);
-            return d.values[l];
+            return ValueAt(d, l);
         }
+
+        // Only change the initial pack in the live mine. The legacy campaign
+        // and previously purchased ranks keep their original data.
+        public float ValueAt(UpgradeDef d, int level) =>
+            continuousMining && level == 0 && d.id == "player.backpack" ? 5000f : d.values[level];
 
         public float NextValue(UpgradeDef d)
         {

@@ -3,8 +3,8 @@ using System.Collections.Generic;
 
 namespace DeepMine
 {
-    // A cart has no separate inventory. A handoff moves a whole backpack,
-    // only a sale spends that cargo, and no route can create a second load.
+    // A cart has no separate inventory. A crew handoff moves a whole backpack.
+    // A player's load can be split to fit the remaining room.
     public sealed partial class CrewManager
     {
         // All carts now belong to workers. Each driver picks their own next load.
@@ -126,7 +126,7 @@ namespace DeepMine
         }
 
         // Cargo cannot jump a sign, even if the miners' reach overlaps.
-        private bool SignBetween(WorkerAgent a,WorkerAgent b)
+        private bool SignBetween(Agent a,Agent b)
         {
             if(!w.SignPlaced) return false;
             var barrier=w.CrewBarrier;
@@ -169,7 +169,7 @@ namespace DeepMine
         private static bool CanCollectFrom(WorkerAgent driver, WorkerAgent miner) =>
             WorksAtFace(miner) && !miner.Backpack.IsEmpty && CanTakeBag(driver,miner);
 
-        private bool AlreadyAssigned(WorkerAgent miner, WorkerAgent driver)
+        private bool AlreadyAssigned(Agent miner, WorkerAgent driver)
         {
             foreach (var other in drivers)
             {
@@ -242,7 +242,7 @@ namespace DeepMine
             if (now < trip.SearchAt || w.CrewOrderNow == CrewOrder.Rally) return false;
             trip.SearchAt = now + .65;
             bool loaded = !a.Backpack.IsEmpty;
-            WorkerAgent best = null;
+            Agent best = null;
             double top = -1;
             foreach (var miner in Workers)
             {
@@ -262,6 +262,8 @@ namespace DeepMine
                 best = miner;
                 top = score;
             }
+            // Only empty carts can divert. Keep the existing partner priority.
+            if (!loaded && SeekPlayerLoad(a, top)) best = w.Player;
             if (best == null) return !loaded && MeetBeforeStrike(a,trip,now);
             trip.Target = best.Id;
             trip.Loading = false;
@@ -305,14 +307,31 @@ namespace DeepMine
                 if (!driver.Backpack.IsEmpty) return SendCartHome(driver);
                 if (StartCartLeg(driver)) return true;
             }
+            if (trip.Target == w.Player.Id && trip.Loading) trip.Target = 0;
             if (trip.Target != 0)
             {
                 trip.Meeting = trip.Target;
+                trip.Target = 0;
                 trip.LookAt = now;
                 trip.WaitUntil = now + 2;
                 trip.SearchAt = trip.WaitUntil;
             }
-            trip.Target = 0;
+            if (trip.Meeting == w.Player.Id)
+            {
+                // Wait at one fixed stand. Never chase a moving player or
+                // restart the wait when each successive strike lands.
+                if (trip.Loading || now >= trip.WaitUntil || !CartLoadReady(planning:true) ||
+                    !CanReceivePlayerLoad(driver, true, out _, out _))
+                {
+                    trip.Meeting = 0;
+                    if (!trip.Loading)
+                    {
+                        trip.WaitUntil = 0;
+                        trip.SearchAt = now + .65;
+                    }
+                }
+                else if (CartLoadReady()) GivePlayerLoad(driver);
+            }
             bool waiting = now < trip.WaitUntil;
             if (now >= trip.LookAt)
             {

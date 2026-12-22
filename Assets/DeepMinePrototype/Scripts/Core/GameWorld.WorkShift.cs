@@ -59,8 +59,8 @@ namespace DeepMine
                 // Never discard a multi-frame terrain edit after its impact.
                 if (Player.Job != null) return;
                 // The bell is not an unloading point. Carry bags and keep every
-                // crew route intact. A voluntary return still unloads normally.
-                EnterOffice(StageEnd.Returned, unload: false);
+                // crew route intact. Only a visit to the depot unloads cargo.
+                EnterOffice(StageEnd.Returned);
             }
             CloseShiftLedger();
         }

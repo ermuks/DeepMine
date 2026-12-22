@@ -91,6 +91,7 @@ namespace DeepMine.Tests
             var w = new GameWorld(TestWorlds.Load(), 611, continuousMining:true);
             w.Terrain.UseBackgroundThreads = false;
             w.NewGame();
+            TestWorlds.AddEmployee(w);
             w.Wallet.Earn(100_000_000);
             var save = SaveSystem.Capture(w, null);
             save.workshop.iron = save.workshop.copper = save.workshop.crystal = 200;

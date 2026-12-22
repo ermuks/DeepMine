@@ -230,7 +230,7 @@ namespace DeepMine
         /// </summary>
         private void GrantStarterWorker()
         {
-            if (stage == null || Crew.Count > 0)
+            if (ContinuousMining || stage == null || Crew.Count > 0)
             { return; }
             RecruitmentData rd = Defs.Recruitment;
             Resume r = Recruitment.Generate(++Recruitment.Serial, 0, Clock.SimTime, 1);
@@ -433,7 +433,6 @@ namespace DeepMine
             { return; }
             if (ContinuousMining)
             {
-                GrantStarterWorker();
                 BeginStageRun();
                 EnterOffice(StageEnd.None);
             }

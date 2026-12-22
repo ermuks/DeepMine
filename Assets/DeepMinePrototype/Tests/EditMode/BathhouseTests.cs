@@ -12,6 +12,7 @@ namespace DeepMine.Tests
             var w=new GameWorld(TestWorlds.Load(),611,continuousMining:true);
             w.Terrain.UseBackgroundThreads=false;
             w.NewGame(611);
+            TestWorlds.AddEmployee(w);
             Assert.AreEqual(StagePhase.Hub,w.StagePhase);
             return w;
         }

@@ -305,9 +305,9 @@ namespace DeepMine
                 case 3:
                     return w.ContinuousMining ? w.DrawUnlocked(0) : w.Upgrades.Level("crew.recruit") > 0;
                 default:
-                    // The granted employee is already working on a new save.
-                    // Progress after a first draw, regardless of its reward.
-                    return w.ContinuousMining ? w.DrawCount > 0 : w.Crew.Count > 0;
+                    // Supplies alone cannot complete the first hire on a solo start.
+                    return w.ContinuousMining ? w.DrawHires > 0 || (w.DrawCount > 0 && w.Crew.Count > 0)
+                        : w.Crew.Count > 0;
             }
         }
 
@@ -392,11 +392,14 @@ namespace DeepMine
         private void StageLesson(int step)
         {
             RectTransform destination = null;
-            // A first day may end with a partial pack and nothing in storage.
-            // Guide the next trip until an actual market sale is possible.
+            // Visiting the office never unloads a bag. Point to the depot trip
+            // before the monitor, including after a bell with undelivered ore.
+            bool solo = w.ContinuousMining && w.Crew.ActiveCount == 0;
+            bool needOre = w.ContinuousMining && step >= TutorialController.Sell &&
+                w.Market.Grams() == 0 && (step == TutorialController.Sell ||
+                (solo && !w.Wallet.CanAfford(w.DrawCost(0, 1)) && lessonSkill == null));
             bool door = w.ContinuousMining && StageHubOpen && !StagePageOpen && step >= 0 &&
-                ((step <= TutorialController.Dig && (!w.HasLeftOffice || ReadyForShift)) ||
-                 (ReadyForShift && step == TutorialController.Sell && w.Market.Grams() == 0));
+                ((step <= TutorialController.Dig && (!w.HasLeftOffice || ReadyForShift || solo)) || needOre);
             if ((door || step >= TutorialController.Sell) && !host.MenuOpen && !SystemOpen && !ConfirmOpen &&
                 !stageBusy && !OilEndingOpen && !ColonyMapOpen &&
                 hud.Panels.Open == PanelId.None && hud.ChromeVisible && !w.ReturningToPost)
@@ -404,12 +407,18 @@ namespace DeepMine
                 if (door) destination = StageHubRect((int)OfficeItem.Door);
                 else if (w.StagePhase == StagePhase.Running)
                 {
-                    bool ready = w.ContinuousMining && step == TutorialController.Sell &&
-                        (!w.Player.Backpack.IsEmpty || w.Market.Grams() > 0) ||
+                    bool ready = w.ContinuousMining && (step == TutorialController.Sell || solo) && w.Market.Grams() > 0 ||
                         step == TutorialController.Upgrade && lessonSkill != null ||
                         (w.ContinuousMining && step == TutorialController.Hire && w.Wallet.CanAfford(w.DrawCost(0,1)));
-                    if (ready && (w.ContinuousMining || w.Player.Backpack.IsEmpty) && w.Player.PendingCount == 0)
+                    if (needOre && w.Player.CanStartDelivery(w) && w.Player.PendingCount == 0)
+                        destination = hud.ProbeRect("sell");
+                    else if (ready && (w.ContinuousMining || w.Player.Backpack.IsEmpty) && w.Player.PendingCount == 0)
                         destination = StageEndRect;
+                }
+                else if (solo && step >= TutorialController.Upgrade && StageResumesOpen && w.CanDraw(0, 1))
+                {
+                    if (!StagePageOpen) destination = StageHubRect((int)OfficeItem.Board);
+                    else if (ResumesOpen && !DrawShowing && depot?.Page == DepotPage.Counter) destination = depot.Once.Rt;
                 }
                 else if (OfficeMarketLesson(step))
                     destination = MarketOpen ? market.All.Rt : marketDoor.Rt;

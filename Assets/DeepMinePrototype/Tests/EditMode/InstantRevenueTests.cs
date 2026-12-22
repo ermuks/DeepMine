@@ -22,13 +22,18 @@ namespace DeepMine.Tests
             p.BeginSwing(w, metres * 100, -1);
             p.UpdateSwing(w, p.SwingDuration);
             Assert.Greater(p.LastStrike?.Removed ?? 0, 0, "Direct pick " + index);
-            w.SellBackpack(p, w.StageSalePoint);
+            var cells = p.Backpack.TotalCells;
+            Assert.Greater(cells, 0);
+            Assert.AreEqual(cells, TestWorlds.DepositAtPost(w).CellsSold);
+            // Keep the original throw origin without advancing the burst clock.
+            TestWorlds.PlaceAt(w, p, metres, 0);
         }
 
         [Test]
         public void ContinuousMineRequiresRealPickHitsForEachBurst()
         {
             var w = ContinuousMine();
+            TestWorlds.AddEmployee(w);
             w.Upgrades.SetLevel("player.dynamite", 1);
             TestWorlds.Run(w, 30);
             Assert.Zero(w.Player.Throws);

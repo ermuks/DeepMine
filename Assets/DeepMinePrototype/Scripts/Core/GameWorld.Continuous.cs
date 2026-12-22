@@ -25,10 +25,10 @@ namespace DeepMine
         {
             hasLeftOffice = true;
             StageStartNode(out int nx, out int ny);
-            // Rejoin the last safe working position on this level. A new
-            // outpost, a vanished grip or active heat invalidates it.
-            if (parkedPost == StagePostId && PlayerParkingPost == StagePostId &&
-                Nav.IsValidNode(Player.Motor.Nx, Player.Motor.Ny))
+            // Switching views must not transport ore. Keep a loaded player's
+            // last safe grip unless it disappeared or became dangerous.
+            bool samePost = parkedPost == StagePostId && PlayerParkingPost == StagePostId;
+            if ((samePost || !Player.Backpack.IsEmpty) && Nav.IsValidNode(Player.Motor.Nx, Player.Motor.Ny))
             {
                 var pos = Nav.FootOf(Player.Motor.Nx, Player.Motor.Ny);
                 if (!Magma.HotPassage(pos.x, pos.y, 1.0) && !Magma.Reaches(pos.x,pos.y))
@@ -60,13 +60,13 @@ namespace DeepMine
             StageStarted?.Invoke();
         }
 
-        private void EnterOffice(StageEnd reason, bool unload = true)
+        private void EnterOffice(StageEnd reason)
         {
             stageEndAsked = returningFromField = false;
             if (!DispatchOnly)
                 parkedPost = reason == StageEnd.Returned ? PlayerParkingPost : -1;
             shop.dispatch = shop.joined = false;
-            if (unload && reason == StageEnd.Returned && !Player.Backpack.IsEmpty) SellBackpack(Player, null);
+            // A shift bell or office visit alone never deposits an unfinished load.
             Player.CancelAll(this);
             Player.EndStageActions();
             Player.Motor.Stop(this, Player);
@@ -109,9 +109,7 @@ namespace DeepMine
             if (!DispatchOnly)
             {
                 DrainCarrying(Player, 0);
-                if (!ReturningToPost && !Player.IsSwinging && Player.Job == null &&
-                    !Player.Backpack.IsEmpty && (Player.Backpack.IsFull || PlayerAtStageSalePoint))
-                    SettleFieldBag();
+                Crew.TryPlayerCartPickup();
             }
             foreach (var a in Crew.Workers)
             {
@@ -126,6 +124,11 @@ namespace DeepMine
             // Check contact before removing the player from the field.
             returningFromField = stageEndAsked && !Player.IsSwinging && Player.Job == null && Dynamites.Count == 0;
         }
+
+        public event Action PlayerDeliveryStarted;
+        public event Action PlayerDeliveryEnded;
+        internal void ReportDeliveryStart() => PlayerDeliveryStarted?.Invoke();
+        internal void ReportDeliveryEnd() => PlayerDeliveryEnded?.Invoke();
 
         private void UpdateContinuousMine()
         {
@@ -153,7 +156,6 @@ namespace DeepMine
         private void RestoreContinuousMine(ShiftCargoSave saved)
         {
             recovery.Clear();
-            if (Crew.Count == 0) GrantStarterWorker();
             StageRuns = Math.Max(1, saved?.run ?? 1);
             if (!System.Numerics.BigInteger.TryParse(saved?.earned, out var revenue)) revenue = 0;
             StageEarnedCents = System.Numerics.BigInteger.Min(Wallet.LifetimeEarnedCents,

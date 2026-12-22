@@ -307,6 +307,7 @@ namespace DeepMine
             SyncOcclusion(true);
             w.Toast += OnWorldToast;
             w.Sold += OnSold;
+            w.Crew.PlayerCargoTransferred += OnCargoTransferred;
             w.AutoMiningPaid += OnAutoMiningPaid;
             w.VeinPaid += OnVeinPaid;
             w.Struck += OnStruck;
@@ -491,6 +492,7 @@ namespace DeepMine
             {
                 w.Toast -= OnWorldToast;
                 w.Sold -= OnSold;
+                w.Crew.PlayerCargoTransferred -= OnCargoTransferred;
                 w.AutoMiningPaid -= OnAutoMiningPaid;
                 w.VeinPaid -= OnVeinPaid;
                 w.Struck -= OnStruck;

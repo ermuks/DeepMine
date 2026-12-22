@@ -97,10 +97,10 @@ namespace DeepMine
             UiKit.TopLeft(done.Rt, 382, footer, 380, 68);
             if (!w.Player.Backpack.IsEmpty)
             {
-                // A timed return preserves the player's ore. Only a voluntary
-                // return empties the pack. Don't imply the cargo was lost.
+                // An office visit and the bell both preserve undelivered ore.
                 UiKit.TopLeft(UiKit.Icon(panel, UiKit.Ic("backpack"), 28, Color.white).rectTransform, 794, footer + 20, 28, 28);
-                FieldText(panel, ColonyText("배낭은 다음 근무로 이월", "Pack carried to next shift", "荷物は次回に持ち越し"),
+                string carried = UiFmt.Mass(w.Player.Backpack.MassGrams);
+                FieldText(panel, ColonyText("배낭 이월  " + carried, "Carry over  " + carried, "持ち越し  " + carried),
                     832, footer, 284, 68, Theme.F18, Theme.Mid);
             }
             MineAudio.Cue("open");

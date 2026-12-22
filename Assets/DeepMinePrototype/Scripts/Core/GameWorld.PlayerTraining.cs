@@ -339,7 +339,7 @@ namespace DeepMine
                     float seconds = EquippedInterval(Defs.GetUpgrade(PlayerTraining.IntervalId).values[i]);
                     return TrainingNumber(radius) + " m · " + TrainingNumber(seconds) + " s";
             }
-            float v = Defs.GetUpgrade(node.Id).values[raw];
+            float v = Upgrades.ValueAt(Defs.GetUpgrade(node.Id), raw);
             switch (skill)
             {
                 case PlayerSkill.Capacity:
@@ -357,6 +357,20 @@ namespace DeepMine
                 case PlayerSkill.MiningSpeed:
                     return TrainingNumber(EquippedRate(v) * (1 + .06f * LegacyBonus(4))) + "/s";
                 default: throw new ArgumentOutOfRangeException(nameof(node));
+            }
+        }
+
+        // Compare the preceding paid rank with the same equipment and relics.
+        public long PreviousPackCapacity
+        {
+            get
+            {
+                int rank = TrainingLevel(PlayerSkill.Capacity);
+                if (rank == 0) return Player.Backpack.CapacityGrams;
+                var pack = Defs.GetUpgrade(PlayerTraining.Id(PlayerSkill.Capacity));
+                int raw = PlayerTraining.Raw(PlayerSkill.Capacity, rank - 1);
+                long grams = EquippedCapacity((long)Upgrades.ValueAt(pack, raw) * Math.Max(1, stage.valueDivisor), true);
+                return grams + grams * LegacyBonus(0) / 10;
             }
         }
 

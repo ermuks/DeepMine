@@ -13,6 +13,7 @@ namespace DeepMine.Tests
             var w = new GameWorld(TestWorlds.Load(), seed, true);
             w.Terrain.UseBackgroundThreads = false;
             w.NewGame();
+            TestWorlds.AddEmployee(w);
             return w;
         }
 
@@ -105,7 +106,7 @@ namespace DeepMine.Tests
             var w=Mine();
             LoadOre(w,w.Player,1,1000);
             LoadOre(w,w.Player,2,1000);
-            w.SellBackpack(w.Player,null);
+            TestWorlds.DepositAtPost(w);
             var state=SaveSystem.Capture(w,new SettingsSave());
             state.market.history[1]=OreMarket.Ceiling;
             state.market.history[2]=OreMarket.Floor;
@@ -141,7 +142,7 @@ namespace DeepMine.Tests
             Assert.Greater(cargo.CellsSold,0);
             Assert.Zero(cargo.TotalCents.Sign);
             Assert.IsTrue(worker.Backpack.IsEmpty);
-            w.SellBackpack(w.Player,null);
+            TestWorlds.DepositAtPost(w);
             Assert.AreEqual(2000,w.Market.Count(1));
             Assert.AreEqual(2000,w.Market.Count(2));
             Assert.AreEqual(620000,w.Market.Grams());
@@ -184,8 +185,10 @@ namespace DeepMine.Tests
             Assert.AreEqual(20,w.Player.Backpack.Counts[2]);
             w.RequestStageEnd();
             Assert.IsTrue(TestWorlds.RunUntil(w, () => w.StagePhase == StagePhase.Hub, 3));
-            Assert.IsTrue(w.Player.Backpack.IsEmpty);
-            Assert.GreaterOrEqual(w.Market.Grams(),blast.GramsSold+3200);
+            Assert.AreEqual(3200,w.Player.Backpack.MassGrams);
+            Assert.AreEqual(blast.GramsSold,w.Market.Grams());
+            Assert.AreEqual(3200, TestWorlds.DepositAtPost(w).GramsSold);
+            Assert.AreEqual(blast.GramsSold+3200,w.Market.Grams());
             Assert.AreEqual(cash,w.Wallet.BalanceCents);
             var quote=w.MarketQuote();
             Assert.Positive(quote.Sign);
@@ -198,7 +201,7 @@ namespace DeepMine.Tests
         {
             var w = Mine();
             LoadOre(w,w.Player,4,137);
-            w.SellBackpack(w.Player,null);
+            TestWorlds.DepositAtPost(w);
             w.Market.Advance(315.75);
             var save = SaveSystem.Capture(w,new SettingsSave());
             var copy = Mine();

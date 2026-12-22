@@ -6,18 +6,19 @@ namespace DeepMine.Tests
     [StageRules]
     public sealed class ContinuousMineTests
     {
-        private static GameWorld Start(bool continuous = true)
+        private static GameWorld Start(bool continuous = true, bool staffed = true)
         {
             var w = new GameWorld(TestWorlds.Load(),611,continuousMining:continuous);
             w.Terrain.UseBackgroundThreads = false;
             w.NewGame();
+            if (continuous && staffed) TestWorlds.AddEmployee(w);
             return w;
         }
 
         private static GameWorld Reload(GameWorld old)
         {
             var data = JsonUtility.FromJson<SaveData>(JsonUtility.ToJson(SaveSystem.Capture(old,new SettingsSave())));
-            var w = Start();
+            var w = Start(staffed: false);
             SaveSystem.Apply(w, data);
             return w;
         }
@@ -359,12 +360,15 @@ namespace DeepMine.Tests
         {
             var old=Start(false);
             old.RestoreStage(1,true,540,-300,0);
+            TestWorlds.AddEmployee(old);
+            int serial=old.Crew.Workers[0].Resume.serial;
             var balance=old.Wallet.BalanceCents;
             var w=Reload(old);
             Assert.AreEqual(StagePhase.Hub,w.StagePhase);
             Assert.AreEqual(2,w.StageNumber);
             Assert.AreEqual(balance,w.Wallet.BalanceCents);
             Assert.AreEqual(1,w.Crew.Count);
+            Assert.AreEqual(serial,w.Crew.Workers[0].Resume.serial);
             Assert.IsTrue(TestWorlds.RunUntil(w,()=>w.Crew.Workers[0].LifetimeStrikes>0,30));
         }
     }

@@ -221,6 +221,8 @@ namespace DeepMine
         // Counts describe what broke. A paid discovery never goes into inventory.
         internal bool PendingFind;
         public bool InstantPaid { get; internal set; }
+        public bool PackedFind { get; internal set; }
+        public bool DirectFindResolved => InstantPaid || PackedFind;
         public System.Numerics.BigInteger InstantCents { get; internal set; }
         public readonly long[] ByMaterial;
         public long MinCellY = long.MaxValue;
@@ -241,7 +243,7 @@ namespace DeepMine
             LevelBlocked = 0;
             CapacityBlocked = 0;
             MassAdded = 0;
-            PendingFind = InstantPaid = false;
+            PendingFind = InstantPaid = PackedFind = false;
             InstantCents = 0;
             MinCellY = long.MaxValue;
             BestMaterial = 0;

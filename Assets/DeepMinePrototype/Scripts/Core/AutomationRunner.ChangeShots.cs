@@ -129,8 +129,21 @@ namespace DeepMine
                 audio.Note("dig");
                 w.Player.BeginSwing(w, (long)((w.Player.Motor.X + .35) * WorldConstants.CellsPerMeter), -1);
                 yield return WaitReal(w.Player.SwingDuration + .4f);
+                // Exercise the same round trip as a new solo player. Office
+                // navigation alone must not turn a field load into inventory.
+                float readyBy = Time.realtimeSinceStartup + 5;
+                while (!w.Player.CanStartDelivery(w) && Time.realtimeSinceStartup < readyBy) yield return null;
+                long cargo = w.Player.Backpack.MassGrams;
+                var stockBefore = w.Market.Grams();
+                var cashBefore = w.Wallet.BalanceCents;
+                w.Player.IssueSell(w, null);
+                Check(log, "solo player can start a loaded trip", w.Player.ReturningWithOre, cargo.ToString());
+                float deadline = Time.realtimeSinceStartup + 30;
+                while (w.Player.ReturningWithOre && Time.realtimeSinceStartup < deadline) yield return null;
+                Check(log, "solo return deposits once without payment", cargo > 0 && w.Player.Backpack.IsEmpty &&
+                    !w.Player.ReturningWithOre && w.Market.Grams() == stockBefore + cargo &&
+                    w.Wallet.BalanceCents == cashBefore && w.Market.Trades == 0, cargo.ToString());
                 PixelPlacePlayer(w, px, py);
-                w.SellBackpack(w.Player, w.Facilities.SalePointAtFoot(px, py));
                 yield return WaitReal(1.1f);
             }
             if (review)

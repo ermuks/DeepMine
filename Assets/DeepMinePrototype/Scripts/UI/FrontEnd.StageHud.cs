@@ -97,6 +97,7 @@ namespace DeepMine
                 }, fallbackClick: false);
             stripEnd.Rt.name = "PostReturn";
             MineArt.ShiftButton(stripEnd);
+            if (w.ContinuousMining) stripEnd.Tip(loc.T("stage.office"), null, loc.T("haul.office"));
             PlaceStripEnd(StripWidth);
             stripRoot.gameObject.SetActive(false);
         }

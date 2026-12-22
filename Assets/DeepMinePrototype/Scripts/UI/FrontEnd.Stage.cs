@@ -534,14 +534,17 @@ namespace DeepMine
             }
             CountCrewActivity(out int working, out int hauling);
             reportCrewGrowth = CanImproveCrew();
-            reportFirstDraw = !reportCrewGrowth && w.StageNumber == 1 && w.DrawCount == 0 && w.CanDraw(0, 1);
+            bool staffed = w.Crew.ActiveCount > 0;
+            if (observeCrew.Rt.gameObject.activeSelf != staffed) observeCrew.Rt.gameObject.SetActive(staffed);
+            if (manageCrew.Rt.gameObject.activeSelf != staffed) manageCrew.Rt.gameObject.SetActive(staffed);
+            reportFirstDraw = !reportCrewGrowth && (!staffed || (w.StageNumber == 1 && w.DrawCount == 0)) && w.CanDraw(0, 1);
+            observeCrew.SetInteractable(w.Crew.ActiveCount > w.RecoveringCrew);
             if (working != reportMining || hauling != reportHauling || w.RecoveringCrew != reportRecovering)
             {
                 reportMining = working;
                 reportHauling = hauling;
                 reportRecovering = w.RecoveringCrew;
                 PaintCrewReport();
-                observeCrew.SetInteractable(w.Crew.ActiveCount > reportRecovering);
             }
             if (reportWallet != w.Wallet.BalanceCents || reportIncome != w.StageEarnedCents ||
                 (w.TimedShifts && officeClockSeconds != (int)Math.Ceiling(w.ShiftRemaining)))

@@ -275,9 +275,9 @@ namespace DeepMine
                     "All drive carts. Crew pickup needs a miner without a cart.",
                     "全員が運搬担当です。集荷にはトロッコのない仲間が必要です。");
             else if (lastMiner)
-                shopNote.text = ColonyText("지금 수레를 맡기면 자신이 캔 광물만 운반해요.",
-                    "This driver would have only their own ore to haul.",
-                    "今装備すると、自分で掘った鉱石だけを運びます。");
+                shopNote.text = ColonyText("마지막 채굴 인부예요. 수레를 맡기면 본인과 소장의 짐을 운반해요.",
+                    "Last miner. This driver can haul their own ore and yours.",
+                    "最後の採掘担当です。装備すると本人と所長の荷物を運びます。");
             else if (personal)
                 shopNote.text = WorkshopRecord(a);
             else

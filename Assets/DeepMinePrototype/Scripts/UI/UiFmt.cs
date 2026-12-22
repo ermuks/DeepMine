@@ -183,10 +183,11 @@ namespace DeepMine
         // The capsule always uses kg, including at the first strike and above a tonne.
         // Keep the extra precision near zero and the limit so that the last few grams
         // cannot turn an empty, nearly full or overfilled pack into the wrong state.
-        public static string PackKilograms(long grams, long capacity)
+        public static string PackKilograms(long grams, long capacity, bool cart = false)
         {
             double perKg = 1000.0 * Math.Max(1, Fmt.MassDivisor);
-            bool precise = grams < perKg * .01 || Math.Abs(grams - capacity) < perKg * .01;
+            bool precise = grams < perKg * .01 || Math.Abs(grams - capacity) < perKg * .01 ||
+                           (cart && Math.Abs(grams - capacity * .5) < perKg * .01);
             return (grams / perKg).ToString(precise ? "0.#####" : "0.##", CultureInfo.InvariantCulture);
         }
 

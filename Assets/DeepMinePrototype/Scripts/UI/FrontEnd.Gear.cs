@@ -567,8 +567,11 @@ namespace DeepMine
                 : (rank*step+n) + unit + " → " + ((rank+1)*step+n) + unit;
             if (benchTool == StaffGear.Cart)
             {
-                toolRole.text = ColonyText("동료 광물 수거 → 집하장 배송",
-                    "Crew pickup → Delivery to depot","仲間の鉱石を集荷 → 集荷場へ配達");
+                toolRole.text = w.ContinuousMining
+                    ? ColonyText("인부 짐 수거 · 내 배낭은 절반부터",
+                        "Crew pickup + your pack at 50%", "仲間の荷物と自分のリュック（半分から）を集荷")
+                    : ColonyText("동료 광물 수거 → 집하장 배송",
+                        "Crew pickup → Delivery to depot","仲間の鉱石を集荷 → 集荷場へ配達");
                 toolEffect.text = ColonyText("집하 ","Stops ","集荷 ") + Step(0,1,"") +
                     ColonyText("    적재 ","    Load ","    積載 ") + "×" + Step(1,1,"") +
                     ColonyText("    운반 속도 +","    Haul +","    運搬速度 +") + Step(0,20,"%");

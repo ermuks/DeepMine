@@ -12,6 +12,7 @@ namespace DeepMine.Tests
             var w = new GameWorld(TestWorlds.Load(), 611, continuousMining:true);
             w.Terrain.UseBackgroundThreads = false;
             w.NewGame();
+            TestWorlds.AddEmployee(w);
             w.StartStage();
             DebugWorldTools.Carve(w, 4, -2.5, 5.9, -1.7);
             DebugWorldTools.Carve(w, 6.1, -2.5, 9, -1.7);

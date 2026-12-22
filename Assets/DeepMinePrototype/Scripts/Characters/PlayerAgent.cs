@@ -42,6 +42,7 @@ namespace DeepMine
         public long StrikeY;
         public int Retries;
         public bool Automatic;
+        internal bool Delivery;
         // Keep the grip while an upward order waits for its path or the pick.
         internal bool BraceOnFrame;
         internal bool Traverse;
@@ -90,7 +91,8 @@ namespace DeepMine
         // Delegate click routes only. Direct steering is still at full risk.
         internal bool FollowingClick => Current != null && !HasDirectInput && !DirectPaused &&
             (Current.Type == PlayerCommandType.Mine || Current.Type == PlayerCommandType.Dig ||
-             Current.Type == PlayerCommandType.Move || Current.Type == PlayerCommandType.MoveToNode);
+             Current.Type == PlayerCommandType.Move || Current.Type == PlayerCommandType.MoveToNode || Current.Delivery);
+        public bool ReturningWithOre => Current?.Delivery == true || (Queue.Count > 0 && Queue[0].Delivery);
         public int QueueLimit = 16;
         public bool AutoReturnUnlocked;
         public bool AutoReturnEnabled = true;
@@ -452,8 +454,29 @@ namespace DeepMine
             NoteNewOrder();
         }
 
+        public bool CanStartDelivery(GameWorld w) =>
+            w.ContinuousMining && !StageHidden && !StageOut && !w.DispatchOnly && !w.ReturningToPost &&
+            w.StagePhase == StagePhase.Running && !ReturningWithOre && !Backpack.IsEmpty &&
+            !Motor.Airborne && Job == null && (!IsSwinging || ImpactDone);
+
         public void IssueSell(GameWorld w, Facility f)
         {
+            if (w.ContinuousMining)
+            {
+                // Remember a real, reachable work position. The return leg is created
+                // only after the ore has actually been delivered at a counter.
+                if (!CanStartDelivery(w)) return;
+                if (IsSwinging) CutSwingAfterImpact();
+                CancelAll(w);
+                var trip = MakeFacilityCommand(PlayerCommandType.Sell, f);
+                trip.Delivery = true;
+                trip.NodeX = Motor.Nx;
+                trip.NodeY = Motor.Ny;
+                Queue.Add(trip);
+                NoteNewOrder();
+                w.ReportDeliveryStart();
+                return;
+            }
             if(w.StageRules)
             {
                 if(!IsSwinging) w.SettleFieldBag();
@@ -486,8 +509,11 @@ namespace DeepMine
         }
 
         /// <summary>Clears queued and current commands. A swing already past its impact frame finishes its animation only.</summary>
-        public void CancelAll(GameWorld w)
+        public void CancelAll(GameWorld w) => CancelOrders(w, keepInput: false);
+
+        private void CancelOrders(GameWorld w, bool keepInput)
         {
+            if (ReturningWithOre) UnloadTimer = 0;
             Motor.HoldingFrame = false;
             holdUntil = 0;
             Queue.Clear();
@@ -503,7 +529,7 @@ namespace DeepMine
             DirectPaused = false;
             QueueHeld = false;
             orderWhileDriving = false;
-            Motor.CancelJumpIntent();
+            if (!keepInput) Motor.CancelJumpIntent();
             Motor.StopOnSegment(w, this, false);
         }
 
@@ -518,6 +544,7 @@ namespace DeepMine
             // A planned detour can legitimately pass below the target. Only
             // interrupt the previous fall, never a step of the new route.
             if (order == null || order.Phase == CommandPhase.Moving) return false;
+            if (order.Delivery) return true;
             if (order.Automatic) return order.JoinDepth < 0;
             if (order.Type != PlayerCommandType.Mine && order.Type != PlayerCommandType.Dig &&
                 order.Type != PlayerCommandType.Move) return false;
@@ -535,6 +562,9 @@ namespace DeepMine
             simNow = w.Clock.SimTime;
             resumeMaxMeters = w.Defs.Balance.playerResumeMaxMeters;
             bool directInput = HasDirectInput;
+            // Steering takes over both legs. A paused delivery must not
+            // silently lock the pack or resume after a deliberate detour.
+            if (directInput && ReturningWithOre) CancelOrders(w, keepInput: true);
             if (directInput && IsSwinging && Job == null)
             {
                 if (ImpactDone)
@@ -1010,7 +1040,7 @@ namespace DeepMine
             }
             PathQuery q = w.NewQuery(this, 0);
             if (w.ContinuousMining) q.Barrier = default(CrewBarrier).WithFlow(w.Magma);
-            if (c.JoinDepth < 0) q.FrameDescent = q.ShaftReturn = true;
+            if (c.JoinDepth < 0 || c.Delivery) q.FrameDescent = q.ShaftReturn = true;
             q.Mode = GoalMode.Node;
             q.GoalNx = gx;
             q.GoalNy = gy;
@@ -1493,6 +1523,7 @@ namespace DeepMine
             if (c.Type == PlayerCommandType.Sell)
             {
                 q = w.NewSalePointQuery(this, f, 0);
+                if (c.Delivery) q.Barrier = default(CrewBarrier).WithFlow(w.Magma);
             }
             else
             {
@@ -1597,7 +1628,7 @@ namespace DeepMine
                     return;
                 }
                 c.Phase = CommandPhase.Pending;
-                if (c.Traverse)
+                if (c.Traverse && !c.Delivery)
                 {
                     StartMove(w, c);
                 }
@@ -1627,6 +1658,7 @@ namespace DeepMine
                     Motor.HoldingFrame = c.Traverse;
                     c.Phase = CommandPhase.Done;
                     Current = null;
+                    if (c.Delivery && Motor.Nx == c.NodeX && Motor.Ny == c.NodeY) w.ReportDeliveryEnd();
                     if (c.JoinDepth < 0 && Motor.Ny == c.NodeY && c.NodeY > c.JoinDepth)
                         JoinWorkFront(w, c.JoinDepth);
                     break;
@@ -1730,9 +1762,8 @@ namespace DeepMine
         {
             // If this strike took the ground under the miner, that fall lands as it always did (wall holds included).
             ownStrikeFall = true;
-            // Sell the whole final swing (including overshoot and loose
-            // cells) before checking whether to keep the current dig order.
-            if(w.StageRules && (Backpack.IsFull || !HasStaminaForStrike)) w.SettleFieldBag();
+            // The historical campaign alone settles a final strike on site.
+            if(w.StageRules && !w.ContinuousMining && (Backpack.IsFull || !HasStaminaForStrike)) w.SettleFieldBag();
             // A repeat requested before impact may no longer be affordable.
             // Never keep a stale dig through an automatic sale or a fall.
             if (w.StageRules && !CanStartMining)
@@ -1767,6 +1798,29 @@ namespace DeepMine
         {
             PlayerCommand c = Current;
             Facility f = c != null ? w.Facilities.Get(c.FacilityId) : null;
+            if (w.ContinuousMining)
+            {
+                if (c == null || !c.Delivery || c.Type != PlayerCommandType.Sell) return;
+                if (w.SellBackpack(this, f).CellsSold == 0)
+                {
+                    Fail(w, c, "fail.unreachable");
+                    return;
+                }
+                c.Phase = CommandPhase.Done;
+                Current = null;
+                if (c.NodeX == Motor.Nx && c.NodeY == Motor.Ny)
+                    w.ReportDeliveryEnd();
+                else if (w.Nav.IsValidNode(c.NodeX, c.NodeY))
+                {
+                    var point = w.Nav.FootOf(c.NodeX, c.NodeY);
+                    Queue.Insert(0, new PlayerCommand {
+                        Serial = ++serial, Type = PlayerCommandType.MoveToNode,
+                        NodeX = c.NodeX, NodeY = c.NodeY, WorldX = point.x, WorldY = point.y,
+                        Automatic = true, Delivery = true, Traverse = true
+                    });
+                }
+                return;
+            }
             w.SellBackpack(this, f);
             if (c != null)
             {

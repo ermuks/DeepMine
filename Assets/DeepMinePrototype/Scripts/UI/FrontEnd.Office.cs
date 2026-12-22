@@ -293,7 +293,8 @@ namespace DeepMine
         // The room may already be assembled behind the end-of-shift report.
         // Prepare its next departure captions now, while pending still blocks clicks.
         private bool ReadyForShift => w.TimedShifts && !w.OnShift;
-        private string OfficeEntryText() => ReadyForShift ? ColonyText("근무 시작", "Start shift", "勤務開始") : JoinFieldText();
+        private string OfficeEntryText() => ReadyForShift ? ColonyText("근무 시작", "Start shift", "勤務開始") :
+            w.Crew.ActiveCount == 0 ? ColonyText("현장 복귀", "To mine", "現場に戻る") : JoinFieldText();
         private string WatchFieldText() => ReadyForShift ? ColonyText("인부 파견", "Send crew", "作業員派遣") :
             ColonyText("현장 관전", "Watch crew", "現場を観戦");
         private string GuideText() => ColonyText("소품 안내", "Show actions", "操作ガイド");
@@ -393,7 +394,7 @@ namespace DeepMine
             observeCrew?.SetKind(watch ? ButtonKind.Primary : ButtonKind.Secondary);
             board.SetSignPriority(supply);
             if (w.TimedShifts)
-                officeProps[(int)OfficeItem.Door].SetSignPriority(ReadyForShift && !manage && !supply && !watch &&
+                officeProps[(int)OfficeItem.Door].SetSignPriority((ReadyForShift || w.Crew.ActiveCount == 0) && !manage && !supply && !watch &&
                     !w.CanInstallOilPipe && (!stockLight.gameObject.activeSelf || officeLesson == StageHubRect((int)OfficeItem.Door)));
         }
 

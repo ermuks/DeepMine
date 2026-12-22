@@ -41,7 +41,8 @@ namespace DeepMine
             // A cancelled walk can leave the feet a few cm outside while the nearest
             // node is inside. A zero-step success would fail the checkout forever.
             var origin = Nav.FootOf(q.StartNx, q.StartNy);
-            bool needsStep = ReturningToPost && Facilities.SalePointAtFoot(a.Motor.X, a.Motor.Y) == null
+            bool needsStep = (ReturningToPost || (ContinuousMining && a.IsPlayer))
+                && Facilities.SalePointAtFoot(a.Motor.X, a.Motor.Y) == null
                 && Facilities.SalePointAtFoot(origin.x, origin.y) != null;
             q.GoalTest = (nx, ny) =>
             {

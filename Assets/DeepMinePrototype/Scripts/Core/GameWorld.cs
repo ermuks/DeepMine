@@ -140,7 +140,7 @@ namespace DeepMine
             Mining.SweepMarginCells = b.sweepMarginCells;
             Sales = new SaleService(defs.Materials, Wallet);
             Market = new OreMarket(defs.Materials, seed);
-            Upgrades = new UpgradeService(defs, Wallet);
+            Upgrades = new UpgradeService(defs, Wallet, ContinuousMining);
             HardRock = new HardRockService(this);
             Upgrades.EffectGate = HardRock;
             HardRock.Configure(b.workerHardStepPermille, b.workerHardCapPermille, b.workerHardRepayPermille, b.workerHardDebtCapPermille, b.workerHardSellMinPermille, b.workerHardSampleMinCells);
@@ -186,7 +186,8 @@ namespace DeepMine
             BalanceData b = Defs.Balance;
             Clock.SimTime = 0;
             Clock.GameMinutes = b.startHour * 60.0;
-            Wallet.Set(b.startingMoneyCents, 0, 0);
+            // The continuous campaign starts solo. Historical modes use their original endowment.
+            Wallet.Set(ContinuousMining ? 0 : b.startingMoneyCents, 0, 0);
             Facilities.Clear();
             Facilities.Add(FacilityKind.HQ, 0.0, 0.0, 2.0, 0, 0);
             // Stage rules buy skills on the screen between digs: no upgrade station stands on the surface.

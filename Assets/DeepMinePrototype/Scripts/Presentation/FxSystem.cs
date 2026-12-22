@@ -114,7 +114,7 @@ namespace DeepMine
         private void OnStruck(Agent a, MiningShape shape, StrikeResult r)
         {
             bool split = a.IsPlayer && lastFindSerial != world.FindSerial && world.LastFindCells > 0 &&
-                r.InstantPaid && !DeviceSettings.ReduceMotion;
+                r.DirectFindResolved && !DeviceSettings.ReduceMotion;
             if (a.IsPlayer) lastFindSerial = world.FindSerial;
             double x = (shape.CenterX + 0.5) * WorldConstants.CellSize;
             double y = (shape.CenterY + 0.5) * WorldConstants.CellSize;

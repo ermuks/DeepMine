@@ -12,6 +12,7 @@ namespace DeepMine.Tests
             var w = new GameWorld(TestWorlds.Load(), 611, continuousMining: true);
             w.Terrain.UseBackgroundThreads = false;
             w.NewGame();
+            TestWorlds.AddEmployee(w);
             if (timed) w.EnableTimedShifts(180);
             return w;
         }
@@ -119,7 +120,7 @@ namespace DeepMine.Tests
             Assert.IsTrue(old.MakeGear(driver, StaffGear.Cart));
             old.StartStage();
             long stock = Put(old, old.Player, 17);
-            old.SellBackpack(old.Player, old.StageSalePoint);
+            TestWorlds.DepositAtPost(old);
             long bag = Put(old, old.Player, 3);
             long cargo = Put(old, driver, 11, 2);
             var cash = old.Wallet.BalanceCents;
@@ -241,7 +242,7 @@ namespace DeepMine.Tests
             var initial = w.Wallet.BalanceCents;
             Assert.IsTrue(w.BeginWorkShift());
             long yesterday = Put(w, w.Player, 700, 1);
-            w.SellBackpack(w.Player, w.StageSalePoint);
+            TestWorlds.DepositAtPost(w);
             w.AdvanceShiftClock(60);
             Assert.AreEqual(yesterday, w.ShiftLedger.depositedGrams);
             w.DismissShiftReport();
@@ -251,7 +252,7 @@ namespace DeepMine.Tests
             w.AdvanceShiftClock(30.125);
             var snapshot = SaveSystem.Capture(w, null);
             Put(w, w.Player, 99, 1);
-            w.SellBackpack(w.Player, w.StageSalePoint);
+            TestWorlds.DepositAtPost(w);
             Assert.AreEqual(today, snapshot.workShift.ledger.depositedGrams);
             Assert.Zero(snapshot.workShift.ledger.cells[1]);
             w = Mine(false);

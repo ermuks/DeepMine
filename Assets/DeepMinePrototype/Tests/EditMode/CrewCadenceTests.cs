@@ -10,6 +10,7 @@ namespace DeepMine.Tests
             var w = new GameWorld(TestWorlds.Load(), 611, continuousMining:true);
             w.Terrain.UseBackgroundThreads = false;
             w.NewGame();
+            TestWorlds.AddEmployee(w);
             return w;
         }
 

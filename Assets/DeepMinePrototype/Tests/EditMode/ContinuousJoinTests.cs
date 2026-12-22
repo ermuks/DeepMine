@@ -10,6 +10,7 @@ namespace DeepMine.Tests
             var w = new GameWorld(TestWorlds.Load(), 611, continuousMining:true);
             w.Terrain.UseBackgroundThreads = false;
             w.NewGame();
+            TestWorlds.AddEmployee(w);
             w.StageNumber = 12;
             w.Rights.FloorCellY = w.StageFloorCellY;
             w.StageDeepCellX = 4000;

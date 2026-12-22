@@ -69,6 +69,12 @@ namespace DeepMine
         private float gaugeWidth;
         private UiTip barsTip;
         private UiKit.UiButton sellButton;
+        private UiKit.UiButton giveButton;
+        private Image cartMark, packExtension;
+        private bool gaugeCart, cartTipVisible, tipExtended;
+        private UiTip giveTip;
+        private const float GiveWidth = 96f;
+        private float GiveSpace => w.ContinuousMining && w.Crew.ActiveCount > 0 ? GiveWidth + Theme.S8 : 0f;
         private Text sellVerb;
         private UiTip sellTip;
         private UiKit.UiButton recallButton;
@@ -182,6 +188,20 @@ namespace DeepMine
             // White fill tinted through its renderer, so the "almost full" flash can go brighter than amber.
             cargoBar = UiKit.MakeBar(capsule, Color.white);
             MineArt.ShiftGauge(cargoBar);
+            if (w.ContinuousMining)
+            {
+                // The cart appears at the start of the eligible half of the
+                // track, never as a promise that a driver has arrived.
+                var track = UiKit.BarRect(cargoBar);
+                packExtension = UiKit.Flat("PackExtension", track, Theme.Positive);
+                packExtension.raycastTarget = false;
+                packExtension.gameObject.SetActive(false);
+                cartMark = UiKit.Flat("CartPickupMark", track, Theme.Bone);
+                cartMark.raycastTarget = false;
+                UiKit.Place(cartMark.rectTransform, new Vector2(.5f, .5f), new Vector2(.5f, .5f),
+                    new Vector2(.5f, .5f), Vector2.zero, new Vector2(2, 18));
+                cartMark.gameObject.SetActive(false);
+            }
             loadValue = UiKit.Line(capsule, "", Theme.F18, Theme.Bone, TextAnchor.MiddleRight);
             loadLimit = UiKit.Line(capsule, "", Theme.F18, Theme.Mid, TextAnchor.MiddleLeft);
             loadValue.name = "PackValue";
@@ -197,10 +217,14 @@ namespace DeepMine
             detailButton = CapsuleIcon("chevron_down", RecallX + recallChipWidth + Theme.S8, TogglePlayerDetail);
             MineArt.ShiftButton(detailButton);
             detailButton.SetSelectedColors(Theme.Amber, Theme.OnAmber);
-            detailButton.Tip(loc.T("tip.detail"), null, loc.T("tip.detail_desc")).At(TipSide.Above).Against(TipAnchor(detailButton.Rt, CapsuleInset));
-            // Show the quote in the same slot for an empty, partially filled or full backpack.
-            sellButton = UiKit.Button(capsule, w.StageRules ? null : UiKit.Ic("sell"), "", Theme.F18,
-                ButtonKind.Secondary, () => w.Player.IssueSell(w, null));
+            detailButton.Tip(loc.T("tip.detail"), null, loc.T(w.ContinuousMining ? "haul.detail" : "tip.detail_desc")).At(TipSide.Above).Against(TipAnchor(detailButton.Rt, CapsuleInset));
+            sellButton = UiKit.Button(capsule, w.ContinuousMining ? UiKit.Ic("recall") : w.StageRules ? null : UiKit.Ic("sell"),
+                "", Theme.F18, ButtonKind.Secondary, () =>
+                {
+                    if (w.ContinuousMining && w.Player.ReturningWithOre) w.Player.CancelAll(w);
+                    else w.Player.IssueSell(w, null);
+                    if (w.ContinuousMining) UpdateDelivery(w.Player);
+                });
             MineArt.ShiftButton(sellButton);
             sellButton.Label.name = "PackQuote";
             HorizontalLayoutGroup sellRow = sellButton.Rt.GetComponent<HorizontalLayoutGroup>();
@@ -225,6 +249,21 @@ namespace DeepMine
             sellTip = sellButton.Tip(loc.T(w.StageRules ? "tip.field_sell" : "tip.sell"), null,
                 loc.T(w.StageRules ? "tip.field_sell_desc" : "tip.sell_desc")).At(TipSide.Above).Against(TipAnchor(sellButton.Rt, CapsuleInset));
             sellTip.Provider = this;
+            if (w.ContinuousMining)
+            {
+                sellButton.Rt.name = "HaulReturn";
+                giveButton = UiKit.Button(capsule, UiKit.Ic("crew"), loc.T("haul.give"), Theme.F18, ButtonKind.Secondary,
+                    () =>
+                    {
+                        if (!w.Crew.TryPlayerHandoff()) giveButton.Shake();
+                        UpdateDelivery(w.Player);
+                    });
+                giveButton.Rt.name = "HaulGive";
+                MineArt.ShiftButton(giveButton);
+                UiKit.TopLeft(giveButton.Rt, RecallX, CapsuleInset, GiveWidth, CapsuleButton);
+                giveTip = giveButton.Tip(loc.T("haul.give"), null, loc.T("haul.give_desc")).At(TipSide.Above);
+                giveButton.Rt.gameObject.SetActive(GiveSpace > 0);
+            }
             BuildStateChip();
             // The width of the state it starts in, at once.
             // Stage rules have no paid return: the capsule takes its narrow form and the button is not there.
@@ -334,7 +373,7 @@ namespace DeepMine
             UiKit.TopLeft(recallButton.Rt, RecallX, CapsuleInset, width, CapsuleButton);
             UiMotion.Alpha(recallLockedGroup, locked ? 1f : 0f, bought ? RecallWordsOut : 0f, Ease.OutCubic);
             recallAffordShown = -1;
-            float recallSpace = w.StageRules ? 0f : width + Theme.S8;
+            float recallSpace = w.StageRules ? GiveSpace : width + Theme.S8;
             LayoutCapsule(RecallX + recallSpace + CapsuleButton + Theme.S8, bought ? CapsuleReflow : 0f, bought ? RecallWordsOut : 0f);
             if (locked)
             {
@@ -671,9 +710,25 @@ namespace DeepMine
                         (int)value + " / " + GameWorld.AutoMiningChargeHits;
                 else energyValue.text = UiFmt.Stamina(energyShown);
             }
-            if (!limitsChanged && loadShown == bag.MassGrams) return;
+            bool cart = continuous && w.Crew.HasCarts;
+            if (!limitsChanged && loadShown == bag.MassGrams && gaugeCart == cart) return;
+            gaugeCart = cart;
             loadShown = bag.MassGrams;
-            loadValue.text = UiFmt.PackKilograms(loadShown, loadMaxShown);
+            loadValue.text = UiFmt.PackKilograms(loadShown, loadMaxShown, cart);
+            if (continuous)
+            {
+                long previous = w.PreviousPackCapacity;
+                bool extended = previous < loadMaxShown && loadShown > previous;
+                packExtension.gameObject.SetActive(extended);
+                if (extended)
+                {
+                    RectTransform segment = packExtension.rectTransform;
+                    segment.anchorMin = new Vector2((float)previous / loadMaxShown, 0);
+                    segment.anchorMax = new Vector2(bag.Fill01, 1);
+                    segment.offsetMin = new Vector2(0, 2);
+                    segment.offsetMax = new Vector2(0, -2);
+                }
+            }
             loadValue.color = loadShown > loadMaxShown ? Theme.Amber : Theme.Bone;
 
             // Align both slashes. Reserve four digits and hundredths for the current
@@ -738,7 +793,8 @@ namespace DeepMine
                 }
                 lastPackFull = full;
             }
-            UpdateSell(p, full == 1);
+            if (w.ContinuousMining) UpdateDelivery(p);
+            else UpdateSell(p, full == 1);
             if (fill < 0.99f)
             {
                 packFullFloatShown = false;
@@ -773,6 +829,68 @@ namespace DeepMine
             }
         }
 
+        private void OnCargoTransferred(WorkerAgent worker, long grams)
+        {
+            if (!chromeVisible) return;
+            string label = worker.IsCartDriver ? loc.T("haul.collected") : worker.Name(loc.IsKorean);
+            foreach (var item in floats)
+            {
+                if (item.Owner != worker.Id || item.TransferredGrams <= 0 || item.Age > .8f) continue;
+                item.TransferredGrams += grams;
+                item.Text.text = label + "  +" + UiFmt.Mass(item.TransferredGrams);
+                item.Half = Mathf.Ceil(item.Text.preferredWidth) * .5f;
+                item.Age = 0;
+                item.X = worker.Motor.X;
+                item.Y = worker.Motor.Y + 1;
+                return;
+            }
+            var receipt = SpawnFloat(worker.Motor.X, worker.Motor.Y + 1, label + "  +" + UiFmt.Mass(grams),
+                Theme.Positive, 1.6f, false, worker.Id);
+            if (receipt != null) receipt.TransferredGrams = grams;
+        }
+
+        private void UpdateDelivery(PlayerAgent p)
+        {
+            bool carts = w.Crew.HasCarts;
+            if (cartMark.gameObject.activeSelf != carts) cartMark.gameObject.SetActive(carts);
+            bool ready = carts && p.Backpack.Fill01 >= .5f;
+            cartMark.color = ready ? Theme.Positive : Theme.Bone;
+            packGlyph.sprite = ready ? MineArt.HaulCart(w.Crew.DriverRank(w.Crew.CartDriver), true) : UiKit.Ic("backpack");
+            packGlyph.preserveAspect = true;
+            packGlyph.color = ready ? Color.white : Theme.Mid;
+
+            bool trip = p.ReturningWithOre;
+            bool here = w.PlayerAtStageSalePoint;
+            string key = trip ? (p.Backpack.IsEmpty ? "haul.back" : "haul.out") : here ? "haul.here" : "haul.sell";
+            sellButton.SetText(loc.T(key));
+            sellButton.SetIcon(UiKit.Ic(trip ? "close" : here ? "backpack" : "recall"));
+            sellButton.SetInteractable(trip || p.CanStartDelivery(w));
+            sellTip.Title = loc.T(trip ? "haul.cancel" : key);
+            sellTip.Desc = loc.T(trip ? "haul.cancel_desc" : "tip.field_sell_desc");
+
+            bool hasCrew = GiveSpace > 0;
+            if (giveButton.Rt.gameObject.activeSelf != hasCrew)
+            {
+                giveButton.Rt.gameObject.SetActive(hasCrew);
+                LayoutCapsule(RecallX + GiveSpace + CapsuleButton + Theme.S8, 0, 0);
+            }
+            var worker = hasCrew ? w.Crew.PlayerHandoffTarget() : null;
+            bool full = p.Backpack.Fill01 >= PackAlmostFull && !trip;
+            if (hasCrew)
+            {
+                giveButton.SetInteractable(worker != null);
+                giveButton.SetKind(worker != null && full ? ButtonKind.Primary : ButtonKind.Secondary);
+                giveTip.SetStatus(null, worker != null ? worker.Name(loc.IsKorean) :
+                    loc.T(p.Backpack.IsEmpty ? "fail.backpack_empty" :
+                        carts && w.Crew.ActiveCount == w.Crew.ActiveCarts ? "haul.cart" : "haul.near"),
+                    worker == null ? Theme.Mid : Theme.Positive);
+            }
+            bool highlight = full && worker == null;
+            sellButton.SetKind(highlight ? ButtonKind.Primary : ButtonKind.Secondary);
+            if (highlight && lastSellState == 0) TurnSellAmber();
+            lastSellState = full ? 1 : 0;
+        }
+
         /// <summary>
         /// Recompute the estimate only when the load or sale multiplier changes.
         /// The button is disabled when empty and marked as the primary action near capacity.
@@ -786,11 +904,7 @@ namespace DeepMine
             {
                 sellGrams = grams;
                 sellRate = rate;
-                if (w.ContinuousMining)
-                {
-                    sellButton.SetText(loc.T("tut.verb_sell"));
-                }
-                else if (grams <= 0 && sellQuote != SellNothing)
+                if (grams <= 0 && sellQuote != SellNothing)
                 {
                     sellQuote = SellNothing;
                     sellButton.SetText(SellNothing);
@@ -983,15 +1097,20 @@ namespace DeepMine
                 w.DynamiteRemainingSeconds <= w.AutoMiningTimeLeft ? Mathf.CeilToInt(w.DynamiteRemainingSeconds) : -1;
             float tipValue = w.ContinuousMining ? next : p.Stamina;
             float tipLimit = w.ContinuousMining ? (w.AutoDynamiteUnlocked ? 1 : 0) : p.MaxStamina;
-            if (tipValue == tipStamina && tipLimit == tipMaxStamina && grams == tipBagGrams && capacity == tipBagCapacity && rate == tipBarsRate && tipBarsTick == w.Market.TickIndex)
+            bool carts = w.ContinuousMining && w.Crew.HasCarts;
+            bool extended = w.ContinuousMining && packExtension.gameObject.activeSelf;
+            if (tipValue == tipStamina && tipLimit == tipMaxStamina && grams == tipBagGrams && capacity == tipBagCapacity &&
+                rate == tipBarsRate && tipBarsTick == w.Market.TickIndex && carts == cartTipVisible && extended == tipExtended)
             { return; }
+            cartTipVisible = carts;
+            tipExtended = extended;
             tipBarsTick = w.Market.TickIndex;
             tipStamina = tipValue;
             tipMaxStamina = tipLimit;
             tipBagGrams = grams;
             tipBagCapacity = capacity;
             tipBarsRate = rate;
-            string text = loc.F("tip.bars_pack", UiFmt.PackKilograms(grams, capacity), UiFmt.PackLimit(capacity));
+            string text = loc.F("tip.bars_pack", UiFmt.PackKilograms(grams, capacity, carts), UiFmt.PackLimit(capacity));
             if (!w.ContinuousMining)
                 text = loc.F("tip.bars_stamina", UiFmt.Stamina(p.Stamina), UiFmt.Stamina(p.MaxStamina)) + " · " + text;
             else if (w.AutoDynamiteUnlocked)
@@ -1002,6 +1121,8 @@ namespace DeepMine
                 var value = w.ContinuousMining ? w.Market.Estimate(p.Backpack,rate) : w.Sales.Quote(p.Backpack, rate);
                 text += " · " + loc.F("tip.sell_quote", UiFmt.Money(value));
             }
+            if (extended) text += "\n" + loc.F("haul.extra", UiFmt.Mass(Math.Min(grams, capacity) - w.PreviousPackCapacity));
+            if (carts) text += "\n" + loc.T("haul.cart");
             barsTip.Desc = text;
         }
 

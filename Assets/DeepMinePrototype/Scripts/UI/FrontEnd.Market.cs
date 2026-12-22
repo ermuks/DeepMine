@@ -252,9 +252,23 @@ namespace DeepMine
             if (v.ClearReceipt > 0 && UiTime.Now >= v.ClearReceipt)
             {
                 v.ClearReceipt = 0;
-                v.Receipt.text = "";
+                ShowHeldOre(v, w.Market.Grams());
             }
             TickMarketClock(v);
+        }
+
+        private void ShowHeldOre(MarketView v, long stock)
+        {
+            if (v.ClearReceipt > 0) return;
+            if (stock > 0 || w.Player.Backpack.IsEmpty)
+            {
+                v.Receipt.text = "";
+                return;
+            }
+            var mass = UiFmt.Mass(w.Player.Backpack.MassGrams);
+            v.Receipt.color = Theme.Amber;
+            v.Receipt.text = ColonyText($"배낭 {mass}  ·  현장에서 귀환 입고", $"Pack {mass}  ·  Use Deposit in the mine",
+                $"リュック {mass}  ·  現場で帰還入庫");
         }
 
         private void TickMarketClock(MarketView v)
@@ -298,6 +312,7 @@ namespace DeepMine
             v.Balance.text = UiFmt.Money(v.Cash);
             v.Total.text = UiFmt.Money(w.MarketQuote());
             long grams = stock.Grams();
+            ShowHeldOre(v, grams);
             BathLine(v.Stock,MarketKg(grams)+" kg");
             var premium = stock.Premium();
             v.Bonus.text = premium > 0 ? ColonyText("납품 보너스 +","Delivery bonus +","納品ボーナス +") +

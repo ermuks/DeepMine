@@ -39,7 +39,7 @@ namespace DeepMine.Tests
                 host.World.EnableTimedShifts();
             Assert.AreEqual(60, host.World.ShiftLength);
             yield return Until(()=>host.Hud.Front.StageHubOpen && !host.Hud.Front.StageFading &&
-                !host.Hud.Front.StagePageOpen && GameObject.Find("Observe mine")!=null, "office");
+                !host.Hud.Front.StagePageOpen && GameObject.Find("Office exit")!=null, "office");
         }
 
         [TearDown]
@@ -90,7 +90,7 @@ namespace DeepMine.Tests
         public IEnumerator ReviewMultiplePagesAfterOfficeWork()
         {
             var w=host.World;
-            // UI fixture only. The campaign experiments start with the regular single recruit.
+            // This fixture needs a second page. A regular new game starts solo.
             for(int i=w.Crew.Count;i<7;i++)
                 w.Crew.Spawn(w.Recruitment.Generate(++w.Recruitment.Serial,0,0),0);
             Assert.IsTrue(w.BeginWorkShift());
@@ -125,9 +125,43 @@ namespace DeepMine.Tests
         }
 
         [UnityTest]
+        public IEnumerator FirstShiftCanStartAndCloseWithoutMoneyOrStaff()
+        {
+            var w=host.World;
+            Assert.Zero(w.Wallet.BalanceCents.Sign);
+            Assert.Zero(w.Crew.Count);
+            Assert.IsFalse(w.StartDispatch());
+            Assert.IsNull(GameObject.Find("Observe mine"));
+            Shot("solo-office");
+            Press("Office exit");
+            yield return Until(()=>w.OnShift && w.StagePhase==StagePhase.Running &&
+                !host.Hud.Front.StageFading, "solo departure");
+            Assert.IsFalse(w.DispatchOnly);
+            Assert.IsFalse(w.Player.StageHidden);
+            Assert.IsNotNull(GameObject.Find("HaulReturn"));
+            Assert.IsNull(GameObject.Find("HaulGive"));
+            Shot("solo-field");
+            w.AdvanceShiftClock(60);
+            yield return Until(()=>host.Hud.Front.ShiftReportOpen && !host.Hud.Front.StageFading, "solo summary");
+            Assert.Zero(w.ShiftLedger.workers.Length);
+            Shot("solo-summary");
+            Press("Shift to office");
+            yield return Until(()=>!host.Hud.Front.ShiftReportOpen && w.ShiftDay==2, "next solo shift");
+            Assert.AreEqual(120, w.ShiftLength);
+            Assert.Zero(w.Crew.Count);
+        }
+
+        [UnityTest]
         public IEnumerator SendCrewCloseDayAndResume()
         {
             var w=host.World;
+            // Arrange a staffed office using a paid draw, not an implicit starter.
+            Assert.Zero(w.Crew.Count);
+            var cost=w.DrawCost(0,10);
+            w.Wallet.Earn(cost);
+            Assert.IsTrue(w.TryDraw(0,10,cost,out _));
+            Assert.Positive(w.Crew.Count);
+            yield return Until(()=>GameObject.Find("Observe mine")!=null,"dispatch available after hiring");
             Assert.IsFalse(w.OnShift);
             double time=w.Clock.SimTime;
             for(int i=0;i<8;i++) yield return null;

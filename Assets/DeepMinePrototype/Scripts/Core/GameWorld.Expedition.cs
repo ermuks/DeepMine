@@ -33,11 +33,11 @@ namespace DeepMine
             return false;
         }
 
-        // The normal sale pipeline preserves rounded prices, rare materials
-        // and the workshop ledger. Only the next strike waits for unloading.
+        // The old campaign only. In the live mine a full bag waits for a
+        // delivery order, a crew handoff or a cart.
         internal void SettleFieldBag()
         {
-            if(!StageRules || StagePhase!=StagePhase.Running || Player.Backpack.IsEmpty ||
+            if(ContinuousMining || !StageRules || StagePhase!=StagePhase.Running || Player.Backpack.IsEmpty ||
                 Player.StageOut || Player.Job!=null || ReturningToPost) return;
             if(SellBackpack(Player,null).CellsSold==0) return;
             double finish=Clock.SimTime+(Player.IsSwinging ? Math.Max(0f,Player.SwingDuration-Player.SwingTime) : 0);

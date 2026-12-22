@@ -236,10 +236,34 @@ namespace DeepMine
             }
             int talent=DrawTalent(band);
             Resume r=Recruitment.Generate(++Recruitment.Serial,talent,Clock.SimTime,1);
+            if (ContinuousMining) ChooseDrawName(r);
             reward.Worker=WelcomeHire(r);
             reward.Worker.Stars=reward.RolledRank;
             if(!induction.Active && reward.RolledRank>1) RefreshAndRefill(reward.Worker);
             GiveInduction(reward.Worker,induction);
+        }
+
+        // The terrain seed is normally fixed. Use the mine's saved random seed
+        // for names only, without consuming any stat, supply or price rolls.
+        private void ChooseDrawName(Resume resume)
+        {
+            var names = Defs.ResumeText;
+            int family = names.surnames?.Count ?? 0;
+            int given = names.givenNames?.Count ?? 0;
+            if (family == 0 || given == 0) return;
+            int count = family * given;
+            var random = new DeterministicRandom(DMath.Hash2(resume.serial, 0x4E414D45, RelicSeed));
+            int first = random.Range(0, count);
+            // Prefer a distinct display name on the current roster. Exhausting
+            // the name pool must never prevent a hire.
+            for (int i = 0; i < count; ++i)
+            {
+                int index = (first + i) % count;
+                resume.surname = index / given;
+                resume.givenName = index % given;
+                string name = resume.Name(names, true);
+                if (!Crew.Workers.Exists(worker => worker.NameKo == name)) return;
+            }
         }
 
         public bool TryDraw(int tier,int count,long shownCost,out DrawReward[] cards)

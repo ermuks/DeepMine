@@ -210,6 +210,7 @@ namespace DeepMine
             /// <summary>A sale point's money: green, swaying gently as it rises, fading out over most of its life.</summary>
             public bool Sway;
             public int Owner;
+            public long TransferredGrams;
             public MaterialDef NamedMaterial;
             public Vector2 At;
             /// <summary>Half its width: it is kept that far inside the 24 px safe margin (M2).</summary>
@@ -364,7 +365,7 @@ namespace DeepMine
             FailFloat(key, (cellX + 0.5) * WorldConstants.CellSize, (cellY + 0.5) * WorldConstants.CellSize + 0.1);
         }
 
-        // Group consecutive direct deliveries independently of mining speed.
+        // Group consecutive vein strikes independently of mining speed.
         private const float VeinLife = 1.15f;
         private Text veinIncome;
         private System.Numerics.BigInteger veinTotal;
@@ -520,7 +521,7 @@ namespace DeepMine
 
         private void OnStruck(Agent a, MiningShape shape, StrikeResult r)
         {
-            if (a.IsPlayer && r.InstantPaid) return;
+            if (a.IsPlayer && r.DirectFindResolved) return;
             // At wide zoom, keep the player's feedback without crowding the mine with crew numbers.
             if (!a.Visible || (!a.IsPlayer && host.CameraCtl.PixelsPerCell < WorkerFloatMinPixelsPerCell))
             { return; }
@@ -1320,6 +1321,7 @@ namespace DeepMine
             f.Small = small;
             f.Sway = false;
             f.Owner = owner;
+            f.TransferredGrams = 0;
             f.NamedMaterial = null;
             f.Raise = small ? WorkerFloatRaise : 0f;
             // Measured once and kept inside the safe box, flipping in from an edge (M2, W4).
