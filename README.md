@@ -2,6 +2,8 @@
 
 **새 PC에서 작업을 이어갈 때는 [개발 인계 및 검증 목록](HANDOFF.md)을 먼저 확인하세요.** 현재 목표는 1,000m 유전에서 송유관을 설치하는 것입니다. 연속 채굴, 인부 파견과 현장 합류, 이전 지층의 지름길을 이용한 보급이 구현되어 있습니다.
 
+[게임 시스템과 코드 안내](Docs/SYSTEMS.md)에서 기능별 진입점, 상태 변경 순서, 관련 검사를 찾을 수 있습니다.
+
 Unity Hub에서 저장소 루트를 **6000.5.5f1**로 열고 `Assets/DeepMinePrototype/Scenes/Main.unity`를 실행하세요. 개인 세이브와 빌드 출력은 Git으로 이동하지 않습니다.
 
 ## 통합 Windows 빌드
@@ -14,13 +16,16 @@ Unity Hub에서 저장소 루트를 **6000.5.5f1**로 열고 `Assets/DeepMinePro
 
 스크립트는 현재 커밋을 빈 임시 폴더에 풀어서 빌드합니다. 에디터에서 수정 중인 파일을 저장하고 커밋하지 않았거나 빌드 도중 소스가 바뀌면 배포를 중단합니다. 플레이어에 포함된 데이터 파일과 음원 이름을 대조한 뒤 이동, 길찾기, 스테이지, UI, 음향을 검사합니다. 자동 플레이는 별도 저장 폴더를 사용합니다.
 
+사무실 표정 검사에는 `ArtSource/OfficeEyes/Frames`의 PNG 18개가 필요합니다. 판매소 픽셀 검사는 `ArtSource/WorldPolish`에 있는 `HQ_SaleCamp.png`와 `UndergroundOutpost.png`를 아틀라스와 비교합니다. 두 폴더 모두 빌드 입력에 포함됩니다.
+
 - 실행 파일은 `Builds/Windows/DeepMine.exe`입니다. 같은 폴더의 `REVISION.txt`에서 원본 커밋을 확인합니다.
 - 검증 결과와 플레이 녹음은 `Validation/Integrated/<커밋 앞 12자리>/`에 남습니다. 이전 통합 빌드는 `Builds/Previous-*`에 보존합니다.
 - 기존의 세션별 빌드는 자동으로 갱신되지 않습니다. 아래 초기 프로토타입 설명과 현재 구현이 다르면 `Assets/DeepMinePrototype/Data`와 런타임 코드를 기준으로 확인합니다.
 
 ---
 
-## 초기 프로토타입 기록
+<details>
+<summary>초기 프로토타입 기록 펼치기</summary>
 
 아래는 초기 사양의 기록입니다. 현재 진행 목표, 조작, 경제와 테스트 절차는 위 인계 문서와 현재 코드를 기준으로 확인하세요.
 
@@ -141,7 +146,7 @@ UI 위의 클릭은 월드로 전달되지 않습니다(PlayMode 테스트로 �
 |---|---|
 | `Art/MaterialCatalog.json` | 17종 재질의 g/칸, 센트/칸, 경도 (팩 원본 그대로 사용) |
 | `Data/Balance.json` | 시작 자금, 이동/등반/낙하, 채굴 체력, 리치, 승강기·주둔지 비용/크기, 줌 단계, 경로 예산 등 |
-| `Data/Upgrades.json` | 깊이 구역(`zones`: 시작 깊이·깊이 시세), 모든 강화 트랙(레벨별 값·비용·필요 구역, 인부 비례 `perEarner`, 장비 `gear`, 선행 조건). `node Tools/Economy/econ_gen.js`가 생성 — 경제 사양: [Logs/Economy/ECONOMY_SPEC.md](Logs/Economy/ECONOMY_SPEC.md) |
+| `Data/Upgrades.json` | 깊이 구역(`zones`: 시작 깊이·깊이 시세), 모든 강화 트랙(레벨별 값·비용·필요 구역, 인부 비례 `perEarner`, 장비 `gear`, 선행 조건). `node Tools/Economy/econ_gen.js`가 생성 — 경제 사양: `Logs/Economy/ECONOMY_SPEC.md` |
 | `Data/Tools.json` | 곡괭이(사각)·드릴(원)·레이저(직선)·장약(대형 원) 범위표/강도 보너스/속도 배율 |
 | `Data/WorldGen.json` | 지층 경계와 광맥(깊이 범위·임계값·스케일), 동굴(`caves`: 구역 크기·확률·반지름·흔들림·금지 구역) |
 | `Data/Recruitment.json` | 이력서 간격, 능력치 범위, 채용 비용 증가율, 채용 장비비(`hireGearPermille`) |
@@ -167,16 +172,17 @@ UI 위의 클릭은 월드로 전달되지 않습니다(PlayMode 테스트로 �
 - **첫 실행 튜토리얼**: 저장도 `tutorial.txt`도 없는 첫 실행은 메인 화면 없이 바로 게임으로 들어가 5단계(파기 → 팔기 → 첫 강화 → 고용 기능 해금 → 첫 채용)를 안내합니다. 진행 단계는 저장 폴더의 `tutorial.txt`에 남고, 건너뛰기와 설정 → "튜토리얼 다시 보기"가 있습니다.
 - 자동 실행(테스트·벤치마크·캡처)에는 메인 화면과 튜토리얼이 없습니다. `-dmNoMenu`는 메인 화면을 건너뛰고, `-dmLiveShot <파일>`은 평소처럼 시작한 화면을 4초 뒤 한 장 찍고 끝냅니다.
 
-### World Polish v1 (시설·배경·날씨·조명) — 검토 기록: [WORLD_POLISH_REVIEW.md](WORLD_POLISH_REVIEW.md)
+### World Polish v1 (시설·배경·날씨·조명) — 검토 기록: `WORLD_POLISH_REVIEW.md`
 
-- **원본과 파생 이미지**: 전달받은 PNG 8장은 `ArtSource/WorldPolish_v1/`에 그대로 둡니다(빌드에 들어가지 않음). `node Tools/WorldPolish/derive.js`가 본체만 잘라 게임 규격(1px = 1cm, Point)으로 줄여 `Art/WorldPolish/`(시설 5장·구름)와 `Art/Backdrops/`(산·숲, Bilinear)에 쓰고 `Art/AssetCatalog.json`에 크기·피벗을 기록합니다. 그 뒤 `Tools > Deep Mine > Setup Prototype`을 실행하면 카탈로그와 아틀라스에 연결됩니다. 크기·기준점을 바꾸려면 `derive.js` 맨 위 `ASSETS` 표만 고치면 됩니다.
-- **시설**: 그림만 바뀌었습니다. 판매 구역·기초·승하차·경로는 그대로입니다. 주둔지 그림은 5.6m 폭이고 판매 창구(열린 문)가 시설 좌표 위에 오도록 왼쪽으로 0.6m 옮겨 그립니다(`FacilityRenderer.HqVisualOffsetX`). 승강기는 열린 플랫폼 한 장을 인부 뒤에 그리며 수평 이동에서도 회전하지 않습니다.
+- **원본과 파생 이미지**는 `node Tools/WorldPolish/derive.js`로 동기화합니다. 기존 원본 8장은 `ArtSource/WorldPolish_v1/`에 보관하며 판매소 두 곳에는 아래 도트 원본을 씁니다. 게임용 PNG는 `Art/WorldPolish/`(시설 5장·구름)와 `Art/Backdrops/`(산·숲)에 생성됩니다. `Tools > Deep Mine > Setup Prototype`을 실행하면 카탈로그와 아틀라스에 연결됩니다.
+- **판매소**는 `ArtSource/WorldPolish/`에서 지상점 `HQ_SaleCamp.png`(112×54픽셀)와 지하점 `UndergroundOutpost.png`(55×44픽셀)를 편집합니다. `derive.js`가 `Art/AssetCatalog.json`의 크기와 기준점을 유지하면서 게임용 PNG를 만듭니다. `PixelGridTests.SalePointAtlasMatchesThePixelArtMaster`로 두 점포의 원본과 아틀라스를 픽셀 단위로 비교할 수 있습니다.
+- **시설**의 판매 구역·기초·승하차·경로는 그대로입니다. 주둔지 그림은 폭이 5.6m이며 천막 아래 창구가 판매 위치에 오도록 왼쪽으로 0.6m 옮겨 그립니다(`FacilityRenderer.HqVisualOffsetX`). 승강기는 열린 플랫폼 한 장을 인부 뒤에 그리며 수평 이동에서도 회전하지 않습니다.
 - **배경**: 산·숲은 지표(y = 0) 위에만 서고 카메라의 좌우 이동을 8%·18%만 따라옵니다. 반복 타일이 아니므로 이웃을 좌우 반전해 잇습니다. 멀수록 하늘색에 묻히는 정도는 `SkyRenderer.MakeBand`의 haze 값입니다.
 - **비·눈**: 화면 픽셀 기준 크기(비 1.5×12px, 눈 3px), 화면 전체에 최대 `SkyRenderer.MaxDrops`(180)개. 지표 위에만 그리고 건물·인부 뒤에 그립니다(지하·실내·UI에는 내리지 않음). 지형 조회는 하지 않습니다.
 - **깊이 조명**: 어디든 닿는 기본 밝기 `DeepAmbient` 0.24 + 지표에서 0.26으로 시작해 `GlowDepthMeters` 60m에서 0이 되는 빛. 지표선에 고정된 조명이라 카메라 위치와 무관합니다. 낮 빛(`DaylightMax` 0.52)은 지표 위에만 더해집니다.
 - **촬영**: `-dmWorldShots <폴더>`(시설·승강기·날씨·깊이 28장), `-dmTutorialRun <폴더>`(튜토리얼을 실제 명령으로 끝까지 진행하고 저장·불러오기 비교, `tutorial_run.txt`).
 
-### 조작·입력·첫 진행 (V/M 도구, 즉시 귀환) — 검토 기록: [CONTROLS_INPUT_REVIEW.md](CONTROLS_INPUT_REVIEW.md)
+### 조작·입력·첫 진행 (V/M 도구, 즉시 귀환) — 검토 기록: `CONTROLS_INPUT_REVIEW.md`
 
 - **입력 검사 두 가지**: `DeepMine.exe -dmInputRun <폴더>`는 게임 안에 가상 마우스·키보드를 추가해 장치 이벤트를 넣고 39개 항목을 판정합니다(`input_run.txt`). `Tools/InputCheck/os_input_check.ps1`은 Windows `SendInput`으로 실제 포인터·버튼·키를 보내 21개 항목을 판정합니다(`Logs/InputCheck/os_input_check.txt`, 약 1분간 마우스·키보드를 사용함).
 - **첫 진행 측정**: `-dmFirstRun <폴더> -dmNewGame`은 개발 재화 없이 채굴 → 판매 → 강화 → 고용 해금 → 채용(`-dmRunRecall`이면 즉시 귀환까지)을 명령 함수로 진행하고 단계별 시각·수익을 `first_run.txt`에 적습니다.
@@ -210,11 +216,11 @@ UI 위의 클릭은 월드로 전달되지 않습니다(PlayMode 테스트로 �
 - `-dmPoseSheet <폴더>`: 캐릭터의 모든 자세(대기·걷기·등반·낙하·하역·채굴·도구별)를 5장에 나란히 찍습니다.
 - `-dmGallery <폴더>`: 게임 전체를 86장으로 찍습니다.
 
-- **EditMode 116개(115 통과, 수동 전용 1개 건너뜀) / PlayMode 6개 통과** (마지막 실행: `Logs/Redesign/editmode_t2.xml`, `Logs/Redesign/playmode_t2.xml`). 디자인 적용 과정과 적용 전후 측정은 [REDESIGN_REVIEW.md](REDESIGN_REVIEW.md)
+- **EditMode 116개(115 통과, 수동 전용 1개 건너뜀) / PlayMode 6개 통과** (마지막 실행: `Logs/Redesign/editmode_t2.xml`, `Logs/Redesign/playmode_t2.xml`). 디자인 적용 과정과 적용 전후 측정은 `REDESIGN_REVIEW.md`
 - 벤치마크/캡처는 `-dmSaveDir`로 임시 폴더를 쓰므로 실제 저장 슬롯을 건드리지 않습니다. 둘 다 개발 도구(직접 굴착·무료 인부)를 사용합니다.
 - 게임 내 설정(F10) ▸ 개발용 테스트 도구: 시간 배속 x1/x2/x5/x20, 자금 추가, 인부 20명 생성, 성능 오버레이(F3). 사용 기록은 엔딩 화면에 표시됩니다.
 
-### 시작 히치·스터터 (실측) — 자세한 내용: [STARTUP_PROFILING.md](STARTUP_PROFILING.md)
+### 시작 히치·스터터 (실측) — 자세한 내용: `STARTUP_PROFILING.md`
 
 조건:
 - Standalone 릴리스, 1920×1080 창, D3D12, **vSync 켬(144 Hz)**
@@ -338,7 +344,7 @@ UI 위의 클릭은 월드로 전달되지 않습니다(PlayMode 테스트로 �
 - **성능 영향**: 일반 벤치마크 광산은 상한에 닿지 않아 축출이 일어나지 않고, 작업량도 같습니다(20층 재측정 `Logs/Benchmark/evict/`: 추상 확장 207,915 대 이전 207,797). EditMode 고정 작업 벤치마크는 축출 추가 직전과 직후가 422.2 ms 대 422.9 ms였습니다. 같은 날 다른 측정은 422~537 ms 사이로 흔들렸고, 이는 기계 상태 때문입니다. 축출 추가 후 5층 벤치마크는 두 번 모두 실행 중 줌이 바뀌어(창에 입력이 들어간 것으로 보임) 표에 쓰지 않았습니다(`Logs/Benchmark/benchmark_report_disturbed.md`).
 - 이 기능도 독립 리뷰(관점 3개 + 반박 검증)를 거쳤습니다. 정확성 문제는 나오지 않았고, 성능 지적 3건(목표까지 못 줄이고 최근 것부터 버리던 순서, 프레임 수 기준 나이, 만든 적 없는 청크 굴착까지 무효화)을 고쳤습니다.
 
-전체 표(메모리, GC 횟수, 승강기 탑승 수, 경로·거리장 통계 포함): `Logs/Benchmark/final/*.md`, `Logs/Benchmark/final2/`, `Logs/Benchmark/evict/`(계층화 도입 당시 표는 `Logs/Benchmark/rerun/`, `Logs/Benchmark/benchmark_report_deep{,_flat}.md`). 맨 위 1~500명 표의 원본 파일은 이후의 방해받은 측정에 덮어써졌습니다. 같은 빌드의 100·500명 깨끗한 측정은 `Logs/Benchmark/final/benchmark_report.md`에 있습니다(500명: 평균 2.09 ms, P99 4.28 ms). 최종 빌드 측정에서는 평균·P99 모두 16.7 ms 미만이었습니다. 최악 프레임은 1명 시나리오 시작 직후의 33.5 ms 단발 히치였습니다(시작 구간은 위 "시작 히치·스터터" 절과 [STARTUP_PROFILING.md](STARTUP_PROFILING.md)에서 따로 측정·최적화했습니다). 다른 하드웨어·더 넓은 광산·더 오래 실행한 결과는 보장하지 않습니다. GC 프레임 카운터는 릴리스 플레이어에서 제공되지 않아 Mono 힙 증가량으로 추정했습니다.
+전체 표(메모리, GC 횟수, 승강기 탑승 수, 경로·거리장 통계 포함): `Logs/Benchmark/final/*.md`, `Logs/Benchmark/final2/`, `Logs/Benchmark/evict/`(계층화 도입 당시 표는 `Logs/Benchmark/rerun/`, `Logs/Benchmark/benchmark_report_deep{,_flat}.md`). 맨 위 1~500명 표의 원본 파일은 이후의 방해받은 측정에 덮어써졌습니다. 같은 빌드의 100·500명 깨끗한 측정은 `Logs/Benchmark/final/benchmark_report.md`에 있습니다(500명: 평균 2.09 ms, P99 4.28 ms). 최종 빌드 측정에서는 평균·P99 모두 16.7 ms 미만이었습니다. 최악 프레임은 1명 시나리오 시작 직후의 33.5 ms 단발 히치였습니다(시작 구간은 위 "시작 히치·스터터" 절과 `STARTUP_PROFILING.md`에서 따로 측정·최적화했습니다). 다른 하드웨어·더 넓은 광산·더 오래 실행한 결과는 보장하지 않습니다. GC 프레임 카운터는 릴리스 플레이어에서 제공되지 않아 Mono 힙 증가량으로 추정했습니다.
 
 ## 7. 폴더 구조
 
@@ -365,7 +371,7 @@ Assets/DeepMinePrototype/
 
 폰트 파일은 팩에 없었습니다. 현재는 **OS 폰트(Windows: 맑은 고딕)를 런타임 동적 폰트로 사용**해 한글이 깨지지 않습니다(배포 시 폰트 파일을 포함하지 않으므로 라이선스 문제 없음). 다른 OS나 고정 폰트가 필요하면 라이선스가 허용된 폰트(예: SIL OFL인 Noto Sans KR)를 `Assets/DeepMinePrototype/Fonts/` 에 넣고 Setup Prototype을 다시 실행하면 카탈로그에 자동 연결됩니다.
 
-## 자동화 (인부가 스스로 짓는 광산) — 최종 보고서: [AUTOMATION_REPORT.md](AUTOMATION_REPORT.md)
+## 자동화 (인부가 스스로 짓는 광산) — 최종 보고서: `AUTOMATION_REPORT.md`
 
 - **규칙**: 작업 본부(`Scripts/Automation/MineDirector*.cs`)가 2 Hz로 측정값(이동·오르기 비율, 승강기 아래 깊이, 판매 왕복, 우회, 대기열)을 보고 본갱·정류장·승강기 연장·판매소·다리·갱도를 계획하고, 채굴하던 인부에게 건설을 맡깁니다. 인부가 걸어가서 짓고, 완공은 플레이어와 같은 PlanLift/PlanOutpost/PlanBridge로 들어가 내비에 반영됩니다. 정류장·시설 앞 공간은 채굴·매립 금지(`AccessRects`). 막장 위로 60 m 넘게 남은 채 20분간 아무도 쓰지 않은 자동 판매소는 은퇴(철거)합니다. 플레이어 시설은 건드리지 않고, 플레이어는 언제든 직접 지을 수 있습니다.
 - **해금**: 작업 본부(동시 건설 1/2/3곳)·승강기·판매소·다리·투자. 고정 깊이가 아니라 측정된 불편(예: 이동 시간 ≥ 35 %가 5분, 판매 왕복 ≥ 45초)과 경제(가격 ≤ 지갑 + 3분 수입)로 추천되고, 45분이 지나면 기본 추천.
@@ -393,9 +399,11 @@ Assets/DeepMinePrototype/
 8. 사운드 없음(에셋 미제공). 시작 시간 최적화로 오디오 시스템도 꺼 두었습니다(`ProjectSettings/AudioManager.asset` Disable Audio, FMOD 초기화 106 ms 제거). 사운드를 넣을 때 다시 켜야 합니다.
 9. 장기 진행(수 km~100 km) 밸런스는 데이터만 있고 플레이테스트되지 않음. 100 km 깊이는 좌표·생성·렌더·채굴만 테스트로 검증.
 
-10. **시작 최적화의 남은 한계**([STARTUP_PROFILING.md](STARTUP_PROFILING.md) 5장):
+10. **시작 최적화의 남은 한계**(`STARTUP_PROFILING.md` 5장):
     - 첫 프레임 260~350 ms가 남아 있습니다(엔진 첫 렌더, 안전을 위해 메인 스레드에 남긴 URP 핵심 타입의 JIT).
     - 인부 한도(1,000명)에서는 채굴량 손실이 없고 경로 대기는 평균 0.14~0.33 s입니다. 한도 밖 5,000명 스트레스 측정에서는 작업 배정이 4~10 s 기다렸습니다.
     - IL2CPP 모듈이 설치돼 있지 않아 AOT 빌드는 측정하지 못했습니다.
 
 다음 작업 제안: IL2CPP 빌드 비교 → 인부 채굴 속도·범위 강화 밸런스 플레이테스트 → 수정 청크 메모리 압축 → 채굴용 비동기 청크 프리패치 → 다정거장 승강기/자동 환승 최적화 → 밸런스 플레이테스트 → 사운드.
+
+</details>

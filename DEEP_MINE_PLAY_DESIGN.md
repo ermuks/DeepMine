@@ -51,7 +51,7 @@
 
 ### 정확히 무엇을 기록할 것인가
 
-현행 [통행 기록](Assets/DeepMinePrototype/Scripts/Core/GameWorld.Colony.cs#L157)은 1m 격자 단위다. 같은 칸 안에 서로 다른 굴이 있을 수 있다. [인계](Assets/DeepMinePrototype/Scripts/Characters/CrewManager.cs#L1734) 중 짐이 합쳐져 개별 판매 금액의 출처도 단정할 수 없다.
+현행 [통행 기록](Assets/DeepMinePrototype/Scripts/Core/GameWorld.Colony.cs#L157)은 1m 격자 단위다. 같은 칸 안에 서로 다른 굴이 있을 수 있다. [인계](Assets/DeepMinePrototype/Scripts/Characters/CrewManager.Hauling.cs#L11) 중 짐이 합쳐져 개별 판매 금액의 출처도 단정할 수 없다.
 
 시제품에서는 직접 타격으로 실제 제거된 좁은 벽 부분, 관통 전후의 통행 가능 여부, 해당 부분을 가로지른 적재 인부의 짧은 실제 이동 구간만 대조한다. 현재 작업면 근처의 제한된 후보만 유지한다. 순간이동, 제자리 진동, 빈손, 평행굴 통행, 자동 폭발·다른 인부가 마지막 벽을 제거한 경우는 제외한다. 기여를 구별할 수 없으면 기록하지 않는다. 새 길이 더 짧아졌다고 말하려면 같은 두 지점의 유효 동선 측정이 별도로 필요하다.
 

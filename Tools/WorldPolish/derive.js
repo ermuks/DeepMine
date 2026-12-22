@@ -2,11 +2,12 @@
 //
 //   node Tools/WorldPolish/derive.js            (run from the project root)
 //
-// Masters (ArtSource/WorldPolish_v1, never edited, never in the build) are large generated images. The game draws
+// The original masters (ArtSource/WorldPolish_v1) are large generated images. The game draws
 // world art at 1 px = 1 cm with Point filtering, so each facility is cropped to its body, reduced with an
 // alpha-weighted box filter to its size in the world and written to Assets/DeepMinePrototype/Art/WorldPolish.
 // Background bands keep their soft edges and go to Art/Backdrops. Art/AssetCatalog.json gets one entry per file
-// (size, pivot, alpha count); after that run Tools > Deep Mine > Setup Prototype (or DeepMineSetup.RunBatch).
+// (size, pivot, alpha count). Both sale points use native pixel masters (see bakeSalePoint).
+// After that run Tools > Deep Mine > Setup Prototype (or DeepMineSetup.RunBatch).
 'use strict';
 const fs = require('fs');
 const path = require('path');
@@ -26,9 +27,7 @@ const ART = path.join(ROOT, 'Assets', 'DeepMinePrototype', 'Art');
 // drawn on 2 cm squares, the size the miners standing on it are drawn with.
 const DOT = 4;
 const ASSETS = [
-  { src: 'Art/Facilities/HQ_SaleCamp.png', out: 'WorldPolish/HQ_SaleCamp.png', crop: [284, 177, 1206, 575], size: [560, 268], anchor: [887, 748], alpha: 'hard', group: 'Facility', dot: DOT, decor: 'saleSign' },
   { src: 'Art/Facilities/UpgradeTerminal.png', out: 'WorldPolish/UpgradeTerminal.png', crop: [217, 213, 995, 752], size: [180, 136], anchor: [715, 962], alpha: 'hard', group: 'Facility', dot: DOT, decor: 'upgradeScreen' },
-  { src: 'Art/Facilities/UndergroundOutpost.png', out: 'WorldPolish/UndergroundOutpost.png', crop: [360, 191, 816, 653], size: [276, 220], anchor: [768, 841], alpha: 'hard', group: 'Facility', dot: DOT },
   { src: 'Art/Facilities/LiftPlatform_Open.png', out: 'WorldPolish/LiftPlatform_Open.png', crop: [141, 400, 1890, 255], size: [320, 44], anchor: [1086, 545], alpha: 'hard', group: 'Facility', dot: DOT / 2 },
   { src: 'Art/Facilities/WorkLamp.png', out: 'WorldPolish/WorkLamp.png', crop: [162, 295, 560, 1211], size: [60, 132], anchor: [298, 1503], alpha: 'hard', group: 'Facility', dot: DOT },
   { src: 'Art/Backgrounds/Cloud_Soft.png', out: 'WorldPolish/Cloud_Soft.png', crop: [806, 294, 560, 137], size: [224, 55], anchor: [1086, 362], alpha: 'hard', group: 'Environment' },
@@ -191,12 +190,7 @@ function redraw(src, crop, size, dot) {
   return out;
 }
 
-// ---------------------------------------------------------------- role signs
-// The masters do not say what a building is for. Two small pieces of pixel art are painted onto the redrawn sprites, on
-// the same DOT grid and with the buildings' own colours, so a first-time player can tell them apart at a glance:
-// a hanging board with a gold coin over the sale bay of the camp (ore is SOLD here), and an anvil on the screen of the
-// terminal (things are UPGRADED here: the glyph of the 강화 button). A wrench read as 'repair', an up arrow as 'lift'.
-const INK = [22, 29, 38], WOOD = [181, 128, 72], GOLD = [245, 196, 66], GOLD_HI = [255, 226, 138], GOLD_LO = [214, 160, 44], GOLD_INK = [168, 106, 18];
+// ---------------------------------------------------------------- upgrade terminal
 const SCREEN = [24, 65, 67], GLYPH = [252, 242, 214];
 
 function paintDots(img, px, py, rows, palette) {
@@ -217,23 +211,6 @@ function paintDots(img, px, py, rows, palette) {
 }
 
 const DECOR = {
-  saleSign(img) {
-    paintDots(img, 384, 88, [
-      '...O......O...',
-      'OOOOOOOOOOOOOO',
-      'OwwwwwwwwwwwwO',
-      'OwwwwOOOOwwwwO',
-      'OwwwOGGggOwwwO',
-      'OwwOGGgdggOwwO',
-      'OwwOGggdggOwwO',
-      'OwwOgggdgsOwwO',
-      'OwwOgggdssOwwO',
-      'OwwwOggssOwwwO',
-      'OwwwwOOOOwwwwO',
-      'OwwwwwwwwwwwwO',
-      'OOOOOOOOOOOOOO',
-    ], { O: INK, w: WOOD, G: GOLD_HI, g: GOLD, s: GOLD_LO, d: GOLD_INK });
-  },
   upgradeScreen(img) {
     // Wipe the old glyph (the only cream pixels inside the screen), then draw the anvil.
     for (let y = 44; y < 88; y++) {
@@ -280,12 +257,43 @@ function dropSpecks(img, minPixels) {
   return removed;
 }
 
+// Keep both sale points on the 5 cm world grid. Point expansion preserves the existing
+// sprite bounds and pivots even when an edge is not a whole number of world dots.
+function bakeSalePoint(catalog, file) {
+  const entry = catalog.assets.find(e => e.path === file);
+  const [w, h] = entry.size;
+  const cols = Math.round(w / 5), rows = Math.round(h / 5);
+  const src = decodePng(path.join(ROOT, 'ArtSource', file));
+  if (src.w !== cols || src.h !== rows || src.px.some((v, i) => i % 4 === 3 && v !== 0 && v !== 255)) {
+    throw new Error(file + ' needs a ' + cols + 'x' + rows + ' pixel master with hard alpha');
+  }
+  const px = Buffer.alloc(w * h * 4);
+  let zero = 0;
+  for (let y = 0; y < h; y++) {
+    const sy = Math.floor((y + 0.5) * src.h / h);
+    for (let x = 0; x < w; x++) {
+      const sx = Math.floor((x + 0.5) * src.w / w);
+      const i = (sy * src.w + sx) * 4;
+      px.writeUInt32LE(src.px.readUInt32LE(i), (y * w + x) * 4);
+      if (src.px[i + 3] === 0) zero++;
+    }
+  }
+  const outFile = path.join(ART, file);
+  fs.mkdirSync(path.dirname(outFile), { recursive: true });
+  fs.writeFileSync(outFile, encodePng({ w, h, px }));
+  entry.alphaZeroPixels = zero;
+  return file + '  ' + w + 'x' + h + '  from ' + src.w + 'x' + src.h + ' world dots';
+}
+
 // ---------------------------------------------------------------- run
 
 function main() {
 const catalogFile = path.join(ART, 'AssetCatalog.json');
 const catalog = JSON.parse(fs.readFileSync(catalogFile, 'utf8'));
-const report = [];
+const report = [
+  bakeSalePoint(catalog, 'WorldPolish/HQ_SaleCamp.png'),
+  bakeSalePoint(catalog, 'WorldPolish/UndergroundOutpost.png'),
+];
 for (const a of ASSETS) {
   const src = decodePng(path.join(SRC, a.src));
   const img = a.dot ? redraw(src, a.crop, a.size, a.dot) : reduce(src, a.crop, a.size, a.alpha);
